@@ -97,6 +97,9 @@ public class ShuttlePilot : MonoBehaviour
     GameObject billboardGo;
     TMPro.TextMeshPro billboardText;
     Rigidbody rb;
+    // Bloque les inputs de vol tant que keyEnter (= E par defaut, conflit
+    // avec keyRollRight) n'a pas ete relachee apres l'entree.
+    bool waitingForEnterKeyRelease;
 
     PlayerControllerCC playerCtrl;
     GameObject playerGo;
@@ -210,6 +213,14 @@ public class ShuttlePilot : MonoBehaviour
             return;
         }
 
+        // Empeche le conflit E (entree) / E (roll right) : si on attendait
+        // que la touche d'entree se libere, on saute les inputs de vol.
+        if (waitingForEnterKeyRelease)
+        {
+            if (!Input.GetKey(keyEnter)) waitingForEnterKeyRelease = false;
+            else return;
+        }
+
         ApplyFlightControls();
     }
 
@@ -319,6 +330,10 @@ public class ShuttlePilot : MonoBehaviour
         Cursor.lockState = CursorLockMode.Locked;
 
         piloting = true;
+        // E est la touche d'entree par defaut MAIS aussi le roll right :
+        // on attend qu'elle soit relachee avant de lire les inputs de
+        // vol, sinon la navette roule a droite des l'entree.
+        waitingForEnterKeyRelease = true;
         HidePrompt();
         Debug.Log("[Shuttle] Entree pilot mode — F pour sortir.");
     }

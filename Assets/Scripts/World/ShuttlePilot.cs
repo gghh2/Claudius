@@ -42,6 +42,15 @@ public class ShuttlePilot : MonoBehaviour
     public float interactionRadius = 4f;
 
     [Header("Vol — physique realiste (forces + inertie)")]
+    [Tooltip("Mode atmospherique : gravite ON + portance proportionnelle a la " +
+        "vitesse avant. Tu dois avancer pour rester en altitude (comme un avion). " +
+        "Decoche pour un pur espace 6DoF sans gravite.")]
+    public bool atmosphericMode = true;
+
+    [Tooltip("Coefficient de portance (multiplie par la vitesse avant). " +
+        "Regle pour qu'a vitesse de croisiere la portance compense la gravite.")]
+    public float liftCoefficient = 1.5f;
+
     [Tooltip("Poussee principale du moteur avant/arriere (Z/S) en N.")]
     public float mainThrust = 30f;
 
@@ -133,7 +142,7 @@ public class ShuttlePilot : MonoBehaviour
         // amortissement faible (drag spatial discret).
         rb = GetComponent<Rigidbody>();
         if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
-        rb.useGravity = false;
+        rb.useGravity = atmosphericMode;
         rb.linearDamping = linearDamping;
         rb.angularDamping = angularDamping;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
@@ -310,6 +319,18 @@ public class ShuttlePilot : MonoBehaviour
             rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, spaceBrakeStrength);
             rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, Vector3.zero, spaceBrakeStrength);
         }
+
+        // Portance atmospherique : force verticale (world up) proportionnelle
+        // a la vitesse vers l'avant. Compense la gravite a vitesse de
+        // croisiere. A l'arret -> chute. Au freinage -> perte d'altitude.
+        if (atmosphericMode)
+        {
+            float forwardSpeed = Vector3.Dot(rb.linearVelocity, transform.forward);
+            if (forwardSpeed > 0f)
+            {
+                rb.AddForce(Vector3.up * forwardSpeed * liftCoefficient, ForceMode.Acceleration);
+            }
+        }
     }
 
     void EnterShuttle()
@@ -344,6 +365,7 @@ public class ShuttlePilot : MonoBehaviour
             rb.angularVelocity = Vector3.zero;
             rb.linearDamping = linearDamping;
             rb.angularDamping = angularDamping;
+            rb.useGravity = atmosphericMode;
         }
 
         // Curseur freelock : locked + invisible. On desactive

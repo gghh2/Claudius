@@ -50,6 +50,10 @@ public class ShuttlePilot : MonoBehaviour
     CameraFollow camFollow;
     Transform savedCamTarget;
     bool savedMouseLook;
+    // SmartCursorManager peut etre desactive pendant le pilotage pour
+    // garder le curseur freelock (locked+invisible) en permanence, sans
+    // qu'il essaie de le restaurer chaque frame.
+    SmartCursorManager savedCursorMgr;
 
     void Awake()
     {
@@ -131,15 +135,12 @@ public class ShuttlePilot : MonoBehaviour
         if (Mathf.Abs(roll) > 0f)
             transform.Rotate(0f, 0f, roll, Space.Self);
 
-        // Pointage du nez avec la souris (yaw + pitch) — optionnel mais
-        // sans ca le joueur ne peut que rouler et strafer, pas tourner.
-        if (Input.GetMouseButton(1)) // bouton droit : look around
-        {
-            float yaw = Input.GetAxis("Mouse X") * mouseLookSensitivity * dt;
-            float pitch = -Input.GetAxis("Mouse Y") * mouseLookSensitivity * dt;
-            transform.Rotate(0f, yaw, 0f, Space.World);
-            transform.Rotate(pitch, 0f, 0f, Space.Self);
-        }
+        // Pointage du nez avec la souris — toujours actif en mode pilote
+        // (curseur freelock : locked au centre + invisible).
+        float yaw = Input.GetAxis("Mouse X") * mouseLookSensitivity * dt;
+        float pitch = -Input.GetAxis("Mouse Y") * mouseLookSensitivity * dt;
+        if (Mathf.Abs(yaw) > 0f) transform.Rotate(0f, yaw, 0f, Space.World);
+        if (Mathf.Abs(pitch) > 0f) transform.Rotate(pitch, 0f, 0f, Space.Self);
     }
 
     void EnterShuttle()
@@ -161,8 +162,16 @@ public class ShuttlePilot : MonoBehaviour
             savedCamTarget = camFollow.target;
             savedMouseLook = camFollow.enableMouseLook;
             camFollow.target = transform;
-            camFollow.enableMouseLook = false; // on prend le contrôle via clic droit dans le pilot
+            camFollow.enableMouseLook = false; // on tourne la navette, pas la cam
         }
+
+        // Curseur freelock : locked + invisible. On desactive
+        // SmartCursorManager le temps du pilotage pour qu'il n'essaie
+        // pas de restaurer le curseur visible chaque frame.
+        savedCursorMgr = FindFirstObjectByType<SmartCursorManager>();
+        if (savedCursorMgr != null) savedCursorMgr.enabled = false;
+        Cursor.visible = false;
+        Cursor.lockState = CursorLockMode.Locked;
 
         piloting = true;
         HidePrompt();
@@ -192,6 +201,10 @@ public class ShuttlePilot : MonoBehaviour
             camFollow.target = savedCamTarget;
             camFollow.enableMouseLook = savedMouseLook;
         }
+
+        // Reactive le SmartCursorManager — il reprend la main et applique
+        // le mode curseur normal du jeu (locked car on est en gameplay).
+        if (savedCursorMgr != null) savedCursorMgr.enabled = true;
 
         piloting = false;
         Debug.Log("[Shuttle] Sortie pilot mode.");

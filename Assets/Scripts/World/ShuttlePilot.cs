@@ -66,8 +66,8 @@ public class ShuttlePilot : MonoBehaviour
     [Tooltip("Lerp factor du space brake (0.1 = freinage doux, 0.5 = brusque). Applique a v et omega.")]
     [Range(0.05f, 1f)] public float spaceBrakeStrength = 0.2f;
 
-    [Tooltip("Sensibilite souris pour pointer le nez (multiplicateur torque).")]
-    public float mouseLookSensitivity = 2f;
+    [Tooltip("Sensibilite souris pour pointer le nez (deg par unite Mouse X/Y, rotation directe).")]
+    public float mouseLookSensitivity = 3f;
 
     [Header("Camera de pilotage")]
     [Tooltip("Offset local de la chase cam par rapport a la navette (X droite, Y haut, Z avant).")]
@@ -230,16 +230,28 @@ public class ShuttlePilot : MonoBehaviour
         if (Input.GetKey(keyStrafeDown)) localMove.y -= strafeThrust;
         cachedLocalMove = localMove;
 
-        // Couples : roulis + yaw/pitch souris.
+        // Couples : roulis SEULEMENT (le roulis garde son inertie pour
+        // un feel 'lourd' sur A/E). Yaw/pitch souris sont traites en
+        // direct ci-dessous — sinon le delai entre où tu pointes et où
+        // le nez se tourne casse le feel 'Z = aller vers le curseur'.
         Vector3 torque = Vector3.zero;
         if (Input.GetKey(keyRollLeft)) torque.z += rollTorque;
         if (Input.GetKey(keyRollRight)) torque.z -= rollTorque;
-        // Souris : yaw (axe Y local) + pitch (axe X local).
-        float mouseX = Input.GetAxis("Mouse X");
-        float mouseY = Input.GetAxis("Mouse Y");
-        torque.y += mouseX * yawTorque * mouseLookSensitivity;
-        torque.x -= mouseY * pitchTorque * mouseLookSensitivity;
         cachedLocalTorque = torque;
+
+        // ---- Rotation directe via souris (pas de couple, immediat) ----
+        float mouseX = Input.GetAxis("Mouse X") * mouseLookSensitivity;
+        float mouseY = Input.GetAxis("Mouse Y") * mouseLookSensitivity;
+        if (Mathf.Abs(mouseX) > 0f || Mathf.Abs(mouseY) > 0f)
+        {
+            // On compose une rotation locale directement sur le rigidbody.
+            // Yaw autour de l'axe Y local, pitch autour de l'axe X local.
+            Quaternion deltaYaw = Quaternion.AngleAxis(mouseX, transform.up);
+            Quaternion deltaPitch = Quaternion.AngleAxis(-mouseY, transform.right);
+            Quaternion target = deltaYaw * deltaPitch * transform.rotation;
+            if (rb != null && !rb.isKinematic) rb.MoveRotation(target);
+            else transform.rotation = target;
+        }
     }
 
     void FixedUpdate()

@@ -27,15 +27,37 @@ public class ShuttlePilot : MonoBehaviour
     [Tooltip("Rayon du trigger d'entree (metres).")]
     public float interactionRadius = 4f;
 
-    [Header("Vitesses")]
-    [Tooltip("Vitesse lineaire (m/s) — appliquee a tous les strafes.")]
-    public float strafeSpeed = 12f;
+    [Header("Vol — physique realiste (forces + inertie)")]
+    [Tooltip("Poussee principale du moteur avant/arriere (Z/S) en N.")]
+    public float mainThrust = 30f;
 
-    [Tooltip("Vitesse de roulis (deg/s).")]
-    public float rollSpeed = 60f;
+    [Tooltip("Poussee laterale (Q/D et Espace/Ctrl) en N.")]
+    public float strafeThrust = 15f;
 
-    [Tooltip("Sensibilite souris pour pointer la nez (deg/s par unite Mouse X/Y).")]
-    public float mouseLookSensitivity = 90f;
+    [Tooltip("Couple de tangage (souris haut/bas) en Nm.")]
+    public float pitchTorque = 4f;
+
+    [Tooltip("Couple de lacet (souris gauche/droite) en Nm.")]
+    public float yawTorque = 4f;
+
+    [Tooltip("Couple de roulis (A/E) en Nm.")]
+    public float rollTorque = 6f;
+
+    [Tooltip("Amortissement lineaire (0 = espace pur sans frottement, 0.5 = un peu de stabilisation).")]
+    public float linearDamping = 0.3f;
+
+    [Tooltip("Amortissement angulaire (1 = la rotation se stabilise, 0 = continue indefiniment).")]
+    public float angularDamping = 1.5f;
+
+    [Tooltip("Sensibilite souris pour pointer le nez (multiplicateur torque).")]
+    public float mouseLookSensitivity = 2f;
+
+    [Header("Camera de pilotage")]
+    [Tooltip("Offset local de la chase cam par rapport a la navette (X droite, Y haut, Z avant).")]
+    public Vector3 chaseCamLocalOffset = new Vector3(0f, 2f, -10f);
+
+    [Tooltip("Lerp factor pour le suivi de la chase cam (1 = snap, 0.1 = lag doux).")]
+    [Range(0.05f, 1f)] public float chaseCamLerp = 0.25f;
 
     [Header("Sortie")]
     [Tooltip("Distance au joueur (a cote de la navette) au moment de la sortie.")]
@@ -57,6 +79,7 @@ public class ShuttlePilot : MonoBehaviour
 
     GameObject billboardGo;
     TMPro.TextMeshPro billboardText;
+    Rigidbody rb;
 
     PlayerControllerCC playerCtrl;
     GameObject playerGo;
@@ -76,6 +99,19 @@ public class ShuttlePilot : MonoBehaviour
         triggerCol = gameObject.AddComponent<SphereCollider>();
         triggerCol.isTrigger = true;
         triggerCol.radius = interactionRadius;
+
+        // Rigidbody requis pour le vol physique. Pas de gravite (espace),
+        // amortissement faible (drag spatial discret).
+        rb = GetComponent<Rigidbody>();
+        if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
+        rb.useGravity = false;
+        rb.linearDamping = linearDamping;
+        rb.angularDamping = angularDamping;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+        // Pause physique tant qu'on ne pilote pas, sinon la navette
+        // pourrait deriver toute seule.
+        rb.isKinematic = true;
 
         BuildBillboard();
     }
@@ -107,6 +143,15 @@ public class ShuttlePilot : MonoBehaviour
             billboardGo.transform.position = transform.position + Vector3.up * billboardHeight;
             if (Camera.main != null)
                 billboardGo.transform.rotation = Quaternion.LookRotation(billboardGo.transform.position - Camera.main.transform.position);
+        }
+
+        // Chase cam : la cam derriere la navette suit sa rotation, donc
+        // Z = forward correspond toujours a "vers l'horizon de l'ecran".
+        if (piloting && Camera.main != null)
+        {
+            Vector3 desired = transform.position + transform.rotation * chaseCamLocalOffset;
+            Camera.main.transform.position = Vector3.Lerp(Camera.main.transform.position, desired, chaseCamLerp);
+            Camera.main.transform.LookAt(transform.position + transform.up * 0.5f, transform.up);
         }
     }
 
@@ -151,41 +196,47 @@ public class ShuttlePilot : MonoBehaviour
         ApplyFlightControls();
     }
 
+    // Mises en cache des inputs lus dans Update, appliques en FixedUpdate
+    // (Rigidbody doit etre pilote dans le pas physique).
+    Vector3 cachedLocalMove;
+    Vector3 cachedLocalTorque;
+
     void ApplyFlightControls()
     {
-        float dt = Time.deltaTime;
-
-        // Translations dans le repere local de la navette.
+        // ---- Lecture inputs (Update) ----
         Vector3 localMove = Vector3.zero;
-        // Z (AZERTY) = KeyCode.W -> avant
-        if (Input.GetKey(KeyCode.W)) localMove.z += 1f;
-        // S -> arriere
-        if (Input.GetKey(KeyCode.S)) localMove.z -= 1f;
-        // Q (AZERTY) = KeyCode.A -> strafe gauche
-        if (Input.GetKey(KeyCode.A)) localMove.x -= 1f;
-        // D -> strafe droit
-        if (Input.GetKey(KeyCode.D)) localMove.x += 1f;
-        // Espace -> strafe haut
-        if (Input.GetKey(KeyCode.Space)) localMove.y += 1f;
-        // Ctrl gauche -> strafe bas
-        if (Input.GetKey(KeyCode.LeftControl)) localMove.y -= 1f;
+        if (Input.GetKey(KeyCode.W)) localMove.z += mainThrust;             // Z avant
+        if (Input.GetKey(KeyCode.S)) localMove.z -= mainThrust;             // S arriere
+        if (Input.GetKey(KeyCode.A)) localMove.x -= strafeThrust;           // Q (AZERTY) strafe gauche
+        if (Input.GetKey(KeyCode.D)) localMove.x += strafeThrust;           // D strafe droit
+        if (Input.GetKey(KeyCode.Space)) localMove.y += strafeThrust;       // Espace strafe haut
+        if (Input.GetKey(KeyCode.LeftControl)) localMove.y -= strafeThrust; // Ctrl strafe bas
+        cachedLocalMove = localMove;
 
-        if (localMove.sqrMagnitude > 1f) localMove.Normalize();
-        transform.Translate(localMove * strafeSpeed * dt, Space.Self);
+        // Couples : roulis (A/E AZERTY) + yaw/pitch souris.
+        Vector3 torque = Vector3.zero;
+        if (Input.GetKey(KeyCode.Q)) torque.z += rollTorque; // A (AZERTY = KeyCode.Q) roulis gauche
+        if (Input.GetKey(KeyCode.E)) torque.z -= rollTorque; // E roulis droit
+        // Souris : yaw (axe Y local) + pitch (axe X local).
+        float mouseX = Input.GetAxis("Mouse X");
+        float mouseY = Input.GetAxis("Mouse Y");
+        torque.y += mouseX * yawTorque * mouseLookSensitivity;
+        torque.x -= mouseY * pitchTorque * mouseLookSensitivity;
+        cachedLocalTorque = torque;
+    }
 
-        // Roulis : A (AZERTY = KeyCode.Q) gauche, E droite.
-        float roll = 0f;
-        if (Input.GetKey(KeyCode.Q)) roll += rollSpeed * dt; // visuel : nez plonge a gauche
-        if (Input.GetKey(KeyCode.E)) roll -= rollSpeed * dt;
-        if (Mathf.Abs(roll) > 0f)
-            transform.Rotate(0f, 0f, roll, Space.Self);
-
-        // Pointage du nez avec la souris — toujours actif en mode pilote
-        // (curseur freelock : locked au centre + invisible).
-        float yaw = Input.GetAxis("Mouse X") * mouseLookSensitivity * dt;
-        float pitch = -Input.GetAxis("Mouse Y") * mouseLookSensitivity * dt;
-        if (Mathf.Abs(yaw) > 0f) transform.Rotate(0f, yaw, 0f, Space.World);
-        if (Mathf.Abs(pitch) > 0f) transform.Rotate(pitch, 0f, 0f, Space.Self);
+    void FixedUpdate()
+    {
+        if (!piloting || rb == null || rb.isKinematic) return;
+        // AddRelativeForce/Torque applique dans le repere LOCAL de la
+        // navette → poussee dans la direction du nez, roulis autour de
+        // l'axe longitudinal, etc. Inertie naturelle gerée par Rigidbody.
+        if (cachedLocalMove.sqrMagnitude > 0f)
+            rb.AddRelativeForce(cachedLocalMove, ForceMode.Force);
+        if (cachedLocalTorque.sqrMagnitude > 0f)
+            rb.AddRelativeTorque(cachedLocalTorque, ForceMode.Force);
+        cachedLocalMove = Vector3.zero;
+        cachedLocalTorque = Vector3.zero;
     }
 
     void EnterShuttle()
@@ -200,14 +251,26 @@ public class ShuttlePilot : MonoBehaviour
         if (playerCtrl != null) playerCtrl.EnableControls(false);
         SetPlayerVisible(false);
 
-        // Retargete la camera sur la navette.
+        // Desactive CameraFollow pour prendre le controle manuel : on
+        // veut une vraie chase cam qui yaw/pitch AVEC la navette (sinon
+        // Z ne pointe pas dans la direction qu'on voit a l'ecran).
         camFollow = Camera.main != null ? Camera.main.GetComponent<CameraFollow>() : null;
         if (camFollow != null)
         {
             savedCamTarget = camFollow.target;
             savedMouseLook = camFollow.enableMouseLook;
-            camFollow.target = transform;
-            camFollow.enableMouseLook = false; // on tourne la navette, pas la cam
+            camFollow.enabled = false;
+        }
+
+        // Active la physique du Rigidbody (en kinematic hors pilotage,
+        // sinon la navette deriverait toute seule).
+        if (rb != null)
+        {
+            rb.isKinematic = false;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.linearDamping = linearDamping;
+            rb.angularDamping = angularDamping;
         }
 
         // Curseur freelock : locked + invisible. On desactive
@@ -243,8 +306,18 @@ public class ShuttlePilot : MonoBehaviour
 
         if (camFollow != null)
         {
+            camFollow.enabled = true;
             camFollow.target = savedCamTarget;
             camFollow.enableMouseLook = savedMouseLook;
+        }
+
+        // Repasse la physique en kinematic : la navette reste au repos
+        // une fois immobilisee, sans deriver.
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.isKinematic = true;
         }
 
         // Reactive le SmartCursorManager — il reprend la main et applique

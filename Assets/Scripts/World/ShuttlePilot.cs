@@ -23,6 +23,20 @@ using UnityEngine;
 [RequireComponent(typeof(Collider))]
 public class ShuttlePilot : MonoBehaviour
 {
+    [Header("Touches (AZERTY par defaut, modifiable)")]
+    public KeyCode keyEnter = KeyCode.E;
+    public KeyCode keyExit = KeyCode.F;
+    public KeyCode keyForward = KeyCode.Z;
+    public KeyCode keyBackward = KeyCode.S;
+    public KeyCode keyStrafeLeft = KeyCode.Q;
+    public KeyCode keyStrafeRight = KeyCode.D;
+    public KeyCode keyStrafeUp = KeyCode.Space;
+    public KeyCode keyStrafeDown = KeyCode.LeftControl;
+    public KeyCode keyRollLeft = KeyCode.A;
+    public KeyCode keyRollRight = KeyCode.E;
+    [Tooltip("Frein spatial : annule progressivement la vitesse lineaire ET angulaire.")]
+    public KeyCode keySpaceBrake = KeyCode.LeftShift;
+
     [Header("Detection joueur")]
     [Tooltip("Rayon du trigger d'entree (metres).")]
     public float interactionRadius = 4f;
@@ -48,6 +62,9 @@ public class ShuttlePilot : MonoBehaviour
 
     [Tooltip("Amortissement angulaire (1 = la rotation se stabilise, 0 = continue indefiniment).")]
     public float angularDamping = 1.5f;
+
+    [Tooltip("Lerp factor du space brake (0.1 = freinage doux, 0.5 = brusque). Applique a v et omega.")]
+    [Range(0.05f, 1f)] public float spaceBrakeStrength = 0.2f;
 
     [Tooltip("Sensibilite souris pour pointer le nez (multiplicateur torque).")]
     public float mouseLookSensitivity = 2f;
@@ -181,13 +198,13 @@ public class ShuttlePilot : MonoBehaviour
             if (playerInRange)
             {
                 ShowPrompt();
-                if (Input.GetKeyDown(KeyCode.E)) EnterShuttle();
+                if (Input.GetKeyDown(keyEnter)) EnterShuttle();
             }
             return;
         }
 
         // ===== En pilotage =====
-        if (Input.GetKeyDown(KeyCode.F))
+        if (Input.GetKeyDown(keyExit))
         {
             ExitShuttle();
             return;
@@ -205,18 +222,18 @@ public class ShuttlePilot : MonoBehaviour
     {
         // ---- Lecture inputs (Update) ----
         Vector3 localMove = Vector3.zero;
-        if (Input.GetKey(KeyCode.W)) localMove.z += mainThrust;             // Z avant
-        if (Input.GetKey(KeyCode.S)) localMove.z -= mainThrust;             // S arriere
-        if (Input.GetKey(KeyCode.A)) localMove.x -= strafeThrust;           // Q (AZERTY) strafe gauche
-        if (Input.GetKey(KeyCode.D)) localMove.x += strafeThrust;           // D strafe droit
-        if (Input.GetKey(KeyCode.Space)) localMove.y += strafeThrust;       // Espace strafe haut
-        if (Input.GetKey(KeyCode.LeftControl)) localMove.y -= strafeThrust; // Ctrl strafe bas
+        if (Input.GetKey(keyForward)) localMove.z += mainThrust;
+        if (Input.GetKey(keyBackward)) localMove.z -= mainThrust;
+        if (Input.GetKey(keyStrafeLeft)) localMove.x -= strafeThrust;
+        if (Input.GetKey(keyStrafeRight)) localMove.x += strafeThrust;
+        if (Input.GetKey(keyStrafeUp)) localMove.y += strafeThrust;
+        if (Input.GetKey(keyStrafeDown)) localMove.y -= strafeThrust;
         cachedLocalMove = localMove;
 
-        // Couples : roulis (A/E AZERTY) + yaw/pitch souris.
+        // Couples : roulis + yaw/pitch souris.
         Vector3 torque = Vector3.zero;
-        if (Input.GetKey(KeyCode.Q)) torque.z += rollTorque; // A (AZERTY = KeyCode.Q) roulis gauche
-        if (Input.GetKey(KeyCode.E)) torque.z -= rollTorque; // E roulis droit
+        if (Input.GetKey(keyRollLeft)) torque.z += rollTorque;
+        if (Input.GetKey(keyRollRight)) torque.z -= rollTorque;
         // Souris : yaw (axe Y local) + pitch (axe X local).
         float mouseX = Input.GetAxis("Mouse X");
         float mouseY = Input.GetAxis("Mouse Y");
@@ -237,6 +254,14 @@ public class ShuttlePilot : MonoBehaviour
             rb.AddRelativeTorque(cachedLocalTorque, ForceMode.Force);
         cachedLocalMove = Vector3.zero;
         cachedLocalTorque = Vector3.zero;
+
+        // Space brake : reduction progressive de la vitesse lineaire ET
+        // angulaire vers 0. Tenu = freinage continu, tap = petit ralenti.
+        if (Input.GetKey(keySpaceBrake))
+        {
+            rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, spaceBrakeStrength);
+            rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, Vector3.zero, spaceBrakeStrength);
+        }
     }
 
     void EnterShuttle()

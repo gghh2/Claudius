@@ -41,9 +41,22 @@ public class ShuttlePilot : MonoBehaviour
     [Tooltip("Distance au joueur (a cote de la navette) au moment de la sortie.")]
     public float dismountOffset = 2f;
 
+    [Header("Billboard prompt")]
+    [Tooltip("Nom affiche dans le billboard 3D au-dessus de la navette.")]
+    public string displayName = "Navette";
+
+    [Tooltip("Hauteur du billboard au-dessus de la navette.")]
+    public float billboardHeight = 3.5f;
+
+    [Tooltip("Taille de la police du billboard.")]
+    public float billboardFontSize = 4f;
+
     SphereCollider triggerCol;
     bool playerInRange;
     bool piloting;
+
+    GameObject billboardGo;
+    TMPro.TextMeshPro billboardText;
 
     PlayerControllerCC playerCtrl;
     GameObject playerGo;
@@ -63,6 +76,38 @@ public class ShuttlePilot : MonoBehaviour
         triggerCol = gameObject.AddComponent<SphereCollider>();
         triggerCol.isTrigger = true;
         triggerCol.radius = interactionRadius;
+
+        BuildBillboard();
+    }
+
+    void BuildBillboard()
+    {
+        // Billboard 3D TMP au-dessus de la navette, style NPCNameDisplay.
+        // PAS de SetParent : la navette peut avoir un scale non-uniforme ;
+        // on suit sa position chaque frame dans Update.
+        billboardGo = new GameObject($"{gameObject.name}_Billboard");
+        billboardGo.transform.position = transform.position + Vector3.up * billboardHeight;
+        billboardGo.transform.localScale = Vector3.one;
+        billboardText = billboardGo.AddComponent<TMPro.TextMeshPro>();
+        billboardText.fontSize = billboardFontSize;
+        billboardText.alignment = TMPro.TextAlignmentOptions.Center;
+        billboardText.color = Color.white;
+        billboardText.fontStyle = TMPro.FontStyles.Bold;
+        billboardText.outlineWidth = 0.2f;
+        billboardText.outlineColor = Color.black;
+        billboardText.text = $"{displayName}\n[E] Piloter";
+        billboardGo.SetActive(false);
+    }
+
+    void LateUpdate()
+    {
+        // Billboard : suit la position, fait face a la camera.
+        if (billboardGo != null && billboardGo.activeSelf)
+        {
+            billboardGo.transform.position = transform.position + Vector3.up * billboardHeight;
+            if (Camera.main != null)
+                billboardGo.transform.rotation = Quaternion.LookRotation(billboardGo.transform.position - Camera.main.transform.position);
+        }
     }
 
     void OnTriggerEnter(Collider other)
@@ -219,12 +264,14 @@ public class ShuttlePilot : MonoBehaviour
 
     void ShowPrompt()
     {
-        InteractionPrompt.Show("Appuyez sur E pour piloter la navette", transform, new Vector3(0f, 3f, 0f));
+        if (billboardGo != null && !billboardGo.activeSelf)
+            billboardGo.SetActive(true);
     }
 
     void HidePrompt()
     {
-        InteractionPrompt.HideIfCaller(transform);
+        if (billboardGo != null && billboardGo.activeSelf)
+            billboardGo.SetActive(false);
     }
 
     void OnDisable()
@@ -232,5 +279,11 @@ public class ShuttlePilot : MonoBehaviour
         // Securite : si le composant est desactive pendant le pilotage,
         // on rend le joueur visible.
         if (piloting) ExitShuttle();
+    }
+
+    void OnDestroy()
+    {
+        // Le billboard n'est pas enfant -> on doit le nettoyer.
+        if (billboardGo != null) Destroy(billboardGo);
     }
 }

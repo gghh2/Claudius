@@ -232,14 +232,30 @@ public class ShuttlePilot : MonoBehaviour
     void ApplyFlightControls()
     {
         // ---- Lecture inputs (Update) ----
+        bool fwd = Input.GetKey(keyForward);
+        bool bwd = Input.GetKey(keyBackward);
+        bool left = Input.GetKey(keyStrafeLeft);
+        bool right = Input.GetKey(keyStrafeRight);
+        bool up = Input.GetKey(keyStrafeUp);
+        bool down = Input.GetKey(keyStrafeDown);
+
         Vector3 localMove = Vector3.zero;
-        if (Input.GetKey(keyForward)) localMove.z += mainThrust;
-        if (Input.GetKey(keyBackward)) localMove.z -= mainThrust;
-        if (Input.GetKey(keyStrafeLeft)) localMove.x -= strafeThrust;
-        if (Input.GetKey(keyStrafeRight)) localMove.x += strafeThrust;
-        if (Input.GetKey(keyStrafeUp)) localMove.y += strafeThrust;
-        if (Input.GetKey(keyStrafeDown)) localMove.y -= strafeThrust;
+        if (fwd) localMove.z += mainThrust;
+        if (bwd) localMove.z -= mainThrust;
+        if (left) localMove.x -= strafeThrust;
+        if (right) localMove.x += strafeThrust;
+        if (up) localMove.y += strafeThrust;
+        if (down) localMove.y -= strafeThrust;
         cachedLocalMove = localMove;
+
+        // Diagnostic : log si >=1 touche active, pour debugger les
+        // problemes de combo. A retirer une fois le ghosting / le bug
+        // identifie.
+        int activeCount = (fwd?1:0) + (bwd?1:0) + (left?1:0) + (right?1:0) + (up?1:0) + (down?1:0);
+        if (activeCount >= 2)
+        {
+            Debug.Log($"[Shuttle] keys: fwd={fwd} bwd={bwd} L={left} R={right} U={up} D={down} -> localMove={localMove}");
+        }
 
         // Couples : roulis SEULEMENT (le roulis garde son inertie pour
         // un feel 'lourd' sur A/E). Yaw/pitch souris sont traites en

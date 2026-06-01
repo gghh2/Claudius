@@ -120,6 +120,15 @@ public class ShuttlePilot : MonoBehaviour
         triggerCol.isTrigger = true;
         triggerCol.radius = interactionRadius;
 
+        // Force le(s) MeshCollider(s) en convex : Unity n'autorise pas
+        // les concave MeshColliders sur un Rigidbody dynamique. Sinon
+        // erreur 'Concave Mesh Colliders are not supported...' a chaque
+        // frame, et la physique peut etre partiellement cassee.
+        foreach (var mc in GetComponentsInChildren<MeshCollider>(true))
+        {
+            if (!mc.convex) mc.convex = true;
+        }
+
         // Rigidbody requis pour le vol physique. Pas de gravite (espace),
         // amortissement faible (drag spatial discret).
         rb = GetComponent<Rigidbody>();

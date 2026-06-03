@@ -35,11 +35,20 @@ public class WorldNPCPopulator : MonoBehaviour
     [Tooltip("Nom du GameObject parent en scene qui contiendra les NPC generes (Hierarchy).")]
     public string parentContainerName = "NPC";
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void AutoBootstrap()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void HookSceneLoaded()
+    {
+        // sceneLoaded fire a CHAQUE chargement de scene (editor : Play depuis
+        // Game ; build : MainMenu -> New Game -> Game). AfterSceneLoad ne
+        // firait qu'une fois sur la 1re scene chargee — en build c'est
+        // MainMenu donc le populator n'etait jamais cree.
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
     {
         if (Instance != null) return;
-        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Game") return;
+        if (scene.name != "Game") return;
         var go = new GameObject("WorldNPCPopulator");
         go.AddComponent<WorldNPCPopulator>();
     }

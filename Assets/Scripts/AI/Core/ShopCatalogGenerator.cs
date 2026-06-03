@@ -28,12 +28,19 @@ public class ShopCatalogGenerator : MonoBehaviour
     [Tooltip("Pause entre deux generations pour ne pas saturer Ollama.")]
     public float interGenDelay = 0.3f;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void AutoBootstrap()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void HookSceneLoaded()
+    {
+        // sceneLoaded plutot que AfterSceneLoad : en build le 1er chargement
+        // est MainMenu, donc l'ancien bootstrap ratait. On fire a CHAQUE
+        // chargement de scene et on filtre par nom Game ici.
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
     {
         if (Instance != null) return;
-        // Lance uniquement dans la scene Game.
-        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Game") return;
+        if (scene.name != "Game") return;
         var go = new GameObject("ShopCatalogGenerator");
         go.AddComponent<ShopCatalogGenerator>();
     }

@@ -14,7 +14,8 @@ quêtes générées dynamiquement par analyse LLM.
 | Document | Question à laquelle il répond | Quand le lire / mettre à jour |
 |---|---|---|
 | `CLAUDE.md` *(ce fichier)* | Qu'est-ce que le projet, **en permanence** ? | Mettre à jour quand l'architecture ou une règle permanente change |
-| `.claude-docs/STATE.md` | Où en est-on, **maintenant** ? | **Lire au début de chaque session** ; mettre à jour à la fin |
+| `.claude-docs/STATE.md` | Où en est-on, **maintenant** ? | **Lire au début de chaque session** ; **réécrire** (jamais allonger) à la fin, < 60 lignes |
+| `.claude-docs/adr/NNNN-titre.md` | **Pourquoi** a-t-on choisi ça ? (Architecture Decision Records) | Un ADR court par décision structurante, créé au moment où on la prend ; jamais réécrit — un nouvel ADR remplace l'ancien |
 | `.claude-docs/BACKLOG.md` | Que reste-t-il à faire ? | Lire avant de planifier ; mettre à jour quand une tâche entre/sort |
 | `.claude-docs/FEATURES.md` | Qu'est-ce qui est **déjà livré** ? | Consulter pour savoir ce qui existe ; ajouter chaque feature finie |
 | `.claude-docs/journal/AAAA-MM-JJ.md` | Que s'est-il passé, session par session ? | Un fichier par session de travail |
@@ -26,10 +27,13 @@ se lisent à la demande, selon le tableau.
 
 ## Stack technique
 
-- **Unity 6000.2.10f1** (Unity 6.2) — migré depuis Unity 2021.3 en mai 2026
+- **Unity 6000.3.8f1** (Unity 6.3 LTS) — migré depuis Unity 2021.3 en mai 2026
+  (le commit de migration et d'anciennes notes disent « 6.2 / 6000.2.10f1 » : c'est
+  `ProjectSettings/ProjectVersion.txt` qui fait foi)
 - **URP 17.3.0** comme pipeline de rendu (des ressources HDRP existent mais URP est actif)
 - **Input** : ancien Input Manager (`Input.GetKeyDown`, `KeyCode`) — **pas** le nouveau Input System
-- Caméra **orthographique** avec suivi du joueur + zoom
+- Caméra **perspective** avec suivi du joueur + zoom (anciennement orthographique —
+  des restes s'y réfèrent, ex. `OrthographicFogAdapter`)
 - Dialogue IA : **API OpenAI** (`gpt-4o-mini`) — abstraite derrière `IAIProvider`
   (un moteur local via Ollama est sélectionnable, voir `SPEC_LLM_local.md`)
 - Génération d'assets 3D : **Meshy / CSM**
@@ -37,7 +41,7 @@ se lisent à la demande, selon le tableau.
 
 ## Lancer / tester
 
-Projet Unity standard : ouvrir dans Unity 6000.2.10f1, charger `Assets/Scenes/MainMenu.unity`,
+Projet Unity standard : ouvrir dans Unity 6000.3.8f1, charger `Assets/Scenes/MainMenu.unity`,
 Play. Pas de tests automatisés — la validation se fait en **Play mode** dans l'éditeur.
 
 ## Architecture

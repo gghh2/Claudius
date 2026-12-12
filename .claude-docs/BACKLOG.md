@@ -7,6 +7,22 @@
 
 ## Bugs
 
+- 🟡 Journal de quêtes + toast « Nouvelle mission » écrivent tout en minuscules
+  (« Explorez la zone temple ») via `TextFormatter.FormatDescription`
+  (`QuestJournal.cs`, `QuestManager.cs:173`). Réutiliser
+  `QuestTokenDetector.BuildDisplaySummary` (ajouté 2026-12-12).
+- 🟢 `Zone_Obelisque` (Game.unity) ne supporte que `NPC` → une quête EXPLORE ne
+  peut pas y aller ; ajouter `Marker` aux Supported Quest Objects.
+- 🟢 Pas des PNJ/créatures : `TerrainLayerDetector` ne lit que
+  `Terrain.activeTerrain` → avec les 8 terrains, la surface détectée peut être
+  fausse loin du terrain actif. Vélociraptor : banque de pas dédiée (sons lourds)
+  au lieu des pas humains pitchés vers le bas.
+- 🟡 `World3D` (racine du décor, Game.unity) a une échelle non uniforme (4, 1, 4) :
+  tout enfant qui n'est pas pensé pour (créatures, PNJ posés, objets de quête…)
+  est déformé. Ranger tout ce qui bouge hors de `World3D` ; auditer ses enfants
+  et, à terme, ramener `World3D` à (1,1,1) en compensant ses enfants (2026-12-12).
+- 🟡 `PlayerControllerCC` s'est retrouvé désactivé en Play (suspect :
+  `PauseMenuUI.OnPauseMenuOpened`) — non investigué (2026-12-12).
 - 🔴 La zone de fall-back n'a pas de vrai nom de zone (affiche « Laboratory »).
 - 🔴 **Securite contenu — interdire dialogue impliquant des enfants** :
   contrainte a poser dans le system prompt commun et la generation de
@@ -175,6 +191,42 @@
 - ✅ *(2026-05-24)* `APITester` retiré de `Game.unity`.
 - ✅ *(2026-05-24)* `AssetManagerTester` retiré de `Game.unity`.
 
+### Audit SOLID / DRY du 2026-12-12 (reste à faire)
+
+Fait ce jour-là (non commité, à tester) : 6 scripts orphelins supprimés, 61 méthodes
+jamais appelées retirées (~1 600 lignes), `SceneNames`, `AILineParser`,
+`QuestZone.GetRandomSpawnPoint()` (remplace une réflexion sur un champ privé).
+
+- 🔴 **Menu principal : deux contrôleurs actifs** — `MainMenuUI` (sur `Canvas`) et
+  `MainMenuManager` (sur `Manager/MainMenuManager`) sont câblés sur les **mêmes
+  6 boutons** dans `MainMenu.unity` : chaque clic déclenche deux handlers (deux
+  chargements de scène, deux logiques « Continuer » différentes, l'un met
+  `timeScale` à 0, l'autre à 1). En garder un seul (`SaveSystemUI` appelle
+  `MainMenuManager.LoadGameWithSave`) et supprimer l'autre. À tester en Play.
+- 🔴 **Nouvelle partie sans remise à zéro ?** — `AIDialogueManager`, `WorldLore`,
+  `RumorPool`, `LoreLibrary`, `QuestJournal`, `PlayerWallet`, `PlayerInventory`
+  sont `DontDestroyOnLoad`, et `WorldLore.ClearForNewGame()`,
+  `AIDialogueManager.ClearAllHistory()` / `ResetConversation()` ne sont appelées
+  nulle part. Vérifier : Jeu → Menu → Nouvelle partie garde-t-il mémoire des PNJ,
+  crédits, inventaire, quêtes ? Si oui, câbler un reset unique au « New Game ».
+- ✅ *(2026-12-12)* Composants morts retirés de `Game.unity` et scripts supprimés :
+  `AssetMappingTester`, `InventoryManager` (coquille vide), `SkyboxFixer`,
+  `OrthographicFogAdapter`, + script manquant `Suimono_UnderwaterFog` sur la
+  caméra. `FogController` ne teste plus l'adaptateur.
+- 🔧 `ExcludeFromTransparency` (4 objets en scène) : marqueur qu'aucun script ne lit.
+- ✅ *(2026-12-12)* `SimpleTerrainCutout` supprimé (inutile depuis la collision
+  caméra de `CameraFollow`). `URPCameraObstacleHandler` reste (fondu des objets
+  hors `collisionMask`).
+- 🔧 **Classes trop grosses (SRP)**, à découper quand on y retouche, pas en masse :
+  `SaveGameManager` (~1 140 lignes : collecte + application + fichiers + slots),
+  `AIDialogueManager` (~1 030 : prompts + HTTP + mémoire + analyse quête/shop),
+  `QuestObject` (~930), `DialogueUI` (~830).
+- 🔧 `WorldNPCPopulator` / `ShopCatalogGenerator` : même amorçage (hook
+  `sceneLoaded`), même garde « provider configuré », même tri par distance au
+  joueur. Factoriser au 3ᵉ générateur du même type (dinosaures ?).
+- 🟢 `MockAIProvider` : aucun appelant (pas de tests) — gardé comme point d'entrée
+  de test documenté dans `AIService`.
+
 ## Évolutions
 
 - 🟡 **LLM embarqué** — un LLM dans le build pour jouer sans coût d'API.
@@ -201,3 +253,6 @@
 
 - 🟢 Matériaux : wood FX + material ; shader pour l'eau.
 - 🟢 Assigner les sons au compagnon Poule.
+- 🟢 Shuttle ARES (`Assets/Models/Vehicles/Shuttle/`) : les 3 textures diamond plate
+  en 2048² (~23 Mo, sol de cabine uniquement) → passer en 1024² pour gagner ~17 Mo.
+  Masque de rayures de la peinture et height map des panneaux non portés depuis Godot.

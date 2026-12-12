@@ -1,110 +1,60 @@
 # STATE — Claudius
 
-> Où en est le projet **maintenant**. Ce fichier est importé automatiquement par
-> `CLAUDE.md`. À relire en début de session, à mettre à jour en fin de session.
+> Où en est le projet **maintenant**. **Réécrit** (jamais allongé) en fin de session,
+> < 60 lignes. Le récit va dans `journal/`, le livré dans `FEATURES.md`, les tâches
+> dans `BACKLOG.md`.
 
-**Dernière mise à jour :** 2026-05-28
+**Dernière mise à jour :** 2026-12-12
 
-## Statut global
+## Statut
 
-- Le projet **compile proprement** sous Unity 6.2.
-- **Système de récompense / crédits en place (2026-05-24)** : `PlayerWallet`
-  (singleton + event `OnCreditsChanged`), `QuestRewardScale` (barème fixé côté
-  jeu, l'IA reste vague), attribution automatique au turn-in
-  (`QuestJournal.CompleteQuest`), toast via `NotificationManager`, save/load
-  (`WalletSaveData`). Validé en jeu (toast `+X crédits` reçu sur quête finie).
-- **Toggle des raccourcis I / J / L (2026-05-24)** : re-presser la touche du
-  panneau ouvert le referme.
-- **Bridge MCP For Unity opérationnel (2026-05-24)** : `com.coplaydev.unity-mcp`
-  (transport HTTP `127.0.0.1:8080/mcp`). Donne accès direct à `read_console`,
-  `execute_code`, `find_gameobjects`, etc. depuis Claude Code. Doc dans CLAUDE.md.
-- **Dialogue IA refondu — architecture « B2 »** : le chat (roleplay) et la
-  génération de quête sont **deux appels séparés**. Le chat ne peut plus produire
-  de quête ; un appel d'analyse dédié décide seul. La **sur-proposition de
-  quêtes** — problème majeur — est **éradiquée** (validé en jeu). Code mort des
-  3 anciennes méthodes de prompt **supprimé (2026-05-24)** (~175 lignes).
-- **Abstraction IA multi-backend** : OpenAI (`gpt-5.4-mini`) / Ollama (local) /
-  mock, interchangeables. Menu éditeur `Tools > Claudius > IA`.
-- **Mémoire de conversation par PNJ** dans la session de jeu : les PNJ se
-  souviennent du joueur.
-- **Validation sémantique des tokens de quête** : tokens absurdes rejetés
-  (zone inconnue, destinataire = lieu, destinataire = PNJ déjà existant).
-- AdventureJournal, consolidation curseur, migration Unity 6.2 : OK.
-- **Rendu** : URP Asset correct actif, post-process recalibré, éclairage type
-  PoE (SSAO, soleil franc, ombres lisibles), lightmap baké. Validé en jeu.
-- **Build Windows fonctionnel** : Render Graph, budget samplers Lit rétabli.
-- **IA cloud opérationnelle** : `gpt-5.4-mini` + `max_completion_tokens`.
-- **Nettoyage logs (2026-05-24)** : NPC, NPCQuestTurnIn, DialogueUI,
-  AIDialogueManager, UnifiedUIManager, GlobalDebugManager — tous gated derrière
-  `GlobalDebugManager.IsDebugEnabled(...)`. Spam `OnValidate` éradiqué.
-- **CharacterController réparé (2026-05-24)** : le projet avait basculé sur un
-  backend physique non-PhysX après une migration Unity 6.2 → joueur bloqué et
-  spam `Move called on inactive controller`. Backend remis sur PhysX dans
-  Project Settings ; gardes défensifs ajoutés dans `PlayerControllerCC`.
-- **DevConsole modale + reprise dialogue sans IA + StaminaBar prefab
-  (2026-05-26, commit `b37f8cf`)** : F12/² ouvre une console qui met tout en
-  pause et capte le focus ; reprise de conversation NPC reuse le dernier
-  message si rien n'a change, sinon re-injection contexte. DELIVERY prompt
-  durci (nom propre obligatoire). Validé en jeu.
-- **DevConsole bloque desormais I/J/L/ESC quand ouverte (2026-05-26, commit
-  `e76184e`)** : raccourcis UI globaux passent par
-  `UnifiedUIManager.IsModalDialogOpen()` qui inclut la console.
-- **Flash dialogue corrige + DontDestroyOnLoad clean (2026-05-26, commit
-  `d24a7cb`)** : `dialogueText.text = ""` avant activation du panel
-  (la layout pass montrait le texte precedent). 14 erreurs
-  `DontDestroyOnLoad` confirmees absentes — le pattern
-  `transform.SetParent(null)` est en place partout, BACKLOG marque ✅.
-- **Peuplement procedural IA du monde (2026-05-28)** : `WorldNPCPopulator`
-  spawn 1-3 PNJs par QuestZone (coherents avec le type de zone) au
-  lancement. `ShopCatalogGenerator` enchaine pour les catalogues. NPCs
-  procéduraux persistes en save/load (NPCSaveData étend avec role,
-  description, color, shopCatalog ; au load, instancie NPC_Template depuis
-  Resources/ si absent). Architecture en place ; calibrage du critere
-  "qui a un shop" en cours (cf. BACKLOG section Peuplement).
-- **Shop architecture C (2026-05-28)** : ouverture de la boutique decidee
-  par un appel IA d'analyse separe `AnalyzeForShopIntent` (OUI/NON), pas
-  par token inline qui marchait mal sur Ollama. Marchand prompt
-  distingue 3 cas : voir/acheter, travail/credits, bavardage. Catalogue
-  reel injecte (`InjectShopCatalogContext`) → plus d'hallucination
-  d'articles.
-- **Anti-hallucination v3 + token [PLANET:Nom] (2026-05-28)** : verrou
-  explicite du nom de planete (regex `sur X` ratait trop de phrasings,
-  chaque PNJ inventait un nom different). Premiere ligne du system prompt
-  durcie contre les fuites de langue (qwen2.5 laissait passer du chinois).
+- Compile sous **Unity 6.3 LTS (6000.3.8f1)**. Build Windows fonctionnel.
+- **Outillage** : MCP Unity (HTTP `127.0.0.1:8080`, à démarrer depuis
+  Window > MCP For Unity) et MCP Blender (Blender 5.2, add-on Blender Lab) déclarés
+  dans `.mcp.json`.
+- **Dialogue IA** en architecture B2 (chat / analyse de quête séparés), backends
+  OpenAI / Ollama / mock, mémoire par PNJ *dans la session*.
+- **Monde peuplé par l'IA** au lancement (`WorldNPCPopulator` → 1-3 PNJ par zone,
+  `ShopCatalogGenerator` → catalogues), persisté en save/load. Shop ouvert par un
+  appel d'analyse dédié (archi C).
+- **Économie** : `PlayerWallet` + barème `QuestRewardScale`, crédits au turn-in.
+- **Navette pilotable** (`ShuttlePilot`, juin) : 6DoF + mode atmosphérique avec
+  portance. Pas de journal de session pour ce travail (voir `git log`).
 
-## En cours / non terminé
+## En cours
 
-- **LLM embarqué** *(prochaine grande étape)* — l'abstraction, le moteur local
-  (Ollama, en dev) et toute l'architecture de dialogue sont prêts. Reste le
-  **vrai** embarqué : intégrer **LLMUnity** + un modèle GGUF dans le build, et
-  le sélecteur Cloud/Local dans les Options. Voir `SPEC_LLM_local.md`.
-- **Mémoire cross-session** : les conversations PNJ persistent dans la session
-  mais pas dans le save/load.
-- **DynamicAssets / génération 3D** *(WIP en pause)* — décision à prendre :
-  reprendre ou geler.
+- **Dinosaures** *(démarré 2026-12-12)* : premier modèle = un vélociraptor (GLB
+  riggé → Blender : 4 animations Idle/Walk/Run/Attack → FBX dans
+  `Assets/Models/Dinosaurs/Velociraptor/`, source dans `ArtSource/`). 11 sons
+  ElevenLabs dans `Assets/Sounds/Dinosaurs/Velociraptor/`. Comportement décidé :
+  **décoratif pour l'instant** (se promène, crie ; aucun dégât, pas de points de
+  vie). Reste : import Unity (rig Generic), prefab, Animator, script de créature.
+- **Nettoyage SOLID/DRY (2026-12-12)** : ~1 600 lignes de code mort retirées,
+  compile sans erreur, **non commité, à tester en jeu**. Restes et trouvailles
+  (menu principal en double, reset « nouvelle partie ») → BACKLOG, section audit.
+- **Travail non commité** dans l'arbre : scène `Game.unity`, terrain (`WorldGame.asset`
+  + 8 `TerrainData_*` nouveaux), asset store `IgniteCoders` (water shader),
+  `ShuttlePilot.cs.meta`, réglages projet (Audio, Dynamics, Tags, URP), suppression
+  de `rock_Stone.prefab`. Origine à confirmer avec l'utilisateur avant commit.
 
-## Points d'attention connus
+## Points d'attention
 
-- Modèle de dev : `qwen2.5:7b` via Ollama. Le modèle réellement *embarquable*
-  (PC modeste) reste à choisir et mesurer.
-- Tics de petit modèle persistants (charabia occasionnel, mots étrangers) —
-  limite du 3-7B, à remesurer avec le modèle embarqué final.
-- **Polish graphismes restant** : quelques matériaux en magenta (shaders
-  non-URP à reskinner), matériaux de feuillage trop saturés à la base,
-  `OrthographicFogAdapter` mal calibré (réglé pour des tailles caméra 19-30
-  alors que le zoom réel est 2-15), lightmap unique 1024² → AO/GI bakés grossiers.
-- **Sécurité — clé API en dur** : `APIConfig.OPENAI_API_KEY` est compilée dans
-  le build → extractible. Bloquant avant toute distribution (cf. BACKLOG).
-- **Composants de test en scène** : `AssetManagerTester` / `APITester` tournent
-  dans le build pour rien — à retirer (cf. BACKLOG).
-- **Emojis en strings UI** rendent des carrés (police TMP sans glyphes). À
-  purger ou remplacer par sprites TMP (cf. BACKLOG).
-- **Double tag "Player"** sur le mesh enfant en plus du root — à corriger
-  un jour (cf. BACKLOG).
+- **Console** : `AmbiguousMatchException` non identifiée ; `Readme.asset` du pack
+  IgniteCoders illisible (sans gravité).
+- **Sécurité** : clé OpenAI compilée dans le build — bloquant avant distribution.
+- **Polish graphique** : matériaux magenta (shaders non-URP), feuillage saturé,
+  `OrthographicFogAdapter` mal calibré, lightmap 1024² trop grossière.
+- Petits modèles locaux (qwen2.5:7b) : charabia / mots étrangers occasionnels.
+- **Cold-start Ollama** : après 5 min d'inactivité Ollama décharge le modèle ; le
+  rechargement prend ~50-70 s → aucun PNJ visible pendant ce temps au lancement
+  (constaté 2026-12-12 : warmup 51 s, 1re zone 69 s, puis 31 PNJ en ~20 s).
+  Toast « Les habitants de la planète arrivent... » ajouté (non commité, à tester).
+- Dette listée au BACKLOG : composants de test en scène, emojis TMP en carrés,
+  double tag `Player`.
 
-## Prochaine étape
+## Prochaines étapes
 
-- Au choix : **LLMUnity embarqué** (le cœur du « LLM local »), la **mémoire
-  cross-session** (save/load des conversations PNJ), ou un **HUD crédits**
-  (s'abonner à `PlayerWallet.OnCreditsChanged`).
-- Hygiène : nettoyer les erreurs `DontDestroyOnLoad` (14 managers, mécanique).
+1. T-rex : modèle → rig Blender → FBX → prefab Unity + comportement (IA de créature).
+2. Au choix ensuite : LLM embarqué (LLMUnity + GGUF, `SPEC_LLM_local.md`), mémoire
+   cross-session des PNJ, HUD crédits (`PlayerWallet.OnCreditsChanged`).
+3. Décider du sort de DynamicAssets (génération 3D Meshy/CSM) : reprendre ou geler.

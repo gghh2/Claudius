@@ -3,6 +3,15 @@
     "UnityMCP": {
       "type": "http",
       "url": "http://127.0.0.1:8080/mcp"
+    },
+    "blender": {
+      "command": "H:/DyingStars/blender-mcp/.venv/Scripts/blender-mcp.exe",
+      "args": [],
+      "env": {
+        "BLENDER_PATH": "H:/Blender/5.2/blender.exe",
+        "BLENDER_MCP_HOST": "localhost",
+        "BLENDER_MCP_PORT": "9876"
+      }
     }
   }
 }

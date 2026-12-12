@@ -53,9 +53,47 @@ public class CameraFollow : MonoBehaviour
     public float minZ = -10f;
     public float maxZ = 10f;
     
+    [Header("Collision caméra (anti-clipping terrain / décor)")]
+    [Tooltip("Rapproche la caméra du joueur quand du décor (colline, rocher, " +
+        "bâtiment) se trouve entre les deux, pour qu'elle ne rentre jamais dedans.")]
+    public bool enableCollision = true;
+    [Tooltip("Layers considérés comme décor solide. Défaut : Default + NoTransparency + " +
+        "Obstacles. Le joueur, le compagnon et les PNJ sont de toute façon ignorés " +
+        "par composant (ils partagent Default/Obstacles avec le décor).")]
+    public LayerMask collisionMask = (1 << 0) | (1 << 3) | (1 << 6);
+    [Tooltip("Rayon de la sphère lancée (marge autour du near plane de la caméra).")]
+    public float collisionRadius = 0.25f;
+    [Tooltip("Hauteur (au-dessus des pieds du joueur) d'où part le cast : haut du corps.")]
+    public float collisionPivotHeight = 1.5f;
+    [Tooltip("Distance minimale caméra-pivot quand le décor colle au joueur.")]
+    public float minCollisionDistance = 0.5f;
+    [Tooltip("Vitesse de retour à la distance de zoom quand l'obstacle disparaît " +
+        "(le rapprochement, lui, est instantané).")]
+    public float collisionRecoverSpeed = 4f;
+    [Tooltip("Hauteur minimale de la caméra au-dessus du terrain (filet de sécurité " +
+        "si le cast rate, ex. caméra déjà dans le décor).")]
+    public float minHeightAboveTerrain = 0.5f;
+
     private Camera cam;
     private float targetSize;
-    
+
+    // Position "idéale" lissée (sans collision) ; la collision est appliquée
+    // par-dessus, sinon le retard du Lerp ferait traverser le décor.
+    private Vector3 followPosition;
+    private bool followInitialized = false;
+    // Fraction (0-1] de la distance voulue réellement utilisée (1 = pas d'obstacle).
+    // Stockée en ratio pour que le zoom molette reste inchangé hors collision.
+    private float collisionRatio = 1f;
+    private readonly RaycastHit[] collisionHits = new RaycastHit[16];
+
+    void OnEnable()
+    {
+        // Ré-activation (ex. sortie de navette) : repartir de la position
+        // actuelle de la caméra, sans collision mémorisée.
+        followInitialized = false;
+        collisionRatio = 1f;
+    }
+
     void Start()
     {
         // Récupère la caméra
@@ -111,7 +149,9 @@ public class CameraFollow : MonoBehaviour
             Vector3 startPos = maintainConstantDistance
                 ? target.position + dir * fixedDistance
                 : target.position + offset;
-            transform.position = startPos;
+            followPosition = startPos;
+            followInitialized = true;
+            transform.position = ApplyCollision(startPos, true);
             if (enableMouseLook)
                 transform.LookAt(target.position + Vector3.up * 1f);
         }
@@ -235,9 +275,15 @@ public class CameraFollow : MonoBehaviour
             desiredPosition.z = Mathf.Clamp(desiredPosition.z, minZ, maxZ);
         }
         
-        // Mouvement fluide vers la position désirée
-        Vector3 smoothedPosition = Vector3.Lerp(transform.position, desiredPosition, smoothSpeed);
-        transform.position = smoothedPosition;
+        // Mouvement fluide vers la position désirée (position idéale, sans
+        // collision : on lisse celle-ci et pas la position réelle de la cam).
+        if (!followInitialized)
+        {
+            followPosition = transform.position;
+            followInitialized = true;
+        }
+        followPosition = Vector3.Lerp(followPosition, desiredPosition, smoothSpeed);
+        transform.position = ApplyCollision(followPosition, false);
 
         // Oriente la caméra vers le joueur (utile dès qu'on active la rotation
         // souris, sinon la cam garde sa rotation d'origine et le cadrage est
@@ -248,21 +294,87 @@ public class CameraFollow : MonoBehaviour
         }
     }
     
-    // Méthodes publiques utiles
-    public void SetZoom(float size)
+    // ===== Collision caméra =====
+
+    // Raccourcit la distance pivot -> caméra si du décor est sur le trajet,
+    // puis garantit une hauteur minimale au-dessus du terrain.
+    // snap = true : pas de lissage du retour (placement initial).
+    Vector3 ApplyCollision(Vector3 idealPosition, bool snap)
     {
-        targetSize = Mathf.Clamp(size, minSize, maxSize);
+        if (!enableCollision || target == null) return idealPosition;
+
+        Vector3 pivot = target.position + Vector3.up * collisionPivotHeight;
+        Vector3 toCamera = idealPosition - pivot;
+        float desiredDistance = toCamera.magnitude;
+        if (desiredDistance < 0.001f) return idealPosition;
+        Vector3 direction = toCamera / desiredDistance;
+
+        float allowedDistance = GetUnobstructedDistance(pivot, direction, desiredDistance);
+        float allowedRatio = allowedDistance / desiredDistance;
+
+        // Rapprochement instantané (aucune frame dans le décor), éloignement lissé.
+        if (snap || allowedRatio <= collisionRatio)
+            collisionRatio = allowedRatio;
+        else
+            collisionRatio = Mathf.MoveTowards(collisionRatio, allowedRatio,
+                collisionRecoverSpeed * Time.deltaTime / Mathf.Max(desiredDistance, 1f));
+
+        Vector3 position = pivot + direction * (desiredDistance * collisionRatio);
+        return ClampAboveTerrain(position);
     }
-    
+
+    // Distance libre depuis le pivot dans la direction donnée (SphereCast).
+    float GetUnobstructedDistance(Vector3 pivot, Vector3 direction, float maxDistance)
+    {
+        int count = Physics.SphereCastNonAlloc(pivot, collisionRadius, direction,
+            collisionHits, maxDistance, collisionMask, QueryTriggerInteraction.Ignore);
+
+        float closest = maxDistance;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = collisionHits[i];
+            // distance 0 = collider qui chevauche déjà le pivot (capsule du joueur...).
+            if (hit.distance <= 0f || hit.distance >= closest) continue;
+            if (IsIgnoredByCollision(hit.collider)) continue;
+            closest = hit.distance;
+        }
+        return Mathf.Clamp(closest, Mathf.Min(minCollisionDistance, maxDistance), maxDistance);
+    }
+
+    // Personnages (joueur, compagnon, PNJ) : jamais traités comme décor.
+    bool IsIgnoredByCollision(Collider col)
+    {
+        if (col.transform.IsChildOf(target)) return true;
+        if (col is CharacterController) return true;
+        if (col.GetComponentInParent<NPC>() != null) return true;
+        if (col.GetComponentInParent<CompanionController>() != null) return true;
+        if (col.GetComponentInParent<DecorativeCreature>() != null) return true;
+        return false;
+    }
+
+    // Filet de sécurité : la caméra reste au-dessus du terrain sous elle
+    // (gère plusieurs tuiles de terrain).
+    Vector3 ClampAboveTerrain(Vector3 position)
+    {
+        foreach (Terrain terrain in Terrain.activeTerrains)
+        {
+            Vector3 origin = terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            if (position.x < origin.x || position.x > origin.x + size.x ||
+                position.z < origin.z || position.z > origin.z + size.z)
+                continue;
+
+            float minY = terrain.SampleHeight(position) + origin.y + minHeightAboveTerrain;
+            if (position.y < minY) position.y = minY;
+            break;
+        }
+        return position;
+    }
+
     public void ResetZoom()
     {
         targetSize = defaultSize;
         //Debug.Log("Zoom resetté");
-    }
-    
-    public float GetCurrentZoom()
-    {
-        return cam.orthographic ? cam.orthographicSize : fixedDistance;
     }
 
     // Zoom instantané (sans transition)

@@ -1,89 +1,100 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
-/// Permet au joueur de monter dans la navette (touche E quand proche) et
-/// de la piloter en 6DoF (style espace, sans gravite).
+/// Permet au joueur de monter dans la navette (touche E quand proche) et de la
+/// piloter. Modele de vol inspire de DyingStar (Spaceship.gd) :
+///   - moteur ON : sustentation (hover) qui annule la gravite -> la navette
+///     tient son altitude sans input ; moteur OFF : elle tombe ;
+///   - poussee le long des axes propres de la navette, vitesse max par axe ;
+///   - flight assist : un axe relache est ramene au repos (desactivable = derive) ;
+///   - souris / roulis = consigne de VITESSE angulaire (rate command) ;
+///   - frein, limiteur de vitesse, regulateur, vue libre.
 ///
-/// Conventions clavier AZERTY (que le joueur voit). Unity lit la position
-/// physique de la touche, donc les KeyCode mappent bien :
-///   - Espace        : strafe haut
-///   - Ctrl gauche   : strafe bas
-///   - A (KeyCode.Q) : roulis gauche
-///   - E             : roulis droit (et touche d'entree quand a l'arret)
-///   - Q (KeyCode.A) : strafe gauche
-///   - D             : strafe droit
-///   - Z (KeyCode.W) : avancer
-///   - S             : reculer
-///   - F             : sortir de la navette
+/// Schema de touches (AZERTY, KeyCode = caractere vu) : voir ShuttleControls.
+/// Logique de vol pure : ShuttleFlightModel. Limiteur / regulateur :
+/// ShuttleSpeedControl. Camera : ShuttleChaseCamera. HUD : ShuttleFlightHud.
 ///
 /// A poser sur le GO de la navette. Auto-detecte le joueur a portee, masque
-/// le PlayerControllerCC pendant le pilotage, et retargete la CameraFollow
-/// sur la navette. Au F, restaure tout et repositionne le joueur a cote.
+/// le PlayerControllerCC pendant le pilotage et desactive la CameraFollow
+/// (chase cam manuelle). Au F, restaure tout et repositionne le joueur a cote.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class ShuttlePilot : MonoBehaviour
 {
-    [Header("Touches (AZERTY par defaut, modifiable)")]
-    public KeyCode keyEnter = KeyCode.E;
-    public KeyCode keyExit = KeyCode.F;
-    public KeyCode keyForward = KeyCode.Z;
-    public KeyCode keyBackward = KeyCode.S;
-    public KeyCode keyStrafeLeft = KeyCode.Q;
-    public KeyCode keyStrafeRight = KeyCode.D;
-    public KeyCode keyStrafeUp = KeyCode.Space;
-    public KeyCode keyStrafeDown = KeyCode.LeftControl;
-    public KeyCode keyRollLeft = KeyCode.A;
-    public KeyCode keyRollRight = KeyCode.E;
-    [Tooltip("Frein spatial : annule progressivement la vitesse lineaire ET angulaire.")]
-    public KeyCode keySpaceBrake = KeyCode.LeftShift;
+    [Header("Touches & souris")]
+    public ShuttleControls controls = new ShuttleControls();
 
     [Header("Detection joueur")]
     [Tooltip("Rayon du trigger d'entree (metres).")]
     public float interactionRadius = 4f;
 
-    [Header("Vol — physique realiste (forces + inertie)")]
-    [Tooltip("Mode atmospherique : gravite ON + portance proportionnelle a la " +
-        "vitesse avant. Tu dois avancer pour rester en altitude (comme un avion). " +
-        "Decoche pour un pur espace 6DoF sans gravite.")]
+    [Header("Vol — moteur & gravite")]
+    [Tooltip("Mode atmospherique : gravite ON. Decoche pour un pur espace 6DoF sans gravite.")]
     public bool atmosphericMode = true;
 
-    [Tooltip("Coefficient de portance (multiplie par la vitesse avant). " +
-        "Regle pour qu'a vitesse de croisiere la portance compense la gravite.")]
+    [Tooltip("Sustentation (DyingStar) : moteur ON, une force annule exactement la gravite, " +
+        "la navette tient son altitude sans input. Decoche pour voler 'comme un avion' " +
+        "avec la portance ci-dessous.")]
+    public bool hoverAssist = true;
+
+    [Tooltip("Portance (m/s2 par m/s de vitesse avant). Utilisee seulement si la sustentation " +
+        "est inactive (decochee ou moteur coupe : la navette plane).")]
     public float liftCoefficient = 1.5f;
 
-    [Tooltip("Poussee principale du moteur avant/arriere (Z/S) en N.")]
-    public float mainThrust = 30f;
+    [Tooltip("Le moteur demarre automatiquement en montant a bord.")]
+    public bool startEngineOnBoard = true;
 
-    [Tooltip("Poussee laterale (Q/D et Espace/Ctrl) en N.")]
-    public float strafeThrust = 15f;
+    [Header("Vol — propulseurs (m/s2, independant de la masse)")]
+    [FormerlySerializedAs("mainThrust")]
+    [Tooltip("Acceleration avant/arriere (Z/S).")]
+    public float forwardAcceleration = 30f;
 
-    [Tooltip("Couple de tangage (souris haut/bas) en Nm.")]
-    public float pitchTorque = 4f;
+    [FormerlySerializedAs("strafeThrust")]
+    [Tooltip("Acceleration laterale (Q/D).")]
+    public float strafeAcceleration = 15f;
 
-    [Tooltip("Couple de lacet (souris gauche/droite) en Nm.")]
-    public float yawTorque = 4f;
+    [Tooltip("Acceleration verticale (Espace/Ctrl), en plus de la sustentation.")]
+    public float liftAcceleration = 18f;
 
-    [Tooltip("Couple de roulis (A/E) en Nm.")]
-    public float rollTorque = 6f;
+    [Header("Vol — flight assist")]
+    [Tooltip("Flight assist actif en montant a bord (basculable en vol).")]
+    public bool flightAssistOnBoard = true;
 
-    [Tooltip("Amortissement lineaire (0 = espace pur sans frottement, 0.5 = un peu de stabilisation).")]
+    [Tooltip("Deceleration max (m/s2) pour ramener au repos un axe relache (et sous le frein). " +
+        "Plus haut = s'arrete plus vite.")]
+    public float assistDeceleration = 12f;
+
+    [Tooltip("Raideur de l'assist pres du repos (1/s). Trop haut = tremblement a l'arret.")]
+    public float assistResponse = 1.5f;
+
+    [Header("Vol — rotation (rate command)")]
+    [Tooltip("Vitesse de tangage max (deg/s) demandee par la souris.")]
+    public float maxPitchRate = 60f;
+    [Tooltip("Vitesse de lacet max (deg/s) demandee par la souris.")]
+    public float maxYawRate = 45f;
+    [Tooltip("Vitesse de roulis max (deg/s) des touches A/E.")]
+    public float maxRollRate = 90f;
+    [Tooltip("Acceleration angulaire (deg/s2) pour atteindre / quitter la vitesse demandee. " +
+        "Plus haut = plus nerveux, plus bas = navette lourde.")]
+    public float angularAcceleration = 180f;
+
+    [Header("Vol — frottements")]
+    [Tooltip("Frottement de l'air (Rigidbody.linearDamping). 0 = espace pur.")]
     public float linearDamping = 0.3f;
 
-    [Tooltip("Amortissement angulaire (1 = la rotation se stabilise, 0 = continue indefiniment).")]
+    [Tooltip("Amortissement angulaire, utile moteur coupe (sinon la rotation est pilotee).")]
     public float angularDamping = 1.5f;
 
-    [Tooltip("Lerp factor du space brake (0.1 = freinage doux, 0.5 = brusque). Applique a v et omega.")]
-    [Range(0.05f, 1f)] public float spaceBrakeStrength = 0.2f;
-
-    [Tooltip("Sensibilite souris pour pointer le nez (deg par unite Mouse X/Y, rotation directe).")]
-    public float mouseLookSensitivity = 3f;
+    [Header("Vitesse — limiteur / regulateur")]
+    public ShuttleSpeedControl speedControl = new ShuttleSpeedControl();
 
     [Header("Camera de pilotage")]
-    [Tooltip("Offset local de la chase cam par rapport a la navette (X droite, Y haut, Z avant).")]
-    public Vector3 chaseCamLocalOffset = new Vector3(0f, 2f, -10f);
+    public ShuttleChaseCamera chaseCamera = new ShuttleChaseCamera();
 
-    [Tooltip("Lerp factor pour le suivi de la chase cam (1 = snap, 0.1 = lag doux).")]
-    [Range(0.05f, 1f)] public float chaseCamLerp = 0.25f;
+    [Header("HUD")]
+    [Tooltip("Affiche le petit tableau de bord (vitesse, moteur, assist, limiteur) pendant le pilotage.")]
+    public bool showFlightHud = true;
 
     [Header("Sortie")]
     [Tooltip("Distance au joueur (a cote de la navette) au moment de la sortie.")]
@@ -110,6 +121,14 @@ public class ShuttlePilot : MonoBehaviour
     // avec keyRollRight) n'a pas ete relachee apres l'entree.
     bool waitingForEnterKeyRelease;
 
+    // Etat de vol
+    bool engineOn;
+    bool flightAssistOn;
+    bool gameplayBlocked;
+    // Input lu en Update, applique en FixedUpdate (Rigidbody pilote au pas physique).
+    ShuttleFlightInput pilotInput;
+    float lastThrustShare;
+
     PlayerControllerCC playerCtrl;
     GameObject playerGo;
     CameraFollow camFollow;
@@ -120,31 +139,27 @@ public class ShuttlePilot : MonoBehaviour
     // qu'il essaie de le restaurer chaque frame.
     SmartCursorManager savedCursorMgr;
 
+    public bool IsPiloting => piloting;
+    public bool EngineOn => engineOn;
+
     void Awake()
     {
-        // On ajoute un SphereCollider trigger pour la detection d'entree.
-        // Le mesh collider existant garde son role de collision physique
-        // visuelle (le joueur ne traverse pas la navette).
+        // SphereCollider trigger pour la detection d'entree. Le mesh collider
+        // existant garde son role de collision physique.
         triggerCol = gameObject.AddComponent<SphereCollider>();
         triggerCol.isTrigger = true;
         triggerCol.radius = interactionRadius;
 
-        // Force le(s) MeshCollider(s) en convex : Unity n'autorise pas
-        // les concave MeshColliders sur un Rigidbody dynamique. Sinon
-        // erreur 'Concave Mesh Colliders are not supported...' a chaque
-        // frame, et la physique peut etre partiellement cassee.
+        // Force le(s) MeshCollider(s) en convex : Unity n'autorise pas les
+        // concave MeshColliders sur un Rigidbody dynamique.
         foreach (var mc in GetComponentsInChildren<MeshCollider>(true))
         {
             if (!mc.convex) mc.convex = true;
         }
 
-        // Rigidbody requis pour le vol physique. Pas de gravite (espace),
-        // amortissement faible (drag spatial discret).
         rb = GetComponent<Rigidbody>();
         if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
-        rb.useGravity = atmosphericMode;
-        rb.linearDamping = linearDamping;
-        rb.angularDamping = angularDamping;
+        ApplyRigidbodySettings();
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
         // Pause physique tant qu'on ne pilote pas, sinon la navette
@@ -154,11 +169,18 @@ public class ShuttlePilot : MonoBehaviour
         BuildBillboard();
     }
 
+    void ApplyRigidbodySettings()
+    {
+        rb.useGravity = atmosphericMode;
+        rb.linearDamping = linearDamping;
+        rb.angularDamping = angularDamping;
+    }
+
     void BuildBillboard()
     {
         // Billboard 3D TMP au-dessus de la navette, style NPCNameDisplay.
         // PAS de SetParent : la navette peut avoir un scale non-uniforme ;
-        // on suit sa position chaque frame dans Update.
+        // on suit sa position chaque frame dans LateUpdate.
         billboardGo = new GameObject($"{gameObject.name}_Billboard");
         billboardGo.transform.position = transform.position + Vector3.up * billboardHeight;
         billboardGo.transform.localScale = Vector3.one;
@@ -169,13 +191,157 @@ public class ShuttlePilot : MonoBehaviour
         billboardText.fontStyle = TMPro.FontStyles.Bold;
         billboardText.outlineWidth = 0.2f;
         billboardText.outlineColor = Color.black;
-        billboardText.text = $"{displayName}\n[E] Piloter";
+        billboardText.text = $"{displayName}\n[{controls.keyEnter}] Piloter";
         billboardGo.SetActive(false);
     }
 
+    // ===================== Input (Update) =====================
+
+    void Update()
+    {
+        gameplayBlocked = IsGameplayBlocked();
+        if (gameplayBlocked)
+        {
+            // Un panel ouvert prend tous les controles : input neutre.
+            pilotInput = ShuttleFlightInput.Neutral;
+            return;
+        }
+
+        if (!piloting)
+        {
+            if (playerInRange)
+            {
+                ShowPrompt();
+                if (Input.GetKeyDown(controls.keyEnter)) EnterShuttle();
+            }
+            return;
+        }
+
+        if (Input.GetKeyDown(controls.keyExit))
+        {
+            ExitShuttle();
+            return;
+        }
+
+        // Conflit E (entree) / E (roulis droit) : tant que la touche d'entree
+        // n'est pas relachee, on ignore les inputs de vol.
+        if (waitingForEnterKeyRelease)
+        {
+            if (Input.GetKey(controls.keyEnter))
+            {
+                pilotInput = ShuttleFlightInput.Neutral;
+                return;
+            }
+            waitingForEnterKeyRelease = false;
+        }
+
+        HandleSystemKeys();
+        pilotInput = controls.ReadFlightInput(Time.deltaTime);
+    }
+
+    static bool IsGameplayBlocked()
+    {
+        if (UIInputUtils.IsTypingInInputField()) return true;
+        if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return true;
+        if (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsBlockingGameplay()) return true;
+        return false;
+    }
+
+    void HandleSystemKeys()
+    {
+        if (Input.GetKeyDown(controls.keyEngine))
+        {
+            SetEngine(!engineOn);
+            Notify(engineOn ? "Moteur demarre" : "Moteur coupe");
+        }
+
+        if (Input.GetKeyDown(controls.keyFlightAssist))
+        {
+            flightAssistOn = !flightAssistOn;
+            Notify(flightAssistOn ? "Flight assist ON" : "Flight assist OFF (derive)");
+        }
+
+        if (Input.GetKeyDown(controls.keySpeedControl))
+        {
+            if (controls.CruiseModifierHeld)
+            {
+                bool wasOn = speedControl.CruiseOn;
+                if (speedControl.ToggleCruise(ForwardSpeed))
+                    Notify(wasOn ? "Regulateur OFF" : $"Regulateur {speedControl.SetSpeed * 3.6f:0} km/h");
+                else
+                    Notify("Regulateur : trop lent pour l'activer");
+            }
+            else
+            {
+                speedControl.ToggleLimiter();
+                Notify(speedControl.LimiterOn ? $"Limiteur {speedControl.SetSpeed * 3.6f:0} km/h" : "Limiteur OFF");
+            }
+        }
+
+        int notches = ShuttleControls.ScrollNotches;
+        if (notches != 0) speedControl.AdjustSetSpeed(notches);
+    }
+
+    float ForwardSpeed => rb != null ? Vector3.Dot(rb.linearVelocity, transform.forward) : 0f;
+
+    // ===================== Physique (FixedUpdate) =====================
+
+    void FixedUpdate()
+    {
+        if (!piloting || rb == null || rb.isKinematic) return;
+
+        ShuttleFlightInput input = pilotInput;
+        Quaternion frame = rb.rotation;
+        Quaternion toLocal = Quaternion.Inverse(frame);
+        Vector3 localVelocity = toLocal * rb.linearVelocity;
+
+        // Avant le return moteur coupe : un moteur coupe annule le regulateur.
+        bool holdForward = speedControl.ApplyCruise(ref input, localVelocity.z, engineOn);
+        bool hovering = engineOn && hoverAssist && rb.useGravity;
+
+        if (engineOn)
+        {
+            // Sustentation : annule exactement la gravite.
+            if (hovering) rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
+
+            Vector3 axisAccel = new Vector3(strafeAcceleration, liftAcceleration, forwardAcceleration);
+            Vector3 localAccel = ShuttleFlightModel.ThrusterAcceleration(input, localVelocity, axisAccel,
+                speedControl.TopSpeed, speedControl.taper, flightAssistOn,
+                assistDeceleration, assistResponse, holdForward);
+            rb.AddForce(frame * localAccel, ForceMode.Acceleration);
+
+            // Rotation : rate command (on pilote directement la vitesse angulaire).
+            Vector3 maxRates = new Vector3(maxPitchRate, maxYawRate, maxRollRate);
+            Vector3 target = ShuttleFlightModel.TargetAngularVelocity(input, maxRates);
+            Vector3 localSpin = ShuttleFlightModel.AngularStep(toLocal * rb.angularVelocity, target,
+                angularAcceleration * Mathf.Deg2Rad, Time.fixedDeltaTime);
+            rb.angularVelocity = frame * localSpin;
+
+            lastThrustShare = input.ThrustShare;
+        }
+        else
+        {
+            lastThrustShare = 0f;
+        }
+
+        // Portance aerodynamique (mode "avion") : seulement sans sustentation.
+        if (atmosphericMode && !hovering)
+        {
+            float lift = ShuttleFlightModel.LiftAcceleration(Vector3.Dot(rb.linearVelocity, transform.forward), liftCoefficient);
+            if (lift > 0f) rb.AddForce(Vector3.up * lift, ForceMode.Acceleration);
+        }
+    }
+
+    void SetEngine(bool on)
+    {
+        engineOn = on;
+        if (!on) speedControl.Cancel();
+    }
+
+    // ===================== Camera / billboard / HUD =====================
+
     void LateUpdate()
     {
-        // Billboard : suit la position, fait face a la camera.
         if (billboardGo != null && billboardGo.activeSelf)
         {
             billboardGo.transform.position = transform.position + Vector3.up * billboardHeight;
@@ -183,15 +349,27 @@ public class ShuttlePilot : MonoBehaviour
                 billboardGo.transform.rotation = Quaternion.LookRotation(billboardGo.transform.position - Camera.main.transform.position);
         }
 
-        // Chase cam : la cam derriere la navette suit sa rotation, donc
-        // Z = forward correspond toujours a "vers l'horizon de l'ecran".
         if (piloting && Camera.main != null)
         {
-            Vector3 desired = transform.position + transform.rotation * chaseCamLocalOffset;
-            Camera.main.transform.position = Vector3.Lerp(Camera.main.transform.position, desired, chaseCamLerp);
-            Camera.main.transform.LookAt(transform.position + transform.up * 0.5f, transform.up);
+            bool freeLook = !gameplayBlocked && controls.FreeLookHeld;
+            Vector2 mouse = gameplayBlocked ? Vector2.zero : ShuttleControls.MouseDelta;
+            chaseCamera.Tick(Camera.main.transform, transform, freeLook, mouse, Time.deltaTime);
         }
     }
+
+    void OnGUI()
+    {
+        if (!piloting || !showFlightHud || gameplayBlocked || rb == null) return;
+        ShuttleFlightHud.Draw(rb.linearVelocity.magnitude, engineOn, flightAssistOn, speedControl, lastThrustShare);
+    }
+
+    static void Notify(string message)
+    {
+        var notifications = NotificationManager.Instance;
+        if (notifications != null) notifications.ShowInfo(message);
+    }
+
+    // ===================== Entree / sortie =====================
 
     void OnTriggerEnter(Collider other)
     {
@@ -208,131 +386,6 @@ public class ShuttlePilot : MonoBehaviour
         }
     }
 
-    void Update()
-    {
-        if (UIInputUtils.IsTypingInInputField()) return;
-        if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
-        if (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsBlockingGameplay()) return;
-
-        if (!piloting)
-        {
-            if (playerInRange)
-            {
-                ShowPrompt();
-                if (Input.GetKeyDown(keyEnter)) EnterShuttle();
-            }
-            return;
-        }
-
-        // ===== En pilotage =====
-        if (Input.GetKeyDown(keyExit))
-        {
-            ExitShuttle();
-            return;
-        }
-
-        // Empeche le conflit E (entree) / E (roll right) : si on attendait
-        // que la touche d'entree se libere, on saute les inputs de vol.
-        if (waitingForEnterKeyRelease)
-        {
-            if (!Input.GetKey(keyEnter)) waitingForEnterKeyRelease = false;
-            else return;
-        }
-
-        ApplyFlightControls();
-    }
-
-    // Mises en cache des inputs lus dans Update, appliques en FixedUpdate
-    // (Rigidbody doit etre pilote dans le pas physique).
-    Vector3 cachedLocalMove;
-    Vector3 cachedLocalTorque;
-
-    void ApplyFlightControls()
-    {
-        // ---- Lecture inputs (Update) ----
-        bool fwd = Input.GetKey(keyForward);
-        bool bwd = Input.GetKey(keyBackward);
-        bool left = Input.GetKey(keyStrafeLeft);
-        bool right = Input.GetKey(keyStrafeRight);
-        bool up = Input.GetKey(keyStrafeUp);
-        bool down = Input.GetKey(keyStrafeDown);
-
-        Vector3 localMove = Vector3.zero;
-        if (fwd) localMove.z += mainThrust;
-        if (bwd) localMove.z -= mainThrust;
-        if (left) localMove.x -= strafeThrust;
-        if (right) localMove.x += strafeThrust;
-        if (up) localMove.y += strafeThrust;
-        if (down) localMove.y -= strafeThrust;
-        cachedLocalMove = localMove;
-
-        // Diagnostic : log si >=1 touche active, pour debugger les
-        // problemes de combo. A retirer une fois le ghosting / le bug
-        // identifie.
-        int activeCount = (fwd?1:0) + (bwd?1:0) + (left?1:0) + (right?1:0) + (up?1:0) + (down?1:0);
-        if (activeCount >= 2)
-        {
-            Debug.Log($"[Shuttle] keys: fwd={fwd} bwd={bwd} L={left} R={right} U={up} D={down} -> localMove={localMove}");
-        }
-
-        // Couples : roulis SEULEMENT (le roulis garde son inertie pour
-        // un feel 'lourd' sur A/E). Yaw/pitch souris sont traites en
-        // direct ci-dessous — sinon le delai entre où tu pointes et où
-        // le nez se tourne casse le feel 'Z = aller vers le curseur'.
-        Vector3 torque = Vector3.zero;
-        if (Input.GetKey(keyRollLeft)) torque.z += rollTorque;
-        if (Input.GetKey(keyRollRight)) torque.z -= rollTorque;
-        cachedLocalTorque = torque;
-
-        // ---- Rotation directe via souris (pas de couple, immediat) ----
-        float mouseX = Input.GetAxis("Mouse X") * mouseLookSensitivity;
-        float mouseY = Input.GetAxis("Mouse Y") * mouseLookSensitivity;
-        if (Mathf.Abs(mouseX) > 0f || Mathf.Abs(mouseY) > 0f)
-        {
-            // On compose une rotation locale directement sur le rigidbody.
-            // Yaw autour de l'axe Y local, pitch autour de l'axe X local.
-            Quaternion deltaYaw = Quaternion.AngleAxis(mouseX, transform.up);
-            Quaternion deltaPitch = Quaternion.AngleAxis(-mouseY, transform.right);
-            Quaternion target = deltaYaw * deltaPitch * transform.rotation;
-            if (rb != null && !rb.isKinematic) rb.MoveRotation(target);
-            else transform.rotation = target;
-        }
-    }
-
-    void FixedUpdate()
-    {
-        if (!piloting || rb == null || rb.isKinematic) return;
-        // AddRelativeForce/Torque applique dans le repere LOCAL de la
-        // navette → poussee dans la direction du nez, roulis autour de
-        // l'axe longitudinal, etc. Inertie naturelle gerée par Rigidbody.
-        if (cachedLocalMove.sqrMagnitude > 0f)
-            rb.AddRelativeForce(cachedLocalMove, ForceMode.Force);
-        if (cachedLocalTorque.sqrMagnitude > 0f)
-            rb.AddRelativeTorque(cachedLocalTorque, ForceMode.Force);
-        cachedLocalMove = Vector3.zero;
-        cachedLocalTorque = Vector3.zero;
-
-        // Space brake : reduction progressive de la vitesse lineaire ET
-        // angulaire vers 0. Tenu = freinage continu, tap = petit ralenti.
-        if (Input.GetKey(keySpaceBrake))
-        {
-            rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, spaceBrakeStrength);
-            rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, Vector3.zero, spaceBrakeStrength);
-        }
-
-        // Portance atmospherique : force verticale (world up) proportionnelle
-        // a la vitesse vers l'avant. Compense la gravite a vitesse de
-        // croisiere. A l'arret -> chute. Au freinage -> perte d'altitude.
-        if (atmosphericMode)
-        {
-            float forwardSpeed = Vector3.Dot(rb.linearVelocity, transform.forward);
-            if (forwardSpeed > 0f)
-            {
-                rb.AddForce(Vector3.up * forwardSpeed * liftCoefficient, ForceMode.Acceleration);
-            }
-        }
-    }
-
     void EnterShuttle()
     {
         if (piloting) return;
@@ -345,9 +398,8 @@ public class ShuttlePilot : MonoBehaviour
         if (playerCtrl != null) playerCtrl.EnableControls(false);
         SetPlayerVisible(false);
 
-        // Desactive CameraFollow pour prendre le controle manuel : on
-        // veut une vraie chase cam qui yaw/pitch AVEC la navette (sinon
-        // Z ne pointe pas dans la direction qu'on voit a l'ecran).
+        // Desactive CameraFollow pour prendre le controle manuel (chase cam
+        // qui tourne AVEC la navette).
         camFollow = Camera.main != null ? Camera.main.GetComponent<CameraFollow>() : null;
         if (camFollow != null)
         {
@@ -355,46 +407,44 @@ public class ShuttlePilot : MonoBehaviour
             savedMouseLook = camFollow.enableMouseLook;
             camFollow.enabled = false;
         }
+        chaseCamera.ResetView();
 
-        // Active la physique du Rigidbody (en kinematic hors pilotage,
-        // sinon la navette deriverait toute seule).
         if (rb != null)
         {
             rb.isKinematic = false;
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
-            rb.linearDamping = linearDamping;
-            rb.angularDamping = angularDamping;
-            rb.useGravity = atmosphericMode;
+            ApplyRigidbodySettings();
         }
 
-        // Curseur freelock : locked + invisible. On desactive
-        // SmartCursorManager le temps du pilotage pour qu'il n'essaie
-        // pas de restaurer le curseur visible chaque frame.
+        // Curseur freelock : locked + invisible.
         savedCursorMgr = FindFirstObjectByType<SmartCursorManager>();
         if (savedCursorMgr != null) savedCursorMgr.enabled = false;
         Cursor.visible = false;
         Cursor.lockState = CursorLockMode.Locked;
 
+        SetEngine(startEngineOnBoard);
+        flightAssistOn = flightAssistOnBoard;
+        pilotInput = ShuttleFlightInput.Neutral;
+
         piloting = true;
-        // E est la touche d'entree par defaut MAIS aussi le roll right :
-        // on attend qu'elle soit relachee avant de lire les inputs de
-        // vol, sinon la navette roule a droite des l'entree.
+        CameraShake.GroundImpulsesMuted = true; // en vol, les pas des creatures ne secouent pas la camera
+        // E = entree ET roulis droit : on attend qu'elle soit relachee.
         waitingForEnterKeyRelease = true;
         HidePrompt();
-        Debug.Log("[Shuttle] Entree pilot mode — F pour sortir.");
+        Debug.Log($"[Shuttle] Entree pilot mode — {controls.keyExit} pour sortir.");
     }
 
     void ExitShuttle()
     {
         if (!piloting) return;
+        CameraShake.GroundImpulsesMuted = false;
 
         // Repositionne le joueur a cote de la navette, sur l'aile droite.
         if (playerGo != null)
         {
             Vector3 outPos = transform.position + transform.right * dismountOffset;
-            // Petit offset Y pour ne pas spawner en plein cockpit.
-            outPos.y += 1f;
+            outPos.y += 1f; // pas de spawn en plein cockpit
             var cc = playerGo.GetComponent<CharacterController>();
             if (cc != null) cc.enabled = false;
             playerGo.transform.position = outPos;
@@ -410,8 +460,7 @@ public class ShuttlePilot : MonoBehaviour
             camFollow.enableMouseLook = savedMouseLook;
         }
 
-        // Repasse la physique en kinematic : la navette reste au repos
-        // une fois immobilisee, sans deriver.
+        // Repasse la physique en kinematic : la navette reste au repos.
         if (rb != null)
         {
             rb.linearVelocity = Vector3.zero;
@@ -419,10 +468,11 @@ public class ShuttlePilot : MonoBehaviour
             rb.isKinematic = true;
         }
 
-        // Reactive le SmartCursorManager — il reprend la main et applique
-        // le mode curseur normal du jeu (locked car on est en gameplay).
         if (savedCursorMgr != null) savedCursorMgr.enabled = true;
 
+        SetEngine(false);
+        pilotInput = ShuttleFlightInput.Neutral;
+        lastThrustShare = 0f;
         piloting = false;
         Debug.Log("[Shuttle] Sortie pilot mode.");
     }
@@ -455,7 +505,6 @@ public class ShuttlePilot : MonoBehaviour
 
     void OnDestroy()
     {
-        // Le billboard n'est pas enfant -> on doit le nettoyer.
         if (billboardGo != null) Destroy(billboardGo);
     }
 }

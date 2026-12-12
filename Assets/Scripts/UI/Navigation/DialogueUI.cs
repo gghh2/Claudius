@@ -59,7 +59,26 @@ public class DialogueUI : MonoBehaviour
     [Header("Settings")]
     [Tooltip("Text typing speed")]
     public float typingSpeed = 0.03f;
-    
+
+    [Header("Zone de texte défilante")]
+    [Tooltip("Marge (px) entre la zone de texte et les éléments ancrés en haut / en bas du panel (nom, X, input, boutons)")]
+    public float textAreaGap = 6f;
+
+    [Tooltip("Vitesse de défilement à la molette")]
+    public float textScrollSensitivity = 20f;
+
+    [Tooltip("Largeur de la barre de défilement (masquée si le texte tient dans la zone)")]
+    public float textScrollbarWidth = 4f;
+
+    // Zone de texte défilante (construite au runtime, voir SetupScrollableText)
+    private const string DialogueViewportName = "DialogueTextViewport";
+    private const int TextFadePx = 6;
+    private ScrollRect dialogueScroll;
+    private RectTransform dialogueViewport;
+    private float textAreaLeftInset = 30f;
+    private float textAreaRightInset = 30f;
+    private string lastLaidOutText;
+
     // Private variables
     private string currentFullText = "";
     private NPCData currentNPC;
@@ -93,6 +112,8 @@ public class DialogueUI : MonoBehaviour
             // demarre inactif.
             if (FindFirstObjectByType<DialogueAutocomplete>(FindObjectsInactive.Include) == null)
                 gameObject.AddComponent<DialogueAutocomplete>();
+
+            SetupScrollableText();
         }
         else
         {
@@ -215,7 +236,223 @@ public class DialogueUI : MonoBehaviour
             }
         }
     }
-    
+
+    void LateUpdate()
+    {
+        if (dialogueScroll == null || dialoguePanel == null || !dialoguePanel.activeInHierarchy)
+            return;
+
+        bool boundsChanged = UpdateTextViewportBounds();
+
+        // Nouveau texte (ShowText, ShowAPIError...) : on recalcule la hauteur
+        // du contenu et on revient EN HAUT, pour lire la réplique depuis son
+        // début. La molette / la barre permettent ensuite de descendre vers le
+        // bloc mission (on ne force pas la position chaque frame).
+        string current = dialogueText.text;
+        bool textChanged = !string.Equals(current, lastLaidOutText, System.StringComparison.Ordinal);
+        if (textChanged || boundsChanged)
+        {
+            lastLaidOutText = current;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(dialogueText.rectTransform);
+            dialogueScroll.StopMovement();
+            dialogueScroll.verticalNormalizedPosition = 1f;
+        }
+    }
+
+    // ===== ZONE DE TEXTE DÉFILANTE =====
+    // Bug d'origine : "Dialogue IA" est un TMP centré verticalement (ancre au
+    // milieu, alignement Midline, overflow = Overflow) dont le rect de 200 px
+    // dépasse déjà le haut du panel de 250 px. Un texte long débordait donc
+    // vers le haut (sur le nom du PNJ / le X) et vers le bas (sur les boutons).
+    // On place le texte dans un viewport masqué (RectMask2D + ScrollRect) dont
+    // les bornes évitent les éléments ancrés en haut et en bas du panel.
+    // Construit au runtime, idempotent : aucune modification de la scène.
+    void SetupScrollableText()
+    {
+        if (dialogueText == null || dialoguePanel == null) return;
+
+        RectTransform panelRT = dialoguePanel.transform as RectTransform;
+        RectTransform textRT = dialogueText.rectTransform;
+        if (panelRT == null) return;
+
+        Transform existing = panelRT.Find(DialogueViewportName);
+        if (existing == null)
+        {
+            // Conserve les marges latérales d'origine du texte (30 px de chaque côté)
+            if (textRT.parent == panelRT && Mathf.Approximately(textRT.anchorMin.x, 0f) && Mathf.Approximately(textRT.anchorMax.x, 1f))
+            {
+                textAreaLeftInset = Mathf.Max(0f, textRT.offsetMin.x);
+                textAreaRightInset = Mathf.Max(0f, -textRT.offsetMax.x);
+            }
+
+            GameObject vpGO = new GameObject(DialogueViewportName, typeof(RectTransform));
+            dialogueViewport = (RectTransform)vpGO.transform;
+            dialogueViewport.SetParent(panelRT, false);
+            // Même position dans l'ordre de rendu que l'ancien texte : les
+            // boutons restent dessinés (et cliquables) au-dessus.
+            dialogueViewport.SetSiblingIndex(textRT.GetSiblingIndex());
+        }
+        else
+        {
+            dialogueViewport = (RectTransform)existing;
+        }
+
+        dialogueViewport.anchorMin = Vector2.zero;
+        dialogueViewport.anchorMax = Vector2.one;
+        dialogueViewport.pivot = new Vector2(0.5f, 0.5f);
+        dialogueViewport.localScale = Vector3.one;
+
+        GameObject viewportGO = dialogueViewport.gameObject;
+        RectMask2D mask = viewportGO.GetComponent<RectMask2D>();
+        if (mask == null) mask = viewportGO.AddComponent<RectMask2D>();
+        // Fondu vertical : une ligne coupée par le bord s'estompe au lieu d'être
+        // tranchée net. Les marges haut/bas du texte (même valeur) évitent que
+        // la première / dernière ligne soit estompée quand on est en butée.
+        mask.softness = new Vector2Int(0, TextFadePx);
+
+        // Image transparente : capte la molette sur toute la zone, pas
+        // seulement sur les lignes de texte.
+        Image hitArea = viewportGO.GetComponent<Image>();
+        if (hitArea == null) hitArea = viewportGO.AddComponent<Image>();
+        hitArea.color = new Color(0f, 0f, 0f, 0f);
+        hitArea.raycastTarget = true;
+
+        // Le texte devient le contenu : ancré en haut, hauteur = hauteur préférée.
+        if (textRT.parent != dialogueViewport)
+            textRT.SetParent(dialogueViewport, false);
+        textRT.anchorMin = new Vector2(0f, 1f);
+        textRT.anchorMax = new Vector2(1f, 1f);
+        textRT.pivot = new Vector2(0.5f, 1f);
+        textRT.anchoredPosition = Vector2.zero;
+        textRT.sizeDelta = new Vector2(-(textScrollbarWidth + 4f), textRT.sizeDelta.y);
+        textRT.localScale = Vector3.one;
+
+        ContentSizeFitter fitter = textRT.GetComponent<ContentSizeFitter>();
+        if (fitter == null) fitter = textRT.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        // Taille de police conservée ; pas d'auto-size.
+        dialogueText.alignment = TextAlignmentOptions.TopLeft;
+        dialogueText.overflowMode = TextOverflowModes.Overflow;
+        dialogueText.enableAutoSizing = false;
+        Vector4 m = dialogueText.margin;
+        dialogueText.margin = new Vector4(m.x, TextFadePx, m.z, TextFadePx);
+
+        // Barre de défilement fine (masquée automatiquement si tout tient)
+        Scrollbar scrollbar = BuildDialogueScrollbar(dialogueViewport);
+
+        dialogueScroll = viewportGO.GetComponent<ScrollRect>();
+        if (dialogueScroll == null) dialogueScroll = viewportGO.AddComponent<ScrollRect>();
+        dialogueScroll.content = textRT;
+        dialogueScroll.viewport = dialogueViewport;
+        dialogueScroll.horizontal = false;
+        dialogueScroll.vertical = true;
+        dialogueScroll.movementType = ScrollRect.MovementType.Clamped;
+        dialogueScroll.inertia = false;
+        dialogueScroll.scrollSensitivity = textScrollSensitivity;
+        dialogueScroll.verticalScrollbar = scrollbar;
+        dialogueScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+
+        lastLaidOutText = null;
+        UpdateTextViewportBounds();
+    }
+
+    Scrollbar BuildDialogueScrollbar(RectTransform parent)
+    {
+        const string scrollbarName = "DialogueTextScrollbar";
+        Transform existing = parent.Find(scrollbarName);
+        if (existing != null && existing.GetComponent<Scrollbar>() != null)
+            return existing.GetComponent<Scrollbar>();
+
+        GameObject barGO = new GameObject(scrollbarName, typeof(RectTransform));
+        RectTransform barRT = (RectTransform)barGO.transform;
+        barRT.SetParent(parent, false);
+        barRT.anchorMin = new Vector2(1f, 0f);
+        barRT.anchorMax = new Vector2(1f, 1f);
+        barRT.pivot = new Vector2(1f, 0.5f);
+        barRT.anchoredPosition = Vector2.zero;
+        barRT.sizeDelta = new Vector2(textScrollbarWidth, 0f);
+
+        Image track = barGO.AddComponent<Image>();
+        track.color = new Color(1f, 1f, 1f, 0.08f);
+
+        GameObject areaGO = new GameObject("Sliding Area", typeof(RectTransform));
+        RectTransform areaRT = (RectTransform)areaGO.transform;
+        areaRT.SetParent(barRT, false);
+        areaRT.anchorMin = Vector2.zero;
+        areaRT.anchorMax = Vector2.one;
+        areaRT.offsetMin = Vector2.zero;
+        areaRT.offsetMax = Vector2.zero;
+
+        GameObject handleGO = new GameObject("Handle", typeof(RectTransform));
+        RectTransform handleRT = (RectTransform)handleGO.transform;
+        handleRT.SetParent(areaRT, false);
+        handleRT.offsetMin = Vector2.zero;
+        handleRT.offsetMax = Vector2.zero;
+        Image handle = handleGO.AddComponent<Image>();
+        handle.color = new Color(1f, 1f, 1f, 0.45f);
+
+        Scrollbar scrollbar = barGO.AddComponent<Scrollbar>();
+        scrollbar.handleRect = handleRT;
+        scrollbar.targetGraphic = handle;
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        // Pas de navigation clavier : la barre ne doit pas voler le focus de l'input.
+        Navigation nav = scrollbar.navigation;
+        nav.mode = Navigation.Mode.None;
+        scrollbar.navigation = nav;
+
+        return scrollbar;
+    }
+
+    /// <summary>
+    /// Ajuste les bornes du viewport pour qu'il ne chevauche aucun élément
+    /// actif ancré en haut (nom, X, historique) ou en bas (input, bannière
+    /// d'autocomplétion, boutons Accepter/Refuser/Livrer). Retourne true si
+    /// les bornes ont changé.
+    /// </summary>
+    bool UpdateTextViewportBounds()
+    {
+        if (dialogueViewport == null) return false;
+        RectTransform panelRT = dialoguePanel.transform as RectTransform;
+        if (panelRT == null) return false;
+
+        float topReserve = 0f;
+        float bottomReserve = 0f;
+
+        for (int i = 0; i < panelRT.childCount; i++)
+        {
+            RectTransform child = panelRT.GetChild(i) as RectTransform;
+            if (child == null || child == dialogueViewport || !child.gameObject.activeSelf)
+                continue;
+
+            float height = child.rect.height;
+            if (child.anchorMin.y >= 0.99f && child.anchorMax.y >= 0.99f)
+            {
+                // Ancré en haut : distance du bord bas de l'élément au haut du panel
+                float distFromTop = -child.anchoredPosition.y + child.pivot.y * height;
+                topReserve = Mathf.Max(topReserve, distFromTop);
+            }
+            else if (child.anchorMin.y <= 0.01f && child.anchorMax.y <= 0.01f)
+            {
+                // Ancré en bas : hauteur du bord haut de l'élément
+                float top = child.anchoredPosition.y + (1f - child.pivot.y) * height;
+                bottomReserve = Mathf.Max(bottomReserve, top);
+            }
+        }
+
+        Vector2 newMin = new Vector2(textAreaLeftInset, bottomReserve + textAreaGap);
+        Vector2 newMax = new Vector2(-textAreaRightInset, -(topReserve + textAreaGap));
+
+        if ((dialogueViewport.offsetMin - newMin).sqrMagnitude < 0.01f &&
+            (dialogueViewport.offsetMax - newMax).sqrMagnitude < 0.01f)
+            return false;
+
+        dialogueViewport.offsetMin = newMin;
+        dialogueViewport.offsetMax = newMax;
+        return true;
+    }
+
     /// <summary>
     /// Démarre un dialogue avec un NPC (toujours en IA)
     /// </summary>
@@ -504,8 +741,11 @@ public class DialogueUI : MonoBehaviour
             string questInfo = "\n\n--- MISSION PROPOSÉE ---\n";
             foreach (QuestToken quest in quests)
             {
-                string formattedDescription = TextFormatter.FormatName(quest.description);
-                questInfo += $"• {formattedDescription}\n";
+                // Phrase construite depuis les champs du token (zone réelle
+                // résolue, noms formatés un à un, accord de la quantité) —
+                // et non FormatName() sur la phrase entière, qui title-casait
+                // les mots de liaison (« Dans ») et affichait la zone brute.
+                questInfo += $"• {QuestTokenDetector.BuildDisplaySummary(quest)}\n";
             }
             questInfo += "\nAcceptez-vous cette mission ?\n[A] Accepter - [R] Refuser";
             

@@ -190,7 +190,16 @@ public static class QuestManagerHelper
     {
         QuestZone targetZone = null;
 
-        if (token.zoneType.HasValue)
+        // 0. Zone déjà résolue par QuestTokenDetector (nom exact d'une zone
+        //    réelle) : on la respecte, sinon le résumé montré au joueur et
+        //    la zone effective divergent (ancien tirage aléatoire par type).
+        if (!string.IsNullOrEmpty(token.zoneName) && QuestZoneManager.Instance != null)
+        {
+            targetZone = QuestZoneManager.Instance.GetZonesSupportingObjectType(requiredType)
+                .FirstOrDefault(z => z != null && z.zoneName == token.zoneName);
+        }
+
+        if (targetZone == null && token.zoneType.HasValue)
         {
             // Filtre par zoneType ET par supportedObjects pour ne pas tirer une
             // zone du bon type mais qui ne supporte pas l'objet à spawn (sinon
@@ -242,7 +251,7 @@ public static class QuestManagerHelper
                 Debug.LogWarning($"[QUEST] Incohérence détectée ! Description dit UN mais quantité est {token.quantity}. Correction à 1.");
             
             token.quantity = 1;
-            token.description = $"Trouvez 1 {token.objectName} dans {token.zoneName}";
+            token.description = QuestTokenDetector.BuildDescription(token);
         }
     }
 }
@@ -256,16 +265,5 @@ public static class QuestDebugExtensions
     {
         if (debugMode)
             Debug.Log(string.Format(message, args));
-    }
-    
-    public static void LogQuestWarning(this bool debugMode, string message, params object[] args)
-    {
-        if (debugMode)
-            Debug.LogWarning(string.Format(message, args));
-    }
-    
-    public static void LogQuestError(string message, params object[] args)
-    {
-        Debug.LogError(string.Format(message, args));
     }
 }

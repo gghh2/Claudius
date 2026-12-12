@@ -97,6 +97,20 @@ public class QuestTokenDetector : MonoBehaviour
     // Méthode principale pour analyser un message IA
     public List<QuestToken> DetectQuestTokens(string aiMessage)
     {
+        return DetectQuestTokens(aiMessage, null, null);
+    }
+
+    /// <summary>
+    /// Analyse un message IA et résout chaque token vers une QuestZone RÉELLE
+    /// de la scène. L'IA n'émet qu'un identifiant de type (« ruins ») ou un
+    /// nom approximatif : on choisit la zone concrète ICI, avant l'affichage
+    /// du résumé, pour que le joueur voie le vrai lieu et que la quête créée
+    /// à l'acceptation pointe exactement vers ce lieu.
+    /// </summary>
+    /// <param name="giverPosition">Position du PNJ donneur (départage par proximité).</param>
+    /// <param name="conversationContext">Dernier échange (zone citée par le PNJ prioritaire).</param>
+    public List<QuestToken> DetectQuestTokens(string aiMessage, Vector3? giverPosition, string conversationContext)
+    {
         List<QuestToken> detectedQuests = new List<QuestToken>();
         
         if (string.IsNullOrEmpty(aiMessage))
@@ -118,6 +132,8 @@ public class QuestTokenDetector : MonoBehaviour
                 QuestToken token = ParseQuestToken(questType, match, aiMessage);
                 if (token != null)
                 {
+                    ResolveTargetZone(token, giverPosition, conversationContext);
+
                     // Validate that the quest can actually be created
                     if (IsQuestTokenValid(token))
                     {
@@ -220,7 +236,6 @@ public class QuestTokenDetector : MonoBehaviour
                     token.zoneType = ParseZoneType(token.zoneName);
                     token.objectType = QuestObjectType.Item;
                     token.quantity = Mathf.Clamp(token.quantity, 1, MaxFetchQuantity);
-                    token.description = $"Trouvez {token.quantity} {token.objectName} dans {token.zoneName}";
                     break;
                 
                 case QuestType.DELIVERY:
@@ -230,7 +245,6 @@ public class QuestTokenDetector : MonoBehaviour
                     token.zoneName = match.Groups[3].Value;
                     token.zoneType = ParseZoneType(token.zoneName);
                     token.objectType = QuestObjectType.NPC;
-                    token.description = $"Livrez {token.objectName} à {token.targetName} dans {token.zoneName}";
                     break;
                 
                 case QuestType.EXPLORE:
@@ -238,7 +252,6 @@ public class QuestTokenDetector : MonoBehaviour
                     token.zoneName = match.Groups[1].Value;
                     token.zoneType = ParseZoneType(token.zoneName);
                     token.objectType = QuestObjectType.Marker;
-                    token.description = $"Explorez {token.zoneName}";
                     break;
                 
                 case QuestType.TALK:
@@ -247,7 +260,6 @@ public class QuestTokenDetector : MonoBehaviour
                     token.zoneName = match.Groups[2].Value;
                     token.zoneType = ParseZoneType(token.zoneName);
                     token.objectType = QuestObjectType.NPC;
-                    token.description = $"Parlez à {token.targetName} dans {token.zoneName}";
                     break;
                 
                 case QuestType.INTERACT:
@@ -256,7 +268,6 @@ public class QuestTokenDetector : MonoBehaviour
                     token.zoneName = match.Groups[2].Value;
                     token.zoneType = ParseZoneType(token.zoneName);
                     token.objectType = QuestObjectType.InteractableObject;
-                    token.description = $"Interagissez avec {token.objectName} dans {token.zoneName}";
                     break;
                 
                 case QuestType.ESCORT:
@@ -267,7 +278,6 @@ public class QuestTokenDetector : MonoBehaviour
                         token.zoneName = match.Groups[3].Value;
                     token.zoneType = ParseZoneType(token.zoneName);
                     token.objectType = QuestObjectType.NPC;
-                    token.description = $"Escortez {token.targetName} vers {token.zoneName}";
                     break;
 
                 case QuestType.TREASURE:
@@ -276,15 +286,12 @@ public class QuestTokenDetector : MonoBehaviour
                     token.zoneName = null;
                     token.zoneType = null;
                     token.objectType = QuestObjectType.Marker;
-                    {
-                        string planet = (WorldLore.Instance != null && WorldLore.Instance.HasPlanetName)
-                            ? WorldLore.Instance.PlanetName
-                            : "la planète";
-                        token.description = $"Déterrez {token.objectName} quelque part sur {planet}";
-                    }
                     break;
             }
-            
+
+            // Description provisoire (zone brute de l'IA) ; réécrite par
+            // ResolveTargetZone une fois la zone réelle choisie.
+            token.description = BuildDescription(token);
             return token;
         }
         catch (System.Exception e)
@@ -422,6 +429,244 @@ public class QuestTokenDetector : MonoBehaviour
 	    return null;
 	}
     
+    // ───────────────────────── Résolution de zone ─────────────────────────
+
+    // Mots trop génériques pour identifier une zone citée dans le dialogue.
+    private static readonly HashSet<string> ZoneMentionStopWords = new HashSet<string>
+    {
+        "le", "la", "les", "l", "du", "de", "des", "d", "un", "une", "et",
+        "zone", "area", "secteur", "ancien", "ancienne", "anciens", "anciennes",
+        "grand", "grande", "petit", "petite", "principal", "principale", "vieux", "vieille"
+    };
+
+    /// <summary>
+    /// Remplace la zone brute du token (type canonique « ruins », nom
+    /// approximatif…) par une QuestZone réelle qui supporte l'objet de quête.
+    /// Ordre : 1) nom exact d'une zone ; 2) cible TALK/DELIVERY déjà présente
+    /// en scène → sa zone (comme QuestManager) ; 3) zone du bon type citée
+    /// dans le dernier échange ; 4) zone du bon type la plus proche du PNJ ;
+    /// 5) zone la plus proche supportant l'objet (ancien fallback de
+    /// QuestManagerHelper.GetQuestZone). Si le type de zone est inconnu et
+    /// aucun nom exact ne correspond, rien n'est résolu : la validation rejette.
+    /// </summary>
+    void ResolveTargetZone(QuestToken token, Vector3? giverPos, string context)
+    {
+        if (token.questType == QuestType.TREASURE || !token.objectType.HasValue) return;
+        if (QuestZoneManager.Instance == null) return;
+
+        string rawZone = token.zoneName;
+        List<QuestZone> candidates = QuestZoneManager.Instance
+            .GetZonesSupportingObjectType(token.objectType.Value)
+            .Where(z => z != null).ToList();
+
+        QuestZone chosen = null;
+        string reason = null;
+
+        // 1. Nom exact (accents / casse / underscores ignorés).
+        string key = NormalizeForMatch(rawZone);
+        if (!string.IsNullOrEmpty(key))
+        {
+            chosen = candidates.FirstOrDefault(z => NormalizeForMatch(z.zoneName) == key);
+            if (chosen != null) reason = "nom exact";
+        }
+
+        // 2. Cible TALK/DELIVERY existante : QuestManager la réutilise et
+        //    prend la zone la plus proche d'elle — le résumé doit dire pareil.
+        if (chosen == null && (token.questType == QuestType.TALK || token.questType == QuestType.DELIVERY))
+        {
+            GameObject existing = QuestManagerHelper.FindExistingNPCByName(token.targetName);
+            if (existing != null)
+            {
+                chosen = QuestManagerHelper.FindClosestZoneTo(existing.transform.position);
+                if (chosen != null) reason = "zone du PNJ cible existant";
+            }
+        }
+
+        if (chosen == null && token.zoneType.HasValue && candidates.Count > 0)
+        {
+            List<QuestZone> typed = candidates.Where(z => z.zoneType == token.zoneType.Value).ToList();
+
+            // 3. Zone du bon type citée par le PNJ / le joueur.
+            chosen = FindMentionedZone(typed, context, giverPos);
+            if (chosen != null) reason = "citée dans le dialogue";
+
+            // 4. Zone du bon type la plus proche du donneur.
+            if (chosen == null)
+            {
+                chosen = ClosestZone(typed, giverPos);
+                if (chosen != null) reason = "type " + token.zoneType.Value + ", la plus proche";
+            }
+
+            // 5. Aucune zone de ce type ne supporte l'objet : ancien fallback.
+            if (chosen == null)
+            {
+                chosen = ClosestZone(candidates, giverPos);
+                if (chosen != null) reason = "aucune zone " + token.zoneType.Value + " ne supporte " + token.objectType.Value + " — fallback";
+            }
+        }
+
+        if (chosen == null) return;
+
+        token.zoneName = chosen.zoneName;
+        token.zoneType = chosen.zoneType;
+        token.description = BuildDescription(token);
+
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
+            Debug.Log($"[QUEST] Zone résolue : '{rawZone}' → '{chosen.zoneName}' ({chosen.zoneType}) [{reason}]");
+    }
+
+    static QuestZone FindMentionedZone(List<QuestZone> zones, string context, Vector3? giverPos)
+    {
+        if (zones.Count == 0 || string.IsNullOrWhiteSpace(context)) return null;
+        string ctx = " " + NormalizeForMatch(context) + " ";
+
+        QuestZone best = null;
+        int bestScore = 0;
+        float bestDist = float.MaxValue;
+        foreach (QuestZone z in zones)
+        {
+            string name = NormalizeForMatch(z.zoneName);
+            if (string.IsNullOrEmpty(name)) continue;
+
+            int score;
+            if (ctx.Contains(" " + name + " "))
+                score = 100 + name.Length;              // nom complet cité
+            else
+                score = name.Split(' ').Count(w => w.Length >= 4
+                        && !ZoneMentionStopWords.Contains(w)
+                        && ctx.Contains(" " + w + " ")); // mot distinctif cité
+
+            if (score <= 0) continue;
+            float dist = giverPos.HasValue ? (z.transform.position - giverPos.Value).sqrMagnitude : 0f;
+            if (score > bestScore || (score == bestScore && dist < bestDist))
+            {
+                best = z; bestScore = score; bestDist = dist;
+            }
+        }
+        return best;
+    }
+
+    static QuestZone ClosestZone(List<QuestZone> zones, Vector3? pos)
+    {
+        if (zones.Count == 0) return null;
+        if (!pos.HasValue) return zones[Random.Range(0, zones.Count)];
+        return zones.OrderBy(z => (z.transform.position - pos.Value).sqrMagnitude).First();
+    }
+
+    /// <summary>Minuscules, sans accents, ponctuation/underscores → espaces.</summary>
+    public static string NormalizeForMatch(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return string.Empty;
+        string decomposed = s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(decomposed.Length);
+        foreach (char c in decomposed)
+        {
+            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+            if (cat == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            sb.Append(char.IsLetterOrDigit(c) ? c : ' ');
+        }
+        return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+    }
+
+    // ───────────────────────── Description de quête ─────────────────────────
+
+    /// <summary>
+    /// Description stockée (donnée) : noms bruts snake_case, zone réelle.
+    /// FETCH garde le format « Trouvez N objet dans … » attendu par
+    /// NPCQuestTurnIn.ExtractObjectNameFromDescription / SaveGameManager.
+    /// </summary>
+    public static string BuildDescription(QuestToken token)
+    {
+        return ComposeSentence(token, false);
+    }
+
+    /// <summary>
+    /// Phrase affichée au joueur (résumé « MISSION PROPOSÉE ») : noms formatés
+    /// par TextFormatter.FormatName, accord singulier/pluriel de la quantité.
+    /// </summary>
+    public static string BuildDisplaySummary(QuestToken token)
+    {
+        return ComposeSentence(token, true);
+    }
+
+    static string ComposeSentence(QuestToken t, bool display)
+    {
+        string obj = display ? TextFormatter.FormatName(t.objectName) : t.objectName;
+        string target = display ? TextFormatter.FormatName(t.targetName) : t.targetName;
+        string zone = display ? TextFormatter.FormatName(t.zoneName) : t.zoneName;
+        // « la zone X » : formulation neutre en genre, valable pour tout nom de zone.
+        string inZone = string.IsNullOrEmpty(t.zoneName) ? "" : " dans la zone " + zone;
+
+        switch (t.questType)
+        {
+            case QuestType.FETCH:
+                return $"Trouvez {t.quantity} {(display ? InflectFrenchNoun(obj, t.quantity) : obj)}{inZone}";
+            case QuestType.DELIVERY:
+                return $"Livrez {obj} à {target}{inZone}";
+            case QuestType.EXPLORE:
+                return $"Explorez la zone {zone}";
+            case QuestType.TALK:
+                return $"Parlez à {target}{inZone}";
+            case QuestType.INTERACT:
+                return $"Interagissez avec {obj}{inZone}";
+            case QuestType.ESCORT:
+                return $"Escortez {target} jusqu'à la zone {zone}";
+            case QuestType.TREASURE:
+                string planet = (WorldLore.Instance != null && WorldLore.Instance.HasPlanetName)
+                    ? WorldLore.Instance.PlanetName
+                    : "la planète";
+                return $"Déterrez {obj} quelque part sur {planet}";
+            default:
+                return obj ?? target ?? zone ?? string.Empty;
+        }
+    }
+
+    // Noms singuliers terminés par s/x/z (invariables).
+    private static readonly HashSet<string> InvariantNouns = new HashSet<string>
+    {
+        "corps", "virus", "fils", "jus", "bras", "os", "tas", "pas", "mois", "poids",
+        "repas", "ananas", "cactus", "lotus", "humus", "silex", "onyx", "index",
+        "phenix", "phénix", "prix", "croix", "voix", "noix", "choix", "paix", "flux",
+        "gaz", "quartz", "nez", "riz", "colis", "radis", "tapis", "puits", "relais",
+        "bois", "verglas", "matelas", "plexus", "fracas", "lilas", "souris", "avis"
+    };
+
+    /// <summary>
+    /// Accorde le nom (tête = premier mot) avec la quantité. Heuristique
+    /// française simple : « Inscriptions » ×1 → « Inscription »,
+    /// « Cristal Energie » ×3 → « Cristaux Energie ».
+    /// </summary>
+    public static string InflectFrenchNoun(string noun, int quantity)
+    {
+        if (string.IsNullOrEmpty(noun)) return noun;
+        int sp = noun.IndexOf(' ');
+        string head = sp < 0 ? noun : noun.Substring(0, sp);
+        string tail = sp < 0 ? "" : noun.Substring(sp);
+        string lower = head.ToLowerInvariant();
+        if (InvariantNouns.Contains(lower) || head.Length < 3) return noun;
+
+        if (quantity <= 1)
+        {
+            if (lower.EndsWith("eaux") || lower.EndsWith("eux") || lower.EndsWith("oux") || lower.EndsWith("yaux"))
+                head = head.Substring(0, head.Length - 1);
+            else if (lower.EndsWith("aux"))
+                head = head.Substring(0, head.Length - 3) + "al";
+            else if (lower.EndsWith("s") && !lower.EndsWith("ss") && head.Length > 3)
+                head = head.Substring(0, head.Length - 1);
+        }
+        else
+        {
+            if (lower.EndsWith("s") || lower.EndsWith("x") || lower.EndsWith("z")) { }
+            else if (lower.EndsWith("al") && lower != "bal" && lower != "festival" && lower != "carnaval" && lower != "chacal" && lower != "recital" && lower != "regal")
+                head = head.Substring(0, head.Length - 2) + "aux";
+            else if ((lower.EndsWith("au") || lower.EndsWith("eu")) && lower != "pneu" && lower != "bleu")
+                head += "x";
+            else
+                head += "s";
+        }
+        return head + tail;
+    }
+
     // Validation sémantique d'un token de quête. Empêche un token bien formé
     // mais absurde de devenir une vraie quête : le parsing contraint la FORME,
     // cette validation contraint le SENS. Filet de sécurité déterministe,

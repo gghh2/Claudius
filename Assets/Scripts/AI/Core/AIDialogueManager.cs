@@ -193,37 +193,6 @@ public class AIDialogueManager : MonoBehaviour
         }
     }
     
-    public void InitializeConversationWithContext(NPCData npcData, string lastNPCMessage, int dialogueStep)
-    {
-        currentConversation = new List<OpenAIMessage>();
-        
-        string systemPrompt = BuildSystemPrompt(npcData);
-        currentConversation.Add(new OpenAIMessage("system", systemPrompt));
-        
-        if (!string.IsNullOrEmpty(lastNPCMessage) && dialogueStep > 0)
-        {
-            string cleanMessage = lastNPCMessage;
-            if (cleanMessage.Contains(": "))
-            {
-                int colonIndex = cleanMessage.IndexOf(": ");
-                if (colonIndex > 0)
-                {
-                    cleanMessage = cleanMessage.Substring(colonIndex + 2);
-                }
-            }
-            
-            currentConversation.Add(new OpenAIMessage("assistant", cleanMessage));
-            if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI)) Debug.Log($"[AI] Contexte ajouté pour {npcData.name}: {cleanMessage}");
-        }
-
-        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI)) Debug.Log($"[AI] Conversation IA initialisée avec contexte pour {npcData.name}");
-    }
-    
-    public void InitializeConversation(NPCData npcData)
-    {
-        InitializeConversationWithContext(npcData, "", 0);
-    }
-    
     AIPromptConfig GetConfigForRole(string role)
     {
         switch (role.ToLower())
@@ -728,7 +697,15 @@ RÈGLES :
 
         List<QuestToken> detectedQuests = null;
         if (QuestTokenDetector.Instance != null)
-            detectedQuests = QuestTokenDetector.Instance.DetectQuestTokens(raw);
+        {
+            // Position du donneur + dernier échange : permettent de résoudre
+            // la zone canonique émise par l'IA (« ruins ») vers la zone RÉELLE
+            // que le PNJ vient de citer, ou la plus proche de lui.
+            GameObject giver = QuestManagerHelper.FindExistingNPCByName(npcData.name);
+            Vector3? giverPos = giver != null ? giver.transform.position : (Vector3?)null;
+            detectedQuests = QuestTokenDetector.Instance.DetectQuestTokens(
+                raw, giverPos, chatReply + "\n" + playerMessage);
+        }
 
         MissionProposalLogger.Log(npcData.name, npcData.role, playerMessage,
                                   chatReply, raw, detectedQuests, seconds);

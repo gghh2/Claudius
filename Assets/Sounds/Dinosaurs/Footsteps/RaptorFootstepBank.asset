@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 857f75a6d38f0954eac88d1c17093d13, type: 3}
+  m_Name: RaptorFootstepBank
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepSoundBank
+  defaultFootstepSounds:
+  - {fileID: 8300000, guid: e90532d2d44294e4f900c5ce71ccf442, type: 3}
+  - {fileID: 8300000, guid: 829e16f2b8a4ef048a633d986392b06f, type: 3}
+  - {fileID: 8300000, guid: 1f0ff0d34448c85448de566c2ad6ff77, type: 3}
+  - {fileID: 8300000, guid: d58829114407ada4aa65bd17bacb190e, type: 3}
+  surfaceAudio:
+  - surfaceName: grass
+    alternativeKeywords:
+    - herbe, weed
+    audioClips: []
+  - surfaceName: dirt
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: stone
+    alternativeKeywords:
+    - rock
+    audioClips: []
+  - surfaceName: metal
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: sand
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: water
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: wood
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: floor
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: ground
+    alternativeKeywords: []
+    audioClips: []
+  surfaceColors:
+  - surfaceName: grass
+    color: {r: 0.36696556, g: 0.49056602, b: 0.21057315, a: 1}
+  - surfaceName: dirt
+    color: {r: 0.6, g: 0.4, b: 0.2, a: 1}
+  - surfaceName: stone
+    color: {r: 0.7, g: 0.7, b: 0.7, a: 1}
+  - surfaceName: metal
+    color: {r: 0.8, g: 0.8, b: 0.9, a: 1}
+  - surfaceName: sand
+    color: {r: 0.764151, g: 0.6631318, b: 0.46497867, a: 1}
+  - surfaceName: water
+    color: {r: 0.3, g: 0.6, b: 1, a: 1}
+  - surfaceName: wood
+    color: {r: 0.6, g: 0.3, b: 0.1, a: 1}
+  - surfaceName: floor
+    color: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  - surfaceName: ground
+    color: {r: 0.4, g: 0.3, b: 0.2, a: 1}
+  - surfaceName: default
+    color: {r: 0.8, g: 0.8, b: 0.8, a: 1}

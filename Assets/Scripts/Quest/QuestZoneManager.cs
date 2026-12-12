@@ -56,19 +56,6 @@ public class QuestZoneManager : MonoBehaviour
 
         return null;
     }
-
-    // Trouve une zone compatible pour un type de quête
-    public QuestZone GetRandomZoneByType(QuestZoneType zoneType)
-    {
-        List<QuestZone> compatibleZones = allZones.Where(z => z.zoneType == zoneType).ToList();
-        
-        if (compatibleZones.Count > 0)
-        {
-            return compatibleZones[Random.Range(0, compatibleZones.Count)];
-        }
-        
-        return null;
-    }
     
     // Trouve une zone qui supporte un type d'objet
     public QuestZone GetRandomZoneForObject(QuestObjectType objectType)
@@ -81,31 +68,6 @@ public class QuestZoneManager : MonoBehaviour
         }
         
         return null;
-    }
-    
-    // Récupère toutes les zones disponibles (pour l'IA)
-    public List<QuestZoneInfo> GetAllZoneInfos()
-    {
-        List<QuestZoneInfo> zoneInfos = new List<QuestZoneInfo>();
-        
-        foreach (QuestZone zone in allZones)
-        {
-            zoneInfos.Add(zone.GetZoneInfo());
-        }
-        
-        return zoneInfos;
-    }
-    
-    // Nettoie toutes les quêtes actives
-    public void ClearAllQuestObjects()
-    {
-        foreach (QuestZone zone in allZones)
-        {
-            zone.ClearQuestObjects();
-        }
-        
-        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-            Debug.Log("Tous les objets de quête ont été nettoyés");
     }
     
     // Get zones that support a specific object type

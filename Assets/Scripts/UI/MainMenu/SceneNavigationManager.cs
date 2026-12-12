@@ -126,7 +126,7 @@ public class SceneNavigationManager : MonoBehaviour
         {
             // Fallback if no instance
             Time.timeScale = 1f;
-            SceneManager.LoadScene("MainMenu");
+            SceneManager.LoadScene(SceneNames.MainMenu);
         }
     }
 }

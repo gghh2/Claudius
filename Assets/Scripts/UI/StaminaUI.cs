@@ -235,32 +235,4 @@ public class StaminaUI : MonoBehaviour
             }
         }
     }
-    
-    // Méthodes publiques pour personnalisation
-    public void SetBarSize(Vector2 newSize)
-    {
-        barSize = newSize;
-        if (containerRect != null)
-            containerRect.sizeDelta = barSize;
-    }
-    
-    public void SetBarPosition(Vector2 newPosition)
-    {
-        screenPosition = newPosition;
-        if (containerRect != null)
-            containerRect.anchoredPosition = screenPosition;
-    }
-    
-    public void ShowStaminaBar()
-    {
-        if (canvasGroup != null)
-            canvasGroup.alpha = 1f;
-        hideTimer = 0f;
-    }
-    
-    public void HideStaminaBar()
-    {
-        if (canvasGroup != null)
-            canvasGroup.alpha = 0f;
-    }
 }

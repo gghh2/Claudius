@@ -195,6 +195,18 @@ public class QuestZone : MonoBehaviour
         return true;
     }
     
+    /// <summary>
+    /// Un point de spawn valide de la zone, tire au hasard. Retombe sur le
+    /// centre de la zone si aucun point n'a pu etre genere (zone encombree,
+    /// ou appel avant Start).
+    /// </summary>
+    public Vector3 GetRandomSpawnPoint()
+    {
+        if (spawnPoints.Count == 0)
+            return transform.position;
+        return spawnPoints[Random.Range(0, spawnPoints.Count)];
+    }
+
     public GameObject SpawnQuestObject(GameObject prefab, QuestObjectType objectType)
     {
         if (!supportedObjects.Contains(objectType))
@@ -209,9 +221,8 @@ public class QuestZone : MonoBehaviour
             if (spawnPoints.Count == 0)
                 return null;
         }
-        
-        Vector3 spawnPoint = spawnPoints[Random.Range(0, spawnPoints.Count)];
-        GameObject spawnedObject = Instantiate(prefab, spawnPoint, Quaternion.identity);
+
+        GameObject spawnedObject = Instantiate(prefab, GetRandomSpawnPoint(), Quaternion.identity);
         spawnedObjects.Add(spawnedObject);
         
         return spawnedObject;
@@ -225,17 +236,6 @@ public class QuestZone : MonoBehaviour
                 Destroy(obj);
         }
         spawnedObjects.Clear();
-    }
-    
-    public QuestZoneInfo GetZoneInfo()
-    {
-        return new QuestZoneInfo
-        {
-            name = zoneName,
-            type = zoneType,
-            description = description,
-            supportedObjects = supportedObjects
-        };
     }
     
     void OnDrawGizmosSelected()
@@ -264,13 +264,4 @@ public class QuestZone : MonoBehaviour
         QuestZoneManager.Instance?.UnregisterZone(this);
         ClearQuestObjects();
     }
-}
-
-[System.Serializable]
-public class QuestZoneInfo
-{
-    public string name;
-    public QuestZoneType type;
-    public string description;
-    public List<QuestObjectType> supportedObjects;
 }

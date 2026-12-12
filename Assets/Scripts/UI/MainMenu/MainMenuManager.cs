@@ -441,11 +441,4 @@ public class MainMenuManager : MonoBehaviour
             SoundEffectsManager.Instance.PlaySound("UI_Click");
         }
     }
-    
-    // Called when returning from game
-    public void OnReturnFromGame()
-    {
-        UpdateContinueButton();
-        ShowMainMenu();
-    }
 }

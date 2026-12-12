@@ -55,12 +55,6 @@ public class WorldLore : MonoBehaviour
         Debug.Log($"[WorldLore] Planète nommée : {planetName}");
     }
 
-    public void AddNamedLocation(string loc)
-    {
-        if (string.IsNullOrWhiteSpace(loc)) return;
-        if (!namedLocations.Contains(loc)) namedLocations.Add(loc);
-    }
-
     public WorldLoreSaveData GetSaveData() => new WorldLoreSaveData
     {
         planetName = planetName,

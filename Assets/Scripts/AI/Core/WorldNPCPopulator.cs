@@ -23,6 +23,10 @@ public class WorldNPCPopulator : MonoBehaviour
 {
     static WorldNPCPopulator Instance;
 
+    // Couvre le pire cold-start Ollama constate (~70 s) ; le toast est
+    // remplace des la fin de la generation, donc rarement affiche en entier.
+    const float WaitingToastDuration = 120f;
+
     [Tooltip("Delai avant de demarrer la generation.")]
     public float startDelay = 1f;
 
@@ -48,7 +52,7 @@ public class WorldNPCPopulator : MonoBehaviour
     static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
     {
         if (Instance != null) return;
-        if (scene.name != "Game") return;
+        if (scene.name != SceneNames.Game) return;
         var go = new GameObject("WorldNPCPopulator");
         go.AddComponent<WorldNPCPopulator>();
     }
@@ -114,6 +118,12 @@ public class WorldNPCPopulator : MonoBehaviour
         Vector3 playerPos = player != null ? player.transform.position : Vector3.zero;
         var ordered = zones.OrderBy(z => (z.transform.position - playerPos).sqrMagnitude).ToList();
 
+        // Le 1er appel peut prendre ~1 min (Ollama recharge le modele apres
+        // 5 min d'inactivite) : sans signal, le monde vide passe pour un bug.
+        // Toast long, remplace par le recapitulatif en fin de generation.
+        if (NotificationManager.Instance != null)
+            NotificationManager.Instance.ShowInfo("Les habitants de la planète arrivent...", WaitingToastDuration);
+
         int totalSpawned = 0;
         foreach (var zone in ordered)
         {
@@ -124,6 +134,14 @@ public class WorldNPCPopulator : MonoBehaviour
         }
 
         Debug.Log($"[WorldNPCPopulator] Generation terminee : {totalSpawned} NPC sur {zones.Length} zone(s).");
+
+        if (NotificationManager.Instance != null)
+        {
+            if (totalSpawned > 0)
+                NotificationManager.Instance.ShowSuccess($"{totalSpawned} habitants peuplent désormais la planète");
+            else
+                NotificationManager.Instance.ShowWarning("Les habitants ne sont pas venus (IA injoignable ?)");
+        }
 
         // Maintenant que les NPCs sont en scene, on declenche le generateur
         // de catalogues qui les attendait. Il enchaine sequentiellement, tri
@@ -196,21 +214,10 @@ public class WorldNPCPopulator : MonoBehaviour
 
     int ParseAndSpawn(QuestZone zone, string raw, GameObject prefab, Transform parent, int maxCount)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return 0;
-        var lines = raw.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries);
         int spawned = 0;
 
-        foreach (var rawLine in lines)
+        foreach (var parts in AILineParser.ParseFields(raw, minFields: 3))
         {
-            string line = rawLine.Trim();
-            if (string.IsNullOrEmpty(line)) continue;
-            // Strip eventuels bullets / numerotations.
-            line = System.Text.RegularExpressions.Regex.Replace(line, @"^[-*•\d]+[\.\)]?\s*", "").Trim();
-            if (line.Length == 0) continue;
-
-            var parts = line.Split('|');
-            if (parts.Length < 3) continue;
-
             string name = parts[0].Trim().Trim('"');
             string role = parts[1].Trim().Trim('"');
             string desc = parts[2].Trim().Trim('"');
@@ -220,8 +227,7 @@ public class WorldNPCPopulator : MonoBehaviour
             // reponse (ex. 'nom_complet | role | description_courte').
             if (IsTemplatePlaceholder(name, role, desc)) continue;
 
-            Vector3 pos = PickSpawnPosition(zone);
-            var go = Instantiate(prefab, pos, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            var go = Instantiate(prefab, zone.GetRandomSpawnPoint(), Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             if (parent != null) go.transform.SetParent(parent, true);
             go.name = name;
 
@@ -271,15 +277,4 @@ public class WorldNPCPopulator : MonoBehaviour
         return Color.HSVToRGB(h, s, v);
     }
 
-    Vector3 PickSpawnPosition(QuestZone zone)
-    {
-        // Si la zone a des spawnPoints, on en prend un au hasard ; sinon
-        // position du centre de zone.
-        var fld = typeof(QuestZone).GetField("spawnPoints",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var list = fld?.GetValue(zone) as List<Vector3>;
-        if (list != null && list.Count > 0)
-            return list[Random.Range(0, list.Count)];
-        return zone.transform.position;
-    }
 }

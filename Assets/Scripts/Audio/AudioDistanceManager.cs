@@ -177,10 +177,4 @@ public class AudioDistanceManager : MonoBehaviour
     {
         return currentVolumeMultiplier;
     }
-    
-    public void SetZoomRange(float min, float max)
-    {
-        minZoomSize = Mathf.Max(0.1f, min);
-        maxZoomSize = Mathf.Max(minZoomSize + 0.1f, max);
-    }
 }

@@ -40,7 +40,7 @@ public class ShopCatalogGenerator : MonoBehaviour
     static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
     {
         if (Instance != null) return;
-        if (scene.name != "Game") return;
+        if (scene.name != SceneNames.Game) return;
         var go = new GameObject("ShopCatalogGenerator");
         go.AddComponent<ShopCatalogGenerator>();
     }
@@ -105,8 +105,8 @@ public class ShopCatalogGenerator : MonoBehaviour
 
     // Roles explicitement commerciaux : catalogue garanti, le modele doit
     // generer. Pour les autres, le modele decide (peut repondre VIDE).
-    static readonly System.Collections.Generic.HashSet<string> MerchantRoleKeywords =
-        new System.Collections.Generic.HashSet<string>
+    static readonly HashSet<string> MerchantRoleKeywords =
+        new HashSet<string>
         {
             "marchand", "marchande", "negociant", "negociante", "négociant", "négociante",
             "commercant", "commerçant", "commercante", "commerçante",
@@ -184,18 +184,8 @@ public class ShopCatalogGenerator : MonoBehaviour
         // Reponse 'VIDE' => pas d'articles, catalogue reste vide.
         if (Regex.IsMatch(raw, @"^\s*VIDE\s*$", RegexOptions.IgnoreCase)) return;
 
-        var lines = raw.Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries);
-        foreach (var rawLine in lines)
+        foreach (var parts in AILineParser.ParseFields(raw, minFields: 3))
         {
-            string line = rawLine.Trim();
-            if (string.IsNullOrEmpty(line)) continue;
-            // Skip d'eventuels marqueurs markdown ou bullets que le modele ajouterait.
-            line = Regex.Replace(line, @"^[-*•\d]+[\.\)]?\s*", "").Trim();
-            if (line.Length == 0) continue;
-
-            var parts = line.Split('|');
-            if (parts.Length < 3) continue;
-
             string name = parts[0].Trim().ToLowerInvariant().Replace(' ', '_');
             string priceStr = Regex.Match(parts[1], @"\d+").Value;
             string desc = parts[2].Trim().Trim('"');

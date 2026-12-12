@@ -852,32 +852,6 @@ public class SaveGameManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Coroutine to refresh markers after everything is loaded
-    /// </summary>
-    IEnumerator RefreshMarkersAfterLoad()
-    {
-        // Wait for end of frame to ensure everything is initialized
-        yield return new WaitForEndOfFrame();
-        
-        // Force a journal refresh first
-        if (QuestJournal.Instance != null)
-        {
-            var trackedQuest = QuestJournal.Instance.GetTrackedQuest();
-            if (trackedQuest != null)
-            {
-                Debug.Log($"[SaveGame] Tracked quest after load: {trackedQuest.questTitle}");
-            }
-        }
-        
-        // Then refresh the markers
-        if (QuestMarkerSystem.Instance != null)
-        {
-            QuestMarkerSystem.Instance.RefreshMarkers();
-            Debug.Log("[SaveGame] Quest markers refreshed after load");
-        }
-    }
-    
-    /// <summary>
     /// Coroutine to recreate quest objects after load
     /// </summary>
     IEnumerator RecreateQuestObjectsAfterLoad(List<QuestSaveInfo> questInfos)
@@ -1073,23 +1047,6 @@ public class SaveGameManager : MonoBehaviour
         }
         
         return System.DateTime.MinValue;
-    }
-    
-    /// <summary>
-    /// Get the last loaded/saved game name for Continue functionality
-    /// </summary>
-    public string GetLastUsedSave()
-    {
-        return PlayerPrefs.GetString("LastLoadedSave", "");
-    }
-    
-    /// <summary>
-    /// Clear the last used save (useful when starting a new game)
-    /// </summary>
-    public void ClearLastUsedSave()
-    {
-        PlayerPrefs.DeleteKey("LastLoadedSave");
-        PlayerPrefs.Save();
     }
 }
 

@@ -393,25 +393,6 @@ public class AdventureJournalUI : MonoBehaviour
         LogGameEvent($"J'ai rencontré {npcName}, un {npcRole}");
     }
     
-    /// <summary>
-    /// Log quand le joueur meurt ou échoue
-    /// </summary>
-    public void LogPlayerDeath(string cause = "")
-    {
-        if (string.IsNullOrEmpty(cause))
-            LogGameEvent("L'obscurité m'a englouti...");
-        else
-            LogGameEvent($"J'ai succombé à {cause}");
-    }
-    
-    /// <summary>
-    /// Log un événement personnalisé
-    /// </summary>
-    public void LogCustomEvent(string eventDescription)
-    {
-        LogGameEvent(eventDescription);
-    }
-    
     #endregion
     
     #region Save/Load Support

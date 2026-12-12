@@ -76,7 +76,7 @@ public class SmartCursorManager : MonoBehaviour
         // par nom de scene actif car UnifiedUIManager est DontDestroyOnLoad
         // et persiste depuis Game vers MainMenu — son existence seule ne
         // suffit pas a determiner si on est en jeu.
-        bool inGameScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Game";
+        bool inGameScene = SceneNames.IsGameActive;
 
         bool cursorFree = !inGameScene
             || uiManager == null

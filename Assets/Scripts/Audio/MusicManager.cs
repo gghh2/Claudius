@@ -209,50 +209,6 @@ public class MusicManager : MonoBehaviour
         isFading = false;
     }
     
-    public void SetZone(MusicZoneType newZone)
-    {
-        if (currentZone == newZone)
-            return;
-        
-        currentZone = newZone;
-        
-        // Find appropriate track for this zone
-        MusicTrack zoneTrack = GetTrackForZone(newZone);
-        if (zoneTrack != null)
-        {
-            PlayTrack(zoneTrack);
-        }
-    }
-    
-    MusicTrack GetTrackForZone(MusicZoneType zone)
-    {
-        // First, try to find a track specifically for this zone
-        var zoneTracks = musicTracks.Where(t => t.playInZones != null && t.playInZones.Contains(zone)).ToList();
-        
-        if (zoneTracks.Count > 0)
-        {
-            // Return random track from available ones for variety
-            return zoneTracks[Random.Range(0, zoneTracks.Count)];
-        }
-        
-        return null;
-    }
-    
-    public void PlayCombatMusic()
-    {
-        SetZone(MusicZoneType.Combat);
-    }
-    
-    public void PlayVictoryMusic()
-    {
-        MusicTrack victoryTrack = GetTrackForZone(MusicZoneType.Victory);
-        if (victoryTrack != null)
-        {
-            victoryTrack.loop = false;
-            PlayTrack(victoryTrack);
-        }
-    }
-    
     public void StopMusic(bool fade = true)
     {
         if (fadeCoroutine != null)
@@ -304,22 +260,6 @@ public class MusicManager : MonoBehaviour
         PlayerPrefs.Save();
     }
     
-    public void PauseMusic()
-    {
-        if (activeSource.isPlaying)
-        {
-            activeSource.Pause();
-        }
-    }
-    
-    public void ResumeMusic()
-    {
-        if (!activeSource.isPlaying && currentTrack != null)
-        {
-            activeSource.UnPause();
-        }
-    }
-    
     public void PlayRandomTrack()
     {
         if (musicTracks == null || musicTracks.Count == 0)
@@ -365,51 +305,6 @@ public class MusicManager : MonoBehaviour
                     recentlyPlayedTracks.RemoveAt(0);
                 }
             }
-        }
-    }
-    
-    public void PlayRandomTrackFromZone(MusicZoneType zone)
-    {
-        var zoneTracks = musicTracks.Where(t => t.playInZones != null && t.playInZones.Contains(zone)).ToList();
-        
-        if (zoneTracks.Count > 0)
-        {
-            MusicTrack randomTrack = zoneTracks[Random.Range(0, zoneTracks.Count)];
-            PlayTrack(randomTrack);
-        }
-    }
-    
-    public void ToggleRandomPlay()
-    {
-        enableRandomPlay = !enableRandomPlay;
-    }
-    
-    public void PlayNextTrack()
-    {
-        if (enableRandomPlay)
-        {
-            PlayRandomTrack();
-        }
-        else
-        {
-            // Play next in list
-            if (musicTracks.Count > 0 && currentTrack != null)
-            {
-                int currentIndex = musicTracks.IndexOf(currentTrack);
-                int nextIndex = (currentIndex + 1) % musicTracks.Count;
-                PlayTrack(musicTracks[nextIndex]);
-            }
-        }
-    }
-    
-    public void PlayPreviousTrack()
-    {
-        if (musicTracks.Count > 0 && currentTrack != null)
-        {
-            int currentIndex = musicTracks.IndexOf(currentTrack);
-            int prevIndex = currentIndex - 1;
-            if (prevIndex < 0) prevIndex = musicTracks.Count - 1;
-            PlayTrack(musicTracks[prevIndex]);
         }
     }
     

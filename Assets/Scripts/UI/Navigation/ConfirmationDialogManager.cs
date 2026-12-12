@@ -194,15 +194,6 @@ public class ConfirmationDialogManager : MonoBehaviour
         onCancelAction = null;
     }
     
-    /// <summary>
-    /// Force close the dialog without executing any callbacks
-    /// </summary>
-    public void ForceClose()
-    {
-        ClearCallbacks();
-        CloseDialog();
-    }
-    
     void OnDestroy()
     {
         // Clean up listeners

@@ -145,41 +145,6 @@ public class InventoryUI : MonoBehaviour
         tr.anchoredPosition = new Vector2(10, 0);
     }
     
-    public void ToggleInventory()
-    {
-        isOpen = !isOpen;
-        
-        if (isOpen)
-        {
-            OpenInventory();
-        }
-        else
-        {
-            CloseInventory();
-        }
-    }
-    
-    void OpenInventory()
-    {
-        if (UnifiedUIManager.Instance != null)
-        {
-            UnifiedUIManager.Instance.NavigateTo(UnifiedUIPanelNames.Inventory);
-            isOpen = true;
-        }
-        else
-        {
-            gameObject.SetActive(true);
-            isOpen = true;
-        }
-        
-        // Player control is handled by UnifiedUIManager
-        
-        // Rafraîchit l'affichage
-        RefreshInventoryDisplay();
-        
-        Debug.Log("📦 Inventaire ouvert");
-    }
-    
     public void CloseInventory()
     {
         if (UnifiedUIManager.Instance != null)
@@ -346,11 +311,5 @@ public class InventoryUI : MonoBehaviour
         t.fontSize = 16;
         t.alignment = TextAlignmentOptions.Center;
         t.color = Color.white;
-    }
-    
-    // Méthode publique pour vérifier si l'inventaire est ouvert
-    public bool IsInventoryOpen()
-    {
-        return isOpen;
     }
 }

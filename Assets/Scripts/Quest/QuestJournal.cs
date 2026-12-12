@@ -274,11 +274,6 @@ public class QuestJournal : MonoBehaviour
         return allQuests.Where(q => q.status == QuestStatus.Cancelled).ToList();
     }
     
-    public List<JournalQuest> GetQuestsByStatus(QuestStatus status)
-    {
-        return allQuests.Where(q => q.status == status).ToList();
-    }
-    
     public JournalQuest GetQuest(string questId)
     {
         return allQuests.FirstOrDefault(q => q.questId == questId);
@@ -323,14 +318,6 @@ public class QuestJournal : MonoBehaviour
             string tracked = quest.questId == trackedQuestId ? " [SUIVIE]" : "";
             Debug.Log($"{quest.questTitle} - {quest.GetStatusText()} - {quest.GetProgressText()} (de {quest.giverNPCName}){tracked}");
         }
-    }
-    
-    /// <summary>
-    /// Check if there's an active quest with a specific NPC
-    /// </summary>
-    public bool HasActiveQuestWithNPC(string npcName)
-    {
-        return allQuests.Any(q => q.giverNPCName == npcName && q.status == QuestStatus.InProgress);
     }
     
     /// <summary>

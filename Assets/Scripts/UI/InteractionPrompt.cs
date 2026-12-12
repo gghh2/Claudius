@@ -106,14 +106,6 @@ public class InteractionPrompt : MonoBehaviour
         }
     }
     
-    public static void Hide()
-    {
-        if (instance != null)
-        {
-            instance.HidePrompt();
-        }
-    }
-    
     void ShowPrompt(string text, Transform targetTransform, Vector3 customOffset)
     {
         target = targetTransform;

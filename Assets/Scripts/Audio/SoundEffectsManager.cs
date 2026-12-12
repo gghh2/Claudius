@@ -147,28 +147,6 @@ public class SoundEffectsManager : MonoBehaviour
         StartCoroutine(ReturnToPool(source, sound.audioClip.length));
     }
     
-    public void PlayRandomSound(List<string> soundNames, Vector3? position = null)
-    {
-        if (soundNames == null || soundNames.Count == 0)
-            return;
-        
-        string randomSound = soundNames[Random.Range(0, soundNames.Count)];
-        PlaySound(randomSound, position);
-    }
-    
-    public void PlaySoundAtPlayer(string soundName)
-    {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
-        if (player != null)
-        {
-            PlaySound(soundName, player.transform.position);
-        }
-        else
-        {
-            PlaySound(soundName);
-        }
-    }
-    
     AudioSource GetAvailableAudioSource()
     {
         foreach (var source in audioSourcePool)

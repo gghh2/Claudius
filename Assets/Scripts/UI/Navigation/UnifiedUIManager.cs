@@ -205,7 +205,7 @@ public class UnifiedUIManager : MonoBehaviour
     void HideAllPanelsAtStart()
     {
         // Check if we're in the MainMenu scene
-        bool isMainMenuScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+        bool isMainMenuScene = SceneNames.IsMainMenuActive;
         
         foreach (var kvp in panelConfigs)
         {
@@ -588,51 +588,10 @@ public class UnifiedUIManager : MonoBehaviour
             Debug.LogError($"[UnifiedUIManager] No config found for panel: {dialogName}");
         }
     }
-    
-    /// <summary>
-    /// Close a modal dialog
-    /// </summary>
-    public void CloseModalDialog(string dialogName)
-    {
-        if (panelConfigs.ContainsKey(dialogName) && currentPanel == dialogName)
-        {
-            var config = panelConfigs[dialogName];
-            if (config.gameObject != null)
-            {
-                config.gameObject.SetActive(false);
-                
-                if (navigationStack.Count > 0)
-                {
-                    currentPanel = navigationStack.Peek();
-                }
-                else
-                {
-                    currentPanel = GAME_STATE;
-                }
-            }
-        }
-    }
 
     #endregion
 
     #region Public API
-
-    /// <summary>
-    /// Check if a panel is open
-    /// </summary>
-    public bool IsPanelOpen(string panelName)
-    {
-        return currentPanel == panelName && panelConfigs.ContainsKey(panelName) && 
-               panelConfigs[panelName].gameObject != null && panelConfigs[panelName].gameObject.activeSelf;
-    }
-
-    /// <summary>
-    /// Check if any UI is blocking pause menu
-    /// </summary>
-    public bool IsBlockingPauseMenu()
-    {
-        return currentPanel != GAME_STATE && panelConfigs.ContainsKey(currentPanel) && panelConfigs[currentPanel].blocksPause;
-    }
 
     /// <summary>
     /// Check if any UI is blocking gameplay
@@ -648,14 +607,6 @@ public class UnifiedUIManager : MonoBehaviour
     public bool IsInputBlocked()
     {
         return IsModalDialogOpen();
-    }
-
-    /// <summary>
-    /// Get current panel name
-    /// </summary>
-    public string GetCurrentPanel()
-    {
-        return currentPanel;
     }
     
     /// <summary>
@@ -676,14 +627,6 @@ public class UnifiedUIManager : MonoBehaviour
         
         Time.timeScale = 1f;
         EnablePlayerControl();
-    }
-
-    /// <summary>
-    /// Reset to game state
-    /// </summary>
-    public void ResetToGame()
-    {
-        CloseAllPanels();
     }
 
     /// <summary>

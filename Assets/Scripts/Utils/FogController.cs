@@ -22,13 +22,6 @@ public class FogController : MonoBehaviour
     
     void Start()
     {
-        // Skip if OrthographicFogAdapter is present
-        if (GetComponent<OrthographicFogAdapter>() != null)
-        {
-            enabled = false;
-            return;
-        }
-        
         ApplyFogSettings();
     }
     
@@ -51,7 +44,7 @@ public class FogController : MonoBehaviour
     
     void OnValidate()
     {
-        if (Application.isPlaying && GetComponent<OrthographicFogAdapter>() == null)
+        if (Application.isPlaying)
         {
             ApplyFogSettings();
         }

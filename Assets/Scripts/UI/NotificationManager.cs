@@ -345,23 +345,6 @@ public class NotificationManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Hide current notification immediately
-    /// </summary>
-    public void HideNotification()
-    {
-        if (currentNotification != null)
-        {
-            StopCoroutine(currentNotification);
-            currentNotification = null;
-        }
-        
-        if (notificationPanel != null)
-        {
-            notificationPanel.SetActive(false);
-        }
-    }
-    
-    /// <summary>
     /// Test notification system
     /// </summary>
     [ContextMenu("Test Success Notification")]

@@ -591,8 +591,6 @@ public class PauseMenuUI : MonoBehaviour
         #endif
     }
     
-    public bool IsPaused() => isPaused;
-    
     /// <summary>
     /// Updates the spawn position when a save is loaded
     /// </summary>

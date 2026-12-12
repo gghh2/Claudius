@@ -176,14 +176,5 @@ public class QuestListItem : MonoBehaviour
         }
     }
     
-    // Méthode pour mettre à jour l'affichage si la quête change
-    public void RefreshDisplay()
-    {
-        if (linkedQuest != null)
-        {
-            SetupQuest(linkedQuest);
-        }
-    }
-    
 
 }

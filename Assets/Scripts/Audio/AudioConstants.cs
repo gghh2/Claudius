@@ -39,9 +39,4 @@ public static class AudioConstants
     {
         SoundEffectsManager.Instance?.PlaySound(soundName);
     }
-    
-    public static void PlaySoundAt(string soundName, Vector3 position)
-    {
-        SoundEffectsManager.Instance?.PlaySound(soundName, position);
-    }
 }

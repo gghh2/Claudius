@@ -47,7 +47,7 @@ public class SaveSystemUI : MonoBehaviour
     void Start()
     {
         // Check if we're in MainMenu scene - if so, don't hide the panel
-        bool isMainMenuScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+        bool isMainMenuScene = SceneNames.IsMainMenuActive;
         
         // Hide the save menu at start (except in MainMenu)
         if (saveMenuPanel != null && !isMainMenuScene)
@@ -108,7 +108,7 @@ public class SaveSystemUI : MonoBehaviour
         RefreshAllSlots();
         
         // Log if we're in MainMenu
-        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu")
+        if (SceneNames.IsMainMenuActive)
         {
             // Silent in MainMenu
         }
@@ -120,7 +120,7 @@ public class SaveSystemUI : MonoBehaviour
         refs.gameObject = slot;
         
         // Check if we're in MainMenu scene
-        bool isMainMenuScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+        bool isMainMenuScene = SceneNames.IsMainMenuActive;
         
         // Find all buttons in the slot
         Button[] buttons = slot.GetComponentsInChildren<Button>();
@@ -184,7 +184,7 @@ public class SaveSystemUI : MonoBehaviour
         if (SaveGameManager.Instance == null) return;
         
         // Check if we're in MainMenu scene
-        bool isMainMenuScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+        bool isMainMenuScene = SceneNames.IsMainMenuActive;
         
         foreach (var kvp in slotRefs)
         {
@@ -248,7 +248,7 @@ public class SaveSystemUI : MonoBehaviour
         Debug.Log($"[SaveSystem] Load clicked for slot {slotIndex}, save name: {saveName}");
         
         // Check if we're in MainMenu scene
-        bool isMainMenuScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+        bool isMainMenuScene = SceneNames.IsMainMenuActive;
         
         if (isMainMenuScene)
         {
@@ -342,7 +342,7 @@ public class SaveSystemUI : MonoBehaviour
         Debug.Log("[SaveSystem] Close button clicked");
         
         // Check if we're in MainMenu scene
-        bool isMainMenuScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+        bool isMainMenuScene = SceneNames.IsMainMenuActive;
         
         if (isMainMenuScene)
         {

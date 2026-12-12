@@ -66,17 +66,6 @@ public static class AdventureJournalExtensions
             AdventureJournalUI.Instance.LogFirstMeeting(formattedName, formattedRole);
         }
     }
-    
-    /// <summary>
-    /// Log un événement personnalisé
-    /// </summary>
-    public static void LogCustom(string eventDescription)
-    {
-        if (AdventureJournalUI.Instance != null)
-        {
-            AdventureJournalUI.Instance.LogCustomEvent(eventDescription);
-        }
-    }
 }
 
 /// <summary>

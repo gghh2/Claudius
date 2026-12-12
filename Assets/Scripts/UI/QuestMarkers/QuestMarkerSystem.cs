@@ -530,53 +530,6 @@ public class QuestMarkerSystem : MonoBehaviour
         activeMarkers.Clear();
     }
     
-    public void SetMarkersVisible(bool visible)
-    {
-        if (markerCanvas != null)
-            markerCanvas.gameObject.SetActive(visible);
-    }
-    
-    /// <summary>
-    /// Change le sprite du marqueur en runtime
-    /// </summary>
-    public void SetMarkerSprite(Sprite newSprite)
-    {
-        customMarkerSprite = newSprite;
-        useCustomSprite = (newSprite != null);
-        
-        // Rafraîchir tous les marqueurs existants
-        RefreshMarkers();
-    }
-    
-    /// <summary>
-    /// Change la taille du sprite custom
-    /// </summary>
-    public void SetCustomSpriteSize(Vector2 newSize)
-    {
-        customSpriteSize = newSize;
-        
-        // Mettre à jour les marqueurs existants si on utilise un sprite custom
-        if (useCustomSprite && customMarkerSprite != null)
-        {
-            foreach (var marker in activeMarkers.Values)
-            {
-                if (marker.rectTransform != null)
-                {
-                    marker.rectTransform.sizeDelta = customSpriteSize;
-                }
-            }
-        }
-    }
-    
-    /// <summary>
-    /// Active/désactive l'utilisation du sprite custom
-    /// </summary>
-    public void SetUseCustomSprite(bool use)
-    {
-        useCustomSprite = use;
-        RefreshMarkers();
-    }
-    
 
     
     private class MarkerTarget

@@ -303,19 +303,6 @@ public class DevConsole : MonoBehaviour
             Print("God mode (stamina ∞)");
         };
 
-        commands["spawnnpc"] = a =>
-        {
-            var spawner = ProceduralNPCSpawner.Instance;
-            if (spawner == null) { Print("ProceduralNPCSpawner absent (ajoute le composant en scène)"); return; }
-            var player = GameObject.FindGameObjectWithTag("Player");
-            if (player == null) { Print("Player absent"); return; }
-            // Spawn 3m devant le joueur.
-            Vector3 pos = player.transform.position + player.transform.forward * 3f;
-            string role = a.Length > 0 ? string.Join(" ", a) : null;
-            var go = spawner.SpawnAt(pos, role);
-            if (go != null) Print($"PNJ procédural spawné : {go.GetComponent<NPC>()?.npcName}");
-        };
-
         commands["addrumor"] = a =>
         {
             if (a.Length == 0) { Print("Usage : addrumor TEXTE"); return; }

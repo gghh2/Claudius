@@ -213,17 +213,6 @@ public class AmbientSoundZone : MonoBehaviour
         }
     }
     
-    // Update volume when settings change
-    public void UpdateVolume()
-    {
-        if (audioSource != null && audioSource.isPlaying)
-        {
-            float masterVolume = PlayerPrefs.GetFloat("AmbientVolume", 1f);
-            baseVolume = volume * masterVolume;
-            audioSource.volume = baseVolume * distanceMultiplier;
-        }
-    }
-    
     // Set the distance multiplier from AudioDistanceManager
     public void SetDistanceMultiplier(float multiplier)
     {

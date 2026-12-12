@@ -57,12 +57,4 @@ public static class TextFormatter
         
         return text;
     }
-    
-    /// <summary>
-    /// Vérifie si un texte contient des underscores
-    /// </summary>
-    public static bool HasUnderscores(string text)
-    {
-        return !string.IsNullOrEmpty(text) && text.Contains("_");
-    }
 }

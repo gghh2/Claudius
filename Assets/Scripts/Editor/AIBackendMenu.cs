@@ -34,15 +34,16 @@ public static class AIBackendMenu
         return true;
     }
 
-    static string Current()
+    public static string Current()
     {
-        return PlayerPrefs.GetString(AIService.BackendPrefKey, AIService.BackendCloud);
+        return AIService.GetConfiguredBackend(out _);
     }
 
     static void SetBackend(string backend, string label)
     {
         PlayerPrefs.SetString(AIService.BackendPrefKey, backend);
         PlayerPrefs.Save();
+        AIBackendBuildSync.Write(backend); // le prochain build embarquera ce choix
         AIService.Refresh();
         Debug.Log($"[IA] Backend → {label}");
     }

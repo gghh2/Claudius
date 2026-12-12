@@ -42,9 +42,54 @@ public static class AIService
         provider = null;
     }
 
+    /// <summary>
+    /// Ressource (Resources/) où le build embarque le backend choisi dans l'éditeur.
+    /// Écrite au moment du build par <c>AIBackendBuildSync</c> : sous Windows les
+    /// PlayerPrefs de l'éditeur et du jeu buildé sont séparés, sans ça le build
+    /// retombait toujours sur le Cloud.
+    /// </summary>
+    public const string BakedBackendResource = "AI/ai_backend_default";
+
+    const string CommandLineFlag = "-aiBackend";
+
+    /// <summary>
+    /// Backend à utiliser, par priorité : argument de ligne de commande
+    /// (<c>-aiBackend ollama</c>) &gt; PlayerPrefs (menu éditeur / futur menu
+    /// Options) &gt; valeur embarquée au build &gt; Cloud.
+    /// </summary>
+    public static string GetConfiguredBackend(out string source)
+    {
+        string[] args = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == CommandLineFlag)
+            {
+                source = "ligne de commande";
+                return args[i + 1].Trim().ToLowerInvariant();
+            }
+        }
+
+        if (PlayerPrefs.HasKey(BackendPrefKey))
+        {
+            source = "PlayerPrefs";
+            return PlayerPrefs.GetString(BackendPrefKey);
+        }
+
+        TextAsset baked = Resources.Load<TextAsset>(BakedBackendResource);
+        if (baked != null && !string.IsNullOrWhiteSpace(baked.text))
+        {
+            source = "valeur du build";
+            return baked.text.Trim().ToLowerInvariant();
+        }
+
+        source = "défaut";
+        return BackendCloud;
+    }
+
     static IAIProvider Resolve()
     {
-        string backend = PlayerPrefs.GetString(BackendPrefKey, BackendCloud);
+        string backend = GetConfiguredBackend(out string source);
+        Debug.Log($"[IA] Backend : {backend} (source : {source})");
         switch (backend)
         {
             case BackendOllama:

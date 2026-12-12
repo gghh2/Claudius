@@ -1,9 +1,11 @@
 using UnityEngine;
-using System.Collections.Generic;
-using System.Linq;
 
 /// <summary>
-/// Footstep sound and particle system with surface detection
+/// Player footstep sound and particle system with surface detection.
+/// Surface lookup lives in <see cref="FootstepSurfaceResolver"/> and dust in
+/// <see cref="FootstepDust"/>, shared with <see cref="CharacterFootsteps"/>
+/// (NPCs, companion, creatures). Keep this component on the player only:
+/// other scripts find it with FindFirstObjectByType&lt;FootstepSystem&gt;().
 /// </summary>
 public class FootstepSystem : MonoBehaviour
 {
@@ -11,7 +13,7 @@ public class FootstepSystem : MonoBehaviour
     [Tooltip("Default footstep sounds when no surface-specific sound is configured")]
     public AudioClip[] defaultFootstepSounds;
     public AudioSource audioSource;
-    
+
     [Header("Surface Audio")]
     [Tooltip("Surface-specific sounds with alternative keywords")]
     public SurfaceAudioMapping[] surfaceAudio = new SurfaceAudioMapping[]
@@ -24,47 +26,47 @@ public class FootstepSystem : MonoBehaviour
         new SurfaceAudioMapping("water", null) { alternativeKeywords = new string[] { "eau", "liquid", "pool", "river", "ocean" } },
         new SurfaceAudioMapping("wood", null) { alternativeKeywords = new string[] { "timber", "plank", "oak", "pine", "bois" } }
     };
-    
+
     [Header("Movement Detection")]
     [Range(0.01f, 1f)]
     public float movementThreshold = 0.1f;
-    
+
     [Header("Footstep Timing")]
     [Range(0.1f, 1f)]
     public float stepInterval = 0.5f;
-    
+
     [Header("Volume Settings")]
     [Range(0f, 1f)]
     public float footstepVolume = 0.7f;
     [Range(0f, 0.3f)]
     public float volumeVariation = 0.1f;
-    
+
     [Header("Pitch Settings")]
     [Range(0.5f, 2f)]
     public float basePitch = 1f;
     [Range(0f, 0.3f)]
     public float pitchVariation = 0.2f;
-    
+
     [Header("Surface Detection")]
     public bool enableSurfaceDetection = true;
     public float groundCheckDistance = 0.3f;
     public LayerMask groundLayers = -1;
-    
+
     [Header("Visual Effects")]
     public ParticleSystem footstepParticles;
     public bool autoCreateParticles = true;
     [Range(1, 50)]
     public int particlesPerStep = 10;
     public bool adaptParticleColor = true;
-    
+
     [Header("Debug")]
     [Tooltip("Show detected surface in console")]
     public bool debugSurfaceDetection = false;
-    
+
     [Space(5)]
     [Tooltip("Currently detected surface (Read-only)")]
     [SerializeField] private string _currentSurfaceDisplay = "default";
-    
+
     [Header("Surface Colors")]
     public SurfaceColorMapping[] surfaceColors = new SurfaceColorMapping[]
     {
@@ -77,40 +79,45 @@ public class FootstepSystem : MonoBehaviour
         new SurfaceColorMapping("wood", new Color(0.6f, 0.3f, 0.1f)),
         new SurfaceColorMapping("default", new Color(0.8f, 0.8f, 0.8f))
     };
-    
+
     // Private variables
     private float stepTimer = 0f;
     private bool isMoving = false;
-    private string currentSurface = "default";
+    private string currentSurface = FootstepSurfaceResolver.DefaultSurface;
     private Transform modelTransform;
     private TerrainLayerDetector terrainDetector;
-    
+    private IFootstepMotionSource motionSource;
+    private Behaviour motionBehaviour;
+    private FootstepSurfaceResolver surfaceResolver;
+
     // Cache
     private RaycastHit groundHit;
-    private Dictionary<string, Color> surfaceColorDict;
-    private Dictionary<string, AudioClip[]> surfaceAudioDict;
-    
+
     void Start()
     {
         SetupAudioSource();
-        BuildDictionaries();
+        surfaceResolver = new FootstepSurfaceResolver(surfaceAudio, defaultFootstepSounds, surfaceColors);
         SetupParticleSystem();
-        
+
         // Find model for foot position
         modelTransform = transform.Find("space_man_model");
         if (modelTransform == null)
             modelTransform = transform;
-        
+
         // Find terrain detector
         terrainDetector = GetComponent<TerrainLayerDetector>();
+
+        // Movement source of truth (PlayerControllerCC on the player)
+        motionSource = GetComponent<IFootstepMotionSource>();
+        motionBehaviour = motionSource as Behaviour;
     }
-    
+
     void Update()
     {
         CheckMovement();
         UpdateFootsteps();
     }
-    
+
     void SetupAudioSource()
     {
         if (audioSource == null)
@@ -119,139 +126,69 @@ public class FootstepSystem : MonoBehaviour
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
         }
-        
+
         audioSource.playOnAwake = false;
         audioSource.spatialBlend = 1f;
         audioSource.volume = footstepVolume;
     }
-    
-    void BuildDictionaries()
-    {
-        // Build color dictionary
-        surfaceColorDict = new Dictionary<string, Color>();
-        foreach (var mapping in surfaceColors)
-        {
-            if (!string.IsNullOrEmpty(mapping.surfaceName))
-            {
-                surfaceColorDict[mapping.surfaceName.ToLower()] = mapping.color;
-            }
-        }
-        
-        // Ensure default color exists
-        if (!surfaceColorDict.ContainsKey("default"))
-        {
-            surfaceColorDict["default"] = Color.white;
-        }
-        
-        // Build audio dictionary
-        surfaceAudioDict = new Dictionary<string, AudioClip[]>();
-        foreach (var mapping in surfaceAudio)
-        {
-            if (!string.IsNullOrEmpty(mapping.surfaceName) && mapping.audioClips != null && mapping.audioClips.Length > 0)
-            {
-                var validClips = mapping.audioClips.Where(clip => clip != null).ToArray();
-                if (validClips.Length > 0)
-                {
-                    surfaceAudioDict[mapping.surfaceName.ToLower()] = validClips;
-                }
-            }
-        }
-    }
-    
+
     void SetupParticleSystem()
     {
         if (footstepParticles == null && autoCreateParticles)
         {
-            CreateParticleSystem();
+            footstepParticles = FootstepDust.Create(transform, 1f, looping: true);
         }
         else if (footstepParticles != null)
         {
-            ConfigureParticles();
+            FootstepDust.Configure(footstepParticles, 1f, looping: true);
         }
     }
-    
-    void CreateParticleSystem()
+
+    /// <summary>
+    /// Émet un nombre fixe de particules au pied du joueur, à la couleur de
+    /// la surface. Seul point d'émission du système.
+    /// </summary>
+    void EmitParticles(int count)
     {
-        GameObject particleGO = new GameObject("FootstepParticles");
-        particleGO.transform.SetParent(transform);
-        particleGO.transform.localPosition = Vector3.zero;
-        
-        footstepParticles = particleGO.AddComponent<ParticleSystem>();
-        
-        // Create material
-        var renderer = footstepParticles.GetComponent<ParticleSystemRenderer>();
-        if (renderer != null)
-        {
-            renderer.material = new Material(Shader.Find("Sprites/Default"));
-        }
-        
-        ConfigureParticles();
+        if (surfaceResolver == null) return;
+        Color color = adaptParticleColor ? surfaceResolver.GetColor(currentSurface) : Color.white;
+        FootstepDust.Emit(footstepParticles, count, color);
     }
-    
-    void ConfigureParticles()
-    {
-        if (footstepParticles == null) return;
-        
-        var main = footstepParticles.main;
-        main.startLifetime = 1f;
-        main.startSpeed = 2f;
-        main.startSize = 0.1f;
-        main.startColor = Color.white;
-        main.maxParticles = 100;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        
-        var shape = footstepParticles.shape;
-        shape.enabled = true;
-        shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 45f;
-        shape.radius = 0.2f;
-        
-        var velocityOverLifetime = footstepParticles.velocityOverLifetime;
-        velocityOverLifetime.enabled = true;
-        velocityOverLifetime.space = ParticleSystemSimulationSpace.Local;
-        velocityOverLifetime.radial = new ParticleSystem.MinMaxCurve(-1f);
-        
-        var sizeOverLifetime = footstepParticles.sizeOverLifetime;
-        sizeOverLifetime.enabled = true;
-        AnimationCurve sizeCurve = new AnimationCurve();
-        sizeCurve.AddKey(0f, 1f);
-        sizeCurve.AddKey(1f, 0f);
-        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
-        
-        var colorOverLifetime = footstepParticles.colorOverLifetime;
-        colorOverLifetime.enabled = true;
-        Gradient gradient = new Gradient();
-        gradient.SetKeys(
-            new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) }
-        );
-        colorOverLifetime.color = gradient;
-        
-        var emission = footstepParticles.emission;
-        emission.enabled = true;
-        emission.rateOverTime = 0;
-        
-        var forceOverLifetime = footstepParticles.forceOverLifetime;
-        forceOverLifetime.enabled = true;
-        forceOverLifetime.y = -2f;
-    }
-    
+
     void CheckMovement()
     {
-        float horizontal = Input.GetAxis("Horizontal");
-        float vertical = Input.GetAxis("Vertical");
-        
-        bool currentlyMoving = Mathf.Abs(horizontal) > movementThreshold || Mathf.Abs(vertical) > movementThreshold;
-        
+        bool currentlyMoving;
+
+        if (Time.deltaTime <= 0f || (DevConsole.Instance != null && DevConsole.Instance.IsOpen))
+        {
+            // Jeu en pause (timeScale 0) ou console dev ouverte : aucun pas.
+            currentlyMoving = false;
+        }
+        else if (motionSource != null)
+        {
+            // Source de vérité = le contrôleur : il ignore l'input quand les
+            // contrôles sont coupés (dialogue, boutique, navette…). Lire les
+            // axes ici faisait « marcher » le joueur quand il tapait z/q/s/d
+            // dans le champ de saisie du dialogue.
+            bool sourceEnabled = motionBehaviour == null || motionBehaviour.enabled;
+            currentlyMoving = sourceEnabled && motionSource.IsMoving();
+        }
+        else
+        {
+            float horizontal = Input.GetAxis("Horizontal");
+            float vertical = Input.GetAxis("Vertical");
+            currentlyMoving = Mathf.Abs(horizontal) > movementThreshold || Mathf.Abs(vertical) > movementThreshold;
+        }
+
         // First step immediately when starting to move
         if (!isMoving && currentlyMoving)
         {
             stepTimer = stepInterval;
         }
-        
+
         isMoving = currentlyMoving;
     }
-    
+
     void UpdateFootsteps()
     {
         if (!isMoving)
@@ -259,200 +196,87 @@ public class FootstepSystem : MonoBehaviour
             stepTimer = 0f;
             return;
         }
-        
+
         if (enableSurfaceDetection && !IsGrounded())
         {
             stepTimer = 0f;
             return;
         }
-        
+
         stepTimer += Time.deltaTime;
-        
+
         if (stepTimer >= stepInterval)
         {
             PlayFootstep();
             stepTimer = 0f;
         }
     }
-    
+
     void PlayFootstep()
     {
         // Get sound
         AudioClip stepSound = GetSurfaceAudioClip(currentSurface);
         if (stepSound == null) return;
-        
+
         // Calculate volume
         float finalVolume = footstepVolume + Random.Range(-volumeVariation, volumeVariation);
         finalVolume = Mathf.Clamp01(finalVolume);
-        
+
         // Apply camera distance multiplier
         if (AudioDistanceManager.Instance != null)
         {
             finalVolume *= AudioDistanceManager.Instance.GetCurrentMultiplier();
         }
-        
+
         // Calculate pitch
         float finalPitch = basePitch + Random.Range(-pitchVariation, pitchVariation);
         finalPitch = Mathf.Clamp(finalPitch, 0.1f, 3f);
-        
+
         // Play sound
         audioSource.volume = finalVolume;
         audioSource.pitch = finalPitch;
         audioSource.PlayOneShot(stepSound);
-        
+
         // Play particles
-        PlayStepParticles();
+        EmitParticles(particlesPerStep);
     }
-    
-    void PlayStepParticles()
-    {
-        if (footstepParticles == null) return;
-        
-        if (adaptParticleColor)
-        {
-            Color particleColor = GetSurfaceColor(currentSurface);
-            var main = footstepParticles.main;
-            main.startColor = particleColor;
-        }
-        
-        var emission = footstepParticles.emission;
-        emission.SetBursts(new ParticleSystem.Burst[] 
-        {
-            new ParticleSystem.Burst(0f, particlesPerStep)
-        });
-        
-        footstepParticles.Play();
-    }
-    
+
     bool IsGrounded()
     {
         Vector3 rayStart = modelTransform.position + Vector3.up * 0.1f;
-        
+
         if (Physics.Raycast(rayStart, Vector3.down, out groundHit, groundCheckDistance + 0.1f, groundLayers))
         {
             DetectSurface(groundHit);
             return true;
         }
-        
+
         return false;
     }
-    
+
     void DetectSurface(RaycastHit hit)
     {
-        string detectedSurface = "default";
-        
-        // Priority 1: Check material
-        Renderer renderer = hit.collider.GetComponent<Renderer>();
-        if (renderer != null && renderer.material != null)
-        {
-            string materialName = renderer.material.name.ToLower()
-                .Replace(" (instance)", "")
-                .Replace("_mat", "")
-                .Replace("material", "");
-            
-            detectedSurface = FindSurfaceMatch(materialName);
-        }
-        
-        // Priority 2: Check terrain
-        if (detectedSurface == "default" && terrainDetector != null && hit.collider.GetComponent<Terrain>() != null)
-        {
-            string terrainSurface = terrainDetector.GetCurrentTerrainSurface(hit.point);
-            if (!string.IsNullOrEmpty(terrainSurface))
-            {
-                detectedSurface = terrainSurface;
-            }
-        }
-        
-        // Priority 3: Check object name
-        if (detectedSurface == "default")
-        {
-            string objectName = hit.collider.gameObject.name.ToLower();
-            detectedSurface = FindSurfaceMatch(objectName);
-        }
-        
+        string detectedSurface = surfaceResolver.Resolve(hit, terrainDetector);
+
         // Only update if surface changed
         if (currentSurface != detectedSurface)
         {
             currentSurface = detectedSurface;
             _currentSurfaceDisplay = currentSurface; // Update display in Inspector
-            
+
             if (debugSurfaceDetection)
             {
-                Debug.Log($"🦶 Surface changed to: {currentSurface}");
+                Debug.Log($"[Footstep] Surface changed to: {currentSurface}");
             }
         }
     }
-    
-    string FindSurfaceMatch(string name)
-    {
-        // Convert name to lowercase for comparison
-        string lowerName = name.ToLower();
-        
-        // Check each surface mapping
-        foreach (var mapping in surfaceAudio)
-        {
-            // Check main surface name
-            if (lowerName.Contains(mapping.surfaceName.ToLower()))
-            {
-                return mapping.surfaceName;
-            }
-            
-            // Check alternative keywords
-            if (mapping.alternativeKeywords != null)
-            {
-                foreach (string keyword in mapping.alternativeKeywords)
-                {
-                    if (!string.IsNullOrEmpty(keyword) && lowerName.Contains(keyword.ToLower()))
-                    {
-                        return mapping.surfaceName;
-                    }
-                }
-            }
-        }
-        
-        return "default";
-    }
-    
-    Color GetSurfaceColor(string surface)
-    {
-        string lowerSurface = surface.ToLower();
-        
-        if (surfaceColorDict.TryGetValue(lowerSurface, out Color color))
-        {
-            return color;
-        }
-        
-        return surfaceColorDict["default"];
-    }
-    
+
     AudioClip GetSurfaceAudioClip(string surface)
     {
-        if (audioSource == null) return null;
-        
-        string lowerSurface = surface.ToLower();
-        
-        // Try surface-specific sounds first
-        if (surfaceAudioDict.TryGetValue(lowerSurface, out AudioClip[] clips))
-        {
-            if (clips.Length > 0)
-            {
-                return clips[Random.Range(0, clips.Length)];
-            }
-        }
-        
-        // Fallback to default sounds
-        if (defaultFootstepSounds != null && defaultFootstepSounds.Length > 0)
-        {
-            var validSounds = defaultFootstepSounds.Where(clip => clip != null).ToArray();
-            if (validSounds.Length > 0)
-            {
-                return validSounds[Random.Range(0, validSounds.Length)];
-            }
-        }
-        
-        return null;
+        if (audioSource == null || surfaceResolver == null) return null;
+        return surfaceResolver.PickClip(surface);
     }
-    
+
     // Public methods
     public void SetFootstepsEnabled(bool enabled)
     {
@@ -463,7 +287,7 @@ public class FootstepSystem : MonoBehaviour
             isMoving = false;
         }
     }
-    
+
     public void SetFootstepVolume(float volume)
     {
         footstepVolume = Mathf.Clamp01(volume);
@@ -477,52 +301,22 @@ public class FootstepSystem : MonoBehaviour
             audioSource.volume = finalVolume;
         }
     }
-    
+
     public void ForceFootstep()
     {
         PlayFootstep();
     }
-    
+
     public void PlayJumpParticles()
     {
-        if (footstepParticles == null) return;
-        
-        if (adaptParticleColor)
-        {
-            Color particleColor = GetSurfaceColor(currentSurface);
-            var main = footstepParticles.main;
-            main.startColor = particleColor;
-        }
-        
-        var emission = footstepParticles.emission;
-        emission.SetBursts(new ParticleSystem.Burst[] 
-        {
-            new ParticleSystem.Burst(0f, particlesPerStep * 2)
-        });
-        
-        footstepParticles.Play();
+        EmitParticles(particlesPerStep * 2);
     }
-    
+
     public void PlayLandingParticles()
     {
-        if (footstepParticles == null) return;
-        
-        if (adaptParticleColor)
-        {
-            Color particleColor = GetSurfaceColor(currentSurface);
-            var main = footstepParticles.main;
-            main.startColor = particleColor;
-        }
-        
-        var emission = footstepParticles.emission;
-        emission.SetBursts(new ParticleSystem.Burst[] 
-        {
-            new ParticleSystem.Burst(0f, particlesPerStep * 3)
-        });
-        
-        footstepParticles.Play();
+        EmitParticles(particlesPerStep * 3);
     }
-    
+
     // Context menu methods for easier setup
     [ContextMenu("Add Common Keywords to All Surfaces")]
     void AddCommonKeywords()
@@ -554,14 +348,14 @@ public class FootstepSystem : MonoBehaviour
                     break;
             }
         }
-        
-        Debug.Log("✅ Common keywords added to all surfaces");
+
+        Debug.Log("[Footstep] Common keywords added to all surfaces");
     }
-    
+
     void AddKeywordsIfMissing(SurfaceAudioMapping mapping, params string[] keywords)
     {
         var keywordsList = new System.Collections.Generic.List<string>(mapping.alternativeKeywords ?? new string[0]);
-        
+
         foreach (string keyword in keywords)
         {
             if (!keywordsList.Contains(keyword))
@@ -569,36 +363,36 @@ public class FootstepSystem : MonoBehaviour
                 keywordsList.Add(keyword);
             }
         }
-        
+
         mapping.alternativeKeywords = keywordsList.ToArray();
     }
-    
-    // Serializable classes
+
+    // Serializable classes (also used by FootstepSoundBank)
     [System.Serializable]
     public class SurfaceColorMapping
     {
         public string surfaceName;
         public Color color;
-        
+
         public SurfaceColorMapping(string name, Color col)
         {
             surfaceName = name;
             color = col;
         }
     }
-    
+
     [System.Serializable]
     public class SurfaceAudioMapping
     {
         [Tooltip("Main surface name")]
         public string surfaceName;
-        
+
         [Tooltip("Alternative keywords that also match this surface")]
         public string[] alternativeKeywords;
-        
+
         [Tooltip("Audio clips for this surface")]
         public AudioClip[] audioClips;
-        
+
         public SurfaceAudioMapping(string name, AudioClip[] clips)
         {
             surfaceName = name;

@@ -5,7 +5,7 @@ using UnityEngine;
 /// Remplace le Rigidbody par un Character Controller pour un meilleur contrôle
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
-public class PlayerControllerCC : MonoBehaviour
+public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
 {
     [Header("Movement")]
     public float moveSpeed = 5f;
@@ -70,7 +70,9 @@ public class PlayerControllerCC : MonoBehaviour
     private float currentMoveSpeed;
     private float targetMoveSpeed;
     private bool isControlEnabled = true;
-    
+    private float airborneTime = 0f;
+    private const float MinAirTimeForLanding = 0.15f;
+
     // Input variables
     private float inputX;
     private float inputY;
@@ -279,8 +281,14 @@ public class PlayerControllerCC : MonoBehaviour
                 out hit, groundCheckDistance + 0.1f, groundLayer);
         }
         
-        // Landing detection
-        if (!wasGrounded && isGrounded)
+        // Landing detection. Un « atterrissage » exige un vrai temps en l'air :
+        // sur pente / bord de collider, isGrounded peut clignoter une frame à
+        // l'arrêt, ce qui jouait un pas + des particules joueur immobile.
+        if (!isGrounded) airborneTime += Time.deltaTime;
+        bool landed = !wasGrounded && isGrounded && airborneTime >= MinAirTimeForLanding;
+        if (isGrounded) airborneTime = 0f;
+
+        if (landed)
         {
             if (footstepSystem != null)
             {
@@ -566,18 +574,15 @@ public class PlayerControllerCC : MonoBehaviour
         }
     }
     
-    public Vector3 GetVelocity()
-    {
-        if (controller != null)
-        {
-            return controller.velocity;
-        }
-        return Vector3.zero;
-    }
-    
     public bool IsMoving()
     {
         return currentSpeed > 0.1f;
+    }
+
+    /// <summary>IFootstepMotionSource : vitesse horizontale courante (m/s).</summary>
+    public float GetHorizontalSpeed()
+    {
+        return currentSpeed;
     }
     
     // For UI and systems

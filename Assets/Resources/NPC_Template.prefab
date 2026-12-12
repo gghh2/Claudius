@@ -18,6 +18,7 @@ GameObject:
   - component: {fileID: 5144138141943290397}
   - component: {fileID: 5053218683002669684}
   - component: {fileID: 2753708418687452254}
+  - component: {fileID: 7636217181808098689}
   m_Layer: 6
   m_Name: NPC_Template
   m_TagString: NPC
@@ -226,3 +227,33 @@ MonoBehaviour:
   turnInPromptPrefab: {fileID: 0}
   promptOffset: {x: 0, y: 3, z: 0}
   debugMode: 1
+--- !u!114 &7636217181808098689
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3184249609986391472}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35f1d5ac9f5353d4291e602a86767bf3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterFootsteps
+  soundBank: {fileID: 11400000, guid: 29b494bda657d2b46bdb52162b969b4f, type: 2}
+  strideLength: 1.2
+  minStepInterval: 0.15
+  movingThreshold: 0.3
+  volume: 0.35
+  volumeVariation: 0.08
+  basePitch: 1
+  pitchVariation: 0.15
+  minDistance: 1.5
+  maxDistance: 18
+  rayStartHeight: 0.5
+  rayLength: 1.5
+  groundLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  enableDust: 1
+  particlesPerStep: 4
+  dustScale: 1

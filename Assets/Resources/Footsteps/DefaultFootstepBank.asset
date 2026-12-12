@@ -1,0 +1,85 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 857f75a6d38f0954eac88d1c17093d13, type: 3}
+  m_Name: DefaultFootstepBank
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepSoundBank
+  defaultFootstepSounds:
+  - {fileID: 8300000, guid: 17c4eeac6dfc43c4a8d81b024ecd953c, type: 3}
+  surfaceAudio:
+  - surfaceName: grass
+    alternativeKeywords:
+    - herbe, weed
+    audioClips:
+    - {fileID: 8300000, guid: f706807afeac2fb459dba477e2c6c5d9, type: 3}
+    - {fileID: 8300000, guid: 430a1ecb9e0306d4e9c4453efa48417f, type: 3}
+    - {fileID: 8300000, guid: 6e2ed1fc8c2623e499b9b8fbc601d8f3, type: 3}
+    - {fileID: 8300000, guid: 950eab963ffedff408f9a3f1d12fba0f, type: 3}
+  - surfaceName: dirt
+    alternativeKeywords: []
+    audioClips:
+    - {fileID: 8300000, guid: abc79b2fd4fe90042b7d9cc59093a5bf, type: 3}
+    - {fileID: 8300000, guid: 23672ffdbf83a7b44ba926ec0f4c530f, type: 3}
+    - {fileID: 8300000, guid: 6450c0cbcbfe11441b1b309a5eb08bfa, type: 3}
+  - surfaceName: stone
+    alternativeKeywords:
+    - rock
+    audioClips:
+    - {fileID: 8300000, guid: 45ca0501711022e4290b92739464b7a1, type: 3}
+    - {fileID: 8300000, guid: c5d3594353748c7488fab287da1d9489, type: 3}
+  - surfaceName: metal
+    alternativeKeywords: []
+    audioClips:
+    - {fileID: 8300000, guid: 19eb5d18597225046b2ea150fd960cf3, type: 3}
+    - {fileID: 8300000, guid: d64dc123d7f208841be4312e74d2819d, type: 3}
+  - surfaceName: sand
+    alternativeKeywords: []
+    audioClips:
+    - {fileID: 8300000, guid: 3b281ada8e5618d4b849d0581149adf9, type: 3}
+    - {fileID: 8300000, guid: 97d1d607c93217344b77db18dc138c5c, type: 3}
+    - {fileID: 8300000, guid: 958f5a80dc9ff3f4e91cff38160d685c, type: 3}
+  - surfaceName: water
+    alternativeKeywords: []
+    audioClips:
+    - {fileID: 8300000, guid: 016a4d2e9a289114c8f6d2cbb60356c5, type: 3}
+    - {fileID: 8300000, guid: 39b090dabf3aaed43963e37f6e95d1ee, type: 3}
+    - {fileID: 8300000, guid: f0c78e99a9a9e924288d7a48067b80a2, type: 3}
+    - {fileID: 8300000, guid: 143d392982c29424086c2f8659524913, type: 3}
+  - surfaceName: wood
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: floor
+    alternativeKeywords: []
+    audioClips: []
+  - surfaceName: ground
+    alternativeKeywords: []
+    audioClips: []
+  surfaceColors:
+  - surfaceName: grass
+    color: {r: 0.36696556, g: 0.49056602, b: 0.21057315, a: 1}
+  - surfaceName: dirt
+    color: {r: 0.6, g: 0.4, b: 0.2, a: 1}
+  - surfaceName: stone
+    color: {r: 0.7, g: 0.7, b: 0.7, a: 1}
+  - surfaceName: metal
+    color: {r: 0.8, g: 0.8, b: 0.9, a: 1}
+  - surfaceName: sand
+    color: {r: 0.764151, g: 0.6631318, b: 0.46497867, a: 1}
+  - surfaceName: water
+    color: {r: 0.3, g: 0.6, b: 1, a: 1}
+  - surfaceName: wood
+    color: {r: 0.6, g: 0.3, b: 0.1, a: 1}
+  - surfaceName: floor
+    color: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  - surfaceName: ground
+    color: {r: 0.4, g: 0.3, b: 0.2, a: 1}
+  - surfaceName: default
+    color: {r: 0.8, g: 0.8, b: 0.8, a: 1}

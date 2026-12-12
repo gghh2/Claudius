@@ -93,6 +93,14 @@ public class CompanionController : MonoBehaviour
     
     [Header("== Animations ==")]
     public CompanionAnimations animations;
+
+    [Header("== Footsteps ==")]
+    [Tooltip("Ajoute un CharacterFootsteps au démarrage (s'il n'y en a pas déjà un)")]
+    public bool enableFootsteps = true;
+    [Tooltip("Mètres parcourus entre deux pas (petit animal = petits pas)")]
+    public float footstepStride = 0.35f;
+    [Range(0f, 1f)] public float footstepVolume = 0.15f;
+    [Range(0.1f, 3f)] public float footstepPitch = 1.6f;
     
     [Header("== References ==")]
     [Tooltip("Référence au joueur (auto-détecté si vide)")]
@@ -177,7 +185,9 @@ public class CompanionController : MonoBehaviour
         }
         audioSource.spatialBlend = 1f; // 3D sound
         audioSource.volume = sounds.soundVolume;
-        
+
+        SetupFootsteps();
+
         // Trouve les composants d'animation
         animator = GetComponentInChildren<Animator>();
         legacyAnimation = GetComponentInChildren<Animation>();
@@ -370,6 +380,28 @@ public class CompanionController : MonoBehaviour
         isMoving = true;
     }
     
+    /// <summary>
+    /// Pas du compagnon : même système que les PNJ (mouvement déduit du
+    /// déplacement), réglé pour un petit animal léger.
+    /// </summary>
+    void SetupFootsteps()
+    {
+        if (!enableFootsteps || GetComponent<CharacterFootsteps>() != null) return;
+
+        var footsteps = gameObject.AddComponent<CharacterFootsteps>();
+        footsteps.strideLength = footstepStride;
+        footsteps.minStepInterval = 0.1f;
+        footsteps.volume = footstepVolume;
+        footsteps.volumeVariation = 0.05f;
+        footsteps.basePitch = footstepPitch;
+        footsteps.pitchVariation = 0.2f;
+        footsteps.maxDistance = 12f;
+        footsteps.rayStartHeight = 0.3f;
+        footsteps.rayLength = 1f;
+        footsteps.particlesPerStep = 2;
+        footsteps.dustScale = 0.5f;
+    }
+
     IEnumerator HopTowards(Vector3 targetPosition)
     {
         isMoving = true;
@@ -596,13 +628,6 @@ public class CompanionController : MonoBehaviour
                 Debug.Log($"  - Vitesse du compagnon: {moveSpeed} m/s");
             }
         }
-    }
-    
-    // Méthode publique pour ajuster la vitesse en temps réel
-    public void SetSpeedMultiplier(float multiplier)
-    {
-        speedMultiplier = Mathf.Clamp(multiplier, 0.5f, 2f);
-        SyncSpeedWithPlayer();
     }
     
     // Obtient la vitesse effective (utile pour le sprint)

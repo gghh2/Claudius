@@ -1,0 +1,312 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d077f39356d572e40b24834f5ebf4dab, type: 3}
+  m_Name: EcosystemConfig
+  m_EditorClassIdentifier: Assembly-CSharp::EcosystemConfig
+  enabled: 1
+  abstractTickSeconds: 2
+  simulationSpeed: 1
+  seed: 1234
+  spawnRadius: 170
+  despawnRadius: 230
+  maxLiveAnimals: 60
+  lodIntervalSeconds: 1
+  maxSpawnsPerUpdate: 4
+  recolonizeDelayDays: 1.5
+  recolonizeGroupSize: 2
+  dispersalPerDay: 0.5
+  preyRefugePerTerritory: 2
+  historySampleDays: 0.05
+  historyLength: 240
+  species:
+  - species: 4
+    prefab: {fileID: 4359807584001702055, guid: b9a1a8d9c3a0fed49ac30ac18768e3d9, type: 3}
+    diet: 0
+    sociality: 0
+    generatedTerritories: 30
+    initialGroupSize: {x: 4, y: 7}
+    capacityPerTerritory: 10
+    maxTotal: 300
+    territoryRadius: 14
+    minDistanceFromSettlements: 30
+    minTerritorySpacing: 55
+    anchoredShare: 0.7
+    anchorSpecies: 010000000300000005000000
+    anchorDistance: {x: 50, y: 140}
+    settlementShare: 0.3
+    settlementDistance: {x: 40, y: 140}
+    waterShare: 0.6
+    waterSearchDistance: 60
+    lifespanDays: 4
+    lifespanJitter: 0.2
+    maturityDays: 0.5
+    oldAgeFraction: 0.85
+    breedIntervalDays: 0.7
+    litterSize: {x: 1, y: 3}
+    breedMaxHunger: 0.5
+    breedHungerCost: 0.1
+    mateRange: 150
+    sizeVariation: 0.12
+    bodyProportions: {x: 1, y: 1, z: 1}
+    juvenileScale: 0.5
+    hungerPerDay: 1
+    foragePerDay: 2.2
+    satietyReserve: 0
+    starvationDamagePerDay: 1
+    healthRegenPerDay: 1
+    preys: []
+    huntHunger: 0.35
+    restHuntHunger: 0.7
+    scavenger: 0
+    huntAttemptsPerDay: 4
+    huntHalfSaturation: 8
+    huntRange: 450
+    biteDamage: 1
+    eatRatePerSecond: 0.08
+    invulnerable: 0
+    toughness: 1
+    meat: 0.45
+    carcassDays: 0.15
+    fleeRadius: 16
+    fleesFromPlayer: 1
+    playerFleeRadius: 7
+    nocturnal: 0
+    restIdleMultiplier: 2
+    drinkChance: 0.1
+  - species: 3
+    prefab: {fileID: 3933355675526175189, guid: a5f54fc754e9dab4985bcf82633530ad, type: 3}
+    diet: 0
+    sociality: 0
+    generatedTerritories: 6
+    initialGroupSize: {x: 4, y: 6}
+    capacityPerTerritory: 8
+    maxTotal: 48
+    territoryRadius: 35
+    minDistanceFromSettlements: 120
+    minTerritorySpacing: 250
+    anchoredShare: 1
+    anchorSpecies: 
+    anchorDistance: {x: 60, y: 160}
+    settlementShare: 0.3
+    settlementDistance: {x: 150, y: 250}
+    waterShare: 0
+    waterSearchDistance: 60
+    lifespanDays: 30
+    lifespanJitter: 0.2
+    maturityDays: 5
+    oldAgeFraction: 0.85
+    breedIntervalDays: 4
+    litterSize: {x: 1, y: 1}
+    breedMaxHunger: 0.5
+    breedHungerCost: 0.2
+    mateRange: 0
+    sizeVariation: 0.05
+    bodyProportions: {x: 1, y: 1, z: 1}
+    juvenileScale: 0.3
+    hungerPerDay: 0.6
+    foragePerDay: 1.4
+    satietyReserve: 0
+    starvationDamagePerDay: 0.3
+    healthRegenPerDay: 0.4
+    preys: []
+    huntHunger: 0.35
+    restHuntHunger: 0.7
+    scavenger: 0
+    huntAttemptsPerDay: 4
+    huntHalfSaturation: 8
+    huntRange: 450
+    biteDamage: 1
+    eatRatePerSecond: 0.08
+    invulnerable: 1
+    toughness: 6
+    meat: 4
+    carcassDays: 1
+    fleeRadius: 25
+    fleesFromPlayer: 0
+    playerFleeRadius: 8
+    nocturnal: 0
+    restIdleMultiplier: 2.5
+    drinkChance: 0.25
+  - species: 1
+    prefab: {fileID: 8513468480936146230, guid: e2f71fd4c70c1c6488680ef2bf4d19f5, type: 3}
+    diet: 1
+    sociality: 1
+    generatedTerritories: 4
+    initialGroupSize: {x: 2, y: 4}
+    capacityPerTerritory: 7
+    maxTotal: 35
+    territoryRadius: 30
+    minDistanceFromSettlements: 300
+    minTerritorySpacing: 250
+    anchoredShare: 1
+    anchorSpecies: 
+    anchorDistance: {x: 60, y: 160}
+    settlementShare: 0
+    settlementDistance: {x: 150, y: 250}
+    waterShare: 0
+    waterSearchDistance: 60
+    lifespanDays: 10
+    lifespanJitter: 0.2
+    maturityDays: 1.5
+    oldAgeFraction: 0.85
+    breedIntervalDays: 1.6
+    litterSize: {x: 1, y: 2}
+    breedMaxHunger: 0.4
+    breedHungerCost: 0.2
+    mateRange: 0
+    sizeVariation: 0.05
+    bodyProportions: {x: 1, y: 1, z: 1}
+    juvenileScale: 0.5
+    hungerPerDay: 0.9
+    foragePerDay: 0
+    satietyReserve: 0.3
+    starvationDamagePerDay: 0.6
+    healthRegenPerDay: 0.5
+    preys:
+    - prey: 4
+      weight: 1
+      adultsVulnerable: 1
+    huntHunger: 0.35
+    restHuntHunger: 0.65
+    scavenger: 0
+    huntAttemptsPerDay: 5
+    huntHalfSaturation: 10
+    huntRange: 400
+    biteDamage: 1
+    eatRatePerSecond: 0.08
+    invulnerable: 0
+    toughness: 2
+    meat: 0.8
+    carcassDays: 0.3
+    fleeRadius: 22
+    fleesFromPlayer: 0
+    playerFleeRadius: 8
+    nocturnal: 1
+    restIdleMultiplier: 3
+    drinkChance: 0.1
+  - species: 5
+    prefab: {fileID: 5489475703179275318, guid: ae3b6c72329a2de42beafde3fc17ef0c, type: 3}
+    diet: 2
+    sociality: 2
+    generatedTerritories: 3
+    initialGroupSize: {x: 1, y: 2}
+    capacityPerTerritory: 3
+    maxTotal: 10
+    territoryRadius: 35
+    minDistanceFromSettlements: 300
+    minTerritorySpacing: 300
+    anchoredShare: 1
+    anchorSpecies: 01000000
+    anchorDistance: {x: 150, y: 320}
+    settlementShare: 0
+    settlementDistance: {x: 150, y: 250}
+    waterShare: 0
+    waterSearchDistance: 60
+    lifespanDays: 16
+    lifespanJitter: 0.2
+    maturityDays: 3
+    oldAgeFraction: 0.85
+    breedIntervalDays: 4
+    litterSize: {x: 1, y: 2}
+    breedMaxHunger: 0.45
+    breedHungerCost: 0.2
+    mateRange: 700
+    sizeVariation: 0.07
+    bodyProportions: {x: 0.97, y: 0.97, z: 1.08}
+    juvenileScale: 0.45
+    hungerPerDay: 0.8
+    foragePerDay: 0.7
+    satietyReserve: 0.3
+    starvationDamagePerDay: 0.4
+    healthRegenPerDay: 0.4
+    preys:
+    - prey: 4
+      weight: 1
+      adultsVulnerable: 1
+    huntHunger: 0.4
+    restHuntHunger: 0.75
+    scavenger: 1
+    huntAttemptsPerDay: 3
+    huntHalfSaturation: 10
+    huntRange: 300
+    biteDamage: 1.5
+    eatRatePerSecond: 0.06
+    invulnerable: 0
+    toughness: 4
+    meat: 2
+    carcassDays: 0.6
+    fleeRadius: 20
+    fleesFromPlayer: 0
+    playerFleeRadius: 8
+    nocturnal: 0
+    restIdleMultiplier: 3
+    drinkChance: 0.2
+  - species: 2
+    prefab: {fileID: 3207673801229905655, guid: ecd93e565057e24498c2cadb0570d0b7, type: 3}
+    diet: 1
+    sociality: 2
+    generatedTerritories: 2
+    initialGroupSize: {x: 1, y: 1}
+    capacityPerTerritory: 2
+    maxTotal: 4
+    territoryRadius: 50
+    minDistanceFromSettlements: 300
+    minTerritorySpacing: 400
+    anchoredShare: 1
+    anchorSpecies: 03000000
+    anchorDistance: {x: 180, y: 400}
+    settlementShare: 0
+    settlementDistance: {x: 150, y: 250}
+    waterShare: 0
+    waterSearchDistance: 60
+    lifespanDays: 40
+    lifespanJitter: 0.2
+    maturityDays: 8
+    oldAgeFraction: 0.85
+    breedIntervalDays: 10
+    litterSize: {x: 1, y: 1}
+    breedMaxHunger: 0.4
+    breedHungerCost: 0.25
+    mateRange: 1500
+    sizeVariation: 0.05
+    bodyProportions: {x: 1, y: 1, z: 1}
+    juvenileScale: 0.4
+    hungerPerDay: 0.25
+    foragePerDay: 0
+    satietyReserve: 2
+    starvationDamagePerDay: 0.2
+    healthRegenPerDay: 0.3
+    preys:
+    - prey: 1
+      weight: 0.4
+      adultsVulnerable: 1
+    - prey: 5
+      weight: 0.4
+      adultsVulnerable: 1
+    huntHunger: 0.35
+    restHuntHunger: 0.7
+    scavenger: 1
+    huntAttemptsPerDay: 2
+    huntHalfSaturation: 3
+    huntRange: 900
+    biteDamage: 3
+    eatRatePerSecond: 0.04
+    invulnerable: 0
+    toughness: 12
+    meat: 6
+    carcassDays: 1.5
+    fleeRadius: 0
+    fleesFromPlayer: 0
+    playerFleeRadius: 8
+    nocturnal: 0
+    restIdleMultiplier: 3
+    drinkChance: 0.15

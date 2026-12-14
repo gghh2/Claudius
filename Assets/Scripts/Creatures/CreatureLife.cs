@@ -1,0 +1,479 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Vital state of a live animal of the ecosystem: age (growth of the young),
+/// hunger, health, day / night activity, what it fears and what it wants to
+/// eat, and its death (animation or fall, then <see cref="Carcass"/>).
+///
+/// The numbers live in the <see cref="AnimalRecord"/> shared with the abstract
+/// simulation (<see cref="EcosystemModel"/>): a despawned animal keeps them.
+/// Added and bound by <see cref="EcosystemManager"/> (nothing to put on the
+/// prefabs). <see cref="CreatureBrain"/> asks it whether to flee, hunt, eat or
+/// rest; without it the brain keeps its old decorative behaviour.
+/// </summary>
+[DisallowMultipleComponent]
+public class CreatureLife : MonoBehaviour
+{
+    static readonly List<CreatureLife> active = new List<CreatureLife>();
+    static readonly int SleepParam = Animator.StringToHash("Sleep");
+    static readonly int EatParam = Animator.StringToHash("Eat");
+    static readonly int DeadParam = Animator.StringToHash("Dead");
+
+    /// <summary>Live animals (iterate by index).</summary>
+    public static IReadOnlyList<CreatureLife> Active => active;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { active.Clear(); }
+
+    const float ThreatCheckInterval = 0.3f;
+    const float GrowthUpdateInterval = 2f;
+    const float CarcassSmellRadius = 30f;
+    const float HerdAlarmRadius = 20f;
+    const float PackRallyRadius = 40f;
+
+    public AnimalRecord Record { get; private set; }
+    public EcosystemSpeciesProfile Profile { get; private set; }
+    public CreatureSpeciesId Species => Record != null ? Record.species : CreatureSpeciesId.Unknown;
+    public bool IsDead { get; private set; }
+    public bool IsBound => Record != null && Profile != null;
+    public float Hunger => Record != null ? Record.hunger : 0f;
+    public bool IsJuvenile => IsBound && Record.ageDays < Profile.maturityDays;
+    public bool IsOld => IsBound && Record.ageDays > Record.lifespanDays * Profile.oldAgeFraction;
+    /// <summary>Full, reserve included (a meal ends there).</summary>
+    public bool IsSated => !IsBound || Hunger <= -Profile.satietyReserve + 0.05f;
+    public EcosystemTerritory Territory { get; private set; }
+    public CreatureBrain Brain { get; private set; }
+
+    /// <summary>Active phase (day for diurnal species, night for nocturnal ones).</summary>
+    public bool IsActivePhase
+    {
+        get
+        {
+            if (!IsBound) return true;
+            bool day = EcosystemManager.IsDaytime;
+            return Profile.nocturnal ? !day : day;
+        }
+    }
+
+    /// <summary>Pauses between moves: longer in the rest phase, short when hungry (looking for food).</summary>
+    public float IdleDurationMultiplier
+    {
+        get
+        {
+            if (Profile.IsPredator && Hunger >= HuntThreshold) return 0.4f;
+            return IsActivePhase ? 1f : Profile.restIdleMultiplier;
+        }
+    }
+
+    public bool FleesFromPlayer => IsBound && Profile.fleesFromPlayer;
+
+    /// <summary>Size of this individual (stable: derived from its id), around 1.</summary>
+    float IndividualSize
+    {
+        get
+        {
+            uint h = (uint)Record.id * 2654435761u;
+            float r = (h >> 8) / 16777216f;
+            return 1f + (r * 2f - 1f) * Profile.sizeVariation;
+        }
+    }
+
+    float HuntThreshold => IsActivePhase ? Profile.huntHunger : Profile.restHuntHunger;
+
+    Animator animator;
+    HashSet<int> animatorParams;
+    float baseScale = 1f;
+    float nextThreatCheck;
+    float nextGrowthUpdate;
+    bool hasThreat;
+    Vector3 threatPosition;
+
+    // ===== Binding =====
+
+    /// <summary>Links the instance to its record (called by the manager right after spawning).</summary>
+    public void Bind(AnimalRecord record, EcosystemSpeciesProfile profile, EcosystemTerritory territory, float adultScale)
+    {
+        Record = record;
+        Profile = profile;
+        Territory = territory;
+        record.live = this;
+        baseScale = adultScale;
+        Brain = GetComponent<CreatureBrain>();
+        if (Brain != null) Brain.AttachLife(this);
+        animator = GetComponentInChildren<Animator>();
+        CacheAnimatorParams();
+        ApplyGrowth();
+    }
+
+    /// <summary>Back to the abstract simulation: keeps the record, forgets the instance.</summary>
+    public void Unbind()
+    {
+        if (Record == null) return;
+        Record.position = transform.position;
+        Record.hasPosition = true;
+        if (Record.live == this) Record.live = null;
+    }
+
+    void CacheAnimatorParams()
+    {
+        animatorParams = new HashSet<int>();
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+        foreach (AnimatorControllerParameter p in animator.parameters) animatorParams.Add(p.nameHash);
+    }
+
+    bool HasParam(int hash) => animatorParams != null && animatorParams.Contains(hash);
+
+    void OnEnable() { active.Add(this); }
+
+    void OnDisable() { active.Remove(this); }
+
+    // ===== Vitals =====
+
+    void Update()
+    {
+        if (!IsBound || IsDead) return;
+        float dtDays = EcosystemManager.DeltaDays;
+        if (dtDays > 0f)
+        {
+            Record.ageDays += dtDays;
+            // Grazing / foraging only when calm (not while fleeing or hunting).
+            float food = IsCalm ? EcosystemManager.FoodAvailability(Territory) : 0f;
+            EcosystemModel.ApplyMetabolism(Record, Profile, food, dtDays);
+            if (Record.health <= 0f) { Die(EcosystemDeathCause.Starvation, CreatureSpeciesId.Unknown, null); return; }
+            if (Record.ageDays >= Record.lifespanDays) { Die(EcosystemDeathCause.OldAge, CreatureSpeciesId.Unknown, null); return; }
+        }
+
+        if (Time.time >= nextGrowthUpdate)
+        {
+            nextGrowthUpdate = Time.time + GrowthUpdateInterval;
+            ApplyGrowth();
+        }
+
+        if (animator != null && HasParam(SleepParam))
+            animator.SetBool(SleepParam, Brain != null && Brain.CurrentState == CreatureBrain.State.Idle && !IsActivePhase);
+    }
+
+    bool IsCalm => Brain == null
+        || Brain.CurrentState == CreatureBrain.State.Idle
+        || Brain.CurrentState == CreatureBrain.State.Roam
+        || Brain.CurrentState == CreatureBrain.State.ReturnHome;
+
+    /// <summary>The young grow linearly to the adult size at maturity.</summary>
+    void ApplyGrowth()
+    {
+        float t = Mathf.Clamp01(Record.ageDays / Profile.maturityDays);
+        float s = baseScale * IndividualSize * Mathf.Lerp(Profile.juvenileScale, 1f, t);
+        Vector3 proportions = Profile.bodyProportions == Vector3.zero ? Vector3.one : Profile.bodyProportions;
+        Vector3 scale = proportions * s;
+        if ((transform.localScale - scale).sqrMagnitude > 0.000001f) transform.localScale = scale;
+    }
+
+    public void Feed(float amount)
+    {
+        if (Record == null || amount <= 0f) return;
+        Record.hunger = Mathf.Clamp(Record.hunger - amount, -Profile.satietyReserve, 1f);
+    }
+
+    public void SetEating(bool eating)
+    {
+        if (animator != null && HasParam(EatParam)) animator.SetBool(EatParam, eating);
+    }
+
+    /// <summary>The animator has an Eat animation (otherwise the brain mimes it with Attack).</summary>
+    public bool HasEatAnimation => HasParam(EatParam);
+
+    // ===== Food =====
+
+    /// <summary>Is <paramref name="target"/> a prey this animal wants to hunt now?</summary>
+    public bool WantsToHunt(HuntTarget target)
+    {
+        if (!IsBound || IsDead || IsJuvenile) return false;
+        var prey = target as CreatureHuntTarget;
+        if (prey == null || prey.Life == null || prey.Life == this || !prey.Life.IsBound || prey.Life.IsDead) return false;
+        if (Hunger < HuntThreshold) return false;
+        return CanEat(prey.Life);
+    }
+
+    public bool CanEat(CreatureLife prey)
+    {
+        if (prey == null || !prey.IsBound || prey.Profile.invulnerable) return false;
+        EcosystemDietEntry e = Profile.DietEntry(prey.Species);
+        if (e == null || e.weight <= 0f) return false;
+        return e.adultsVulnerable || prey.IsJuvenile || prey.IsOld || prey.Record.health < 0.5f;
+    }
+
+    /// <summary>
+    /// A carcass worth walking to: hungry meat eater, carcass within smell
+    /// range with meat left, killed by itself or a mate (same territory), or
+    /// any carcass for a scavenger.
+    /// </summary>
+    public bool TryFindCarcass(out Carcass found)
+    {
+        found = null;
+        if (!IsBound || IsDead || !Profile.EatsMeat || Hunger < HuntThreshold * 0.8f) return false;
+        float bestSq = CarcassSmellRadius * CarcassSmellRadius;
+        IReadOnlyList<Carcass> carcasses = Carcass.Active;
+        for (int i = 0; i < carcasses.Count; i++)
+        {
+            Carcass c = carcasses[i];
+            if (c == null || c.Meat <= 0.01f) continue;
+            bool allowed = Profile.scavenger || (c.KillerTerritoryId == Territory.id && c.KillerSpecies == Species);
+            if (!allowed) continue;
+            float d = (c.transform.position - transform.position).sqrMagnitude;
+            if (d >= bestSq) continue;
+            bestSq = d;
+            found = c;
+        }
+        return found != null;
+    }
+
+    // ===== Fear =====
+
+    /// <summary>A predator of this species (or the player, for shy species) is close: where?</summary>
+    public bool TryGetThreat(out Vector3 position)
+    {
+        if (Time.time >= nextThreatCheck)
+        {
+            nextThreatCheck = Time.time + ThreatCheckInterval;
+            hasThreat = FindThreat(out threatPosition);
+        }
+        position = threatPosition;
+        return hasThreat;
+    }
+
+    bool FindThreat(out Vector3 position)
+    {
+        position = Vector3.zero;
+        if (!IsBound || IsDead) return false;
+        Vector3 me = transform.position;
+        float bestSq = float.MaxValue;
+
+        if (Profile.fleeRadius > 0f)
+        {
+            float radiusSq = Profile.fleeRadius * Profile.fleeRadius;
+            IReadOnlyList<CreatureLife> lives = active;
+            for (int i = 0; i < lives.Count; i++)
+            {
+                CreatureLife other = lives[i];
+                if (other == this || other.IsDead || !other.IsBound || other.IsJuvenile) continue;
+                if (!other.CanEat(this)) continue;
+                float d = (other.transform.position - me).sqrMagnitude;
+                // A resting predator far enough is watched, not fled: only a close one or a hunting one.
+                bool hunting = other.Brain != null && other.Brain.IsHunting;
+                if (d > radiusSq || (!hunting && d > radiusSq * 0.35f)) continue;
+                if (d < bestSq) { bestSq = d; position = other.transform.position; }
+            }
+        }
+
+        if (Profile.fleesFromPlayer && Profile.playerFleeRadius > 0f)
+        {
+            IReadOnlyList<HuntTarget> targets = HuntTarget.Active;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                HuntTarget t = targets[i];
+                if (!t.IsPlayer || !t.IsHuntable) continue;
+                float d = (t.Position - me).sqrMagnitude;
+                float flee = Profile.playerFleeRadius * t.DetectionScale; // mode furtif : on approche plus pres
+                if (d < flee * flee && d < bestSq) { bestSq = d; position = t.Position; }
+            }
+        }
+        return bestSq < float.MaxValue;
+    }
+
+    /// <summary>Herd alarm: mates of the same territory close by run away too.</summary>
+    public void AlertHerd(Vector3 threat)
+    {
+        if (!IsBound || Profile.sociality != EcosystemSociality.Herd) return;
+        for (int i = 0; i < active.Count; i++)
+        {
+            CreatureLife mate = active[i];
+            if (mate == this || mate.IsDead || mate.Territory != Territory || mate.Brain == null) continue;
+            if ((mate.transform.position - transform.position).sqrMagnitude > HerdAlarmRadius * HerdAlarmRadius) continue;
+            mate.Brain.OnHerdAlarm(threat);
+        }
+    }
+
+    // ===== Roaming =====
+
+    /// <summary>
+    /// Hungry predator: a roam often heads for a territory of its preys within
+    /// its hunting range (live hunts happen there, where the preys live).
+    /// </summary>
+    public bool TryPickHuntingDestination(out Vector3 destination)
+    {
+        destination = Vector3.zero;
+        if (!IsBound || IsDead || IsJuvenile || !Profile.IsPredator || Hunger < HuntThreshold) return false;
+        if (Random.value > 0.7f) return false;
+        EcosystemManager m = EcosystemManager.Instance;
+        if (m == null || m.Model == null) return false;
+
+        EcosystemTerritory best = null;
+        float bestScore = 0f;
+        float rangeSq = Profile.huntRange * Profile.huntRange;
+        foreach (EcosystemTerritory t in m.Model.Territories)
+        {
+            EcosystemDietEntry diet = Profile.DietEntry(t.species);
+            if (diet == null || t.members.Count == 0) continue;
+            EcosystemSpeciesProfile preyProfile = m.Model.Config.Profile(t.species);
+            if (preyProfile == null || preyProfile.invulnerable) continue;
+            Vector3 d = t.center - transform.position;
+            d.y = 0f;
+            if (d.sqrMagnitude > rangeSq) continue;
+            // Preference x abundance / distance, with some randomness.
+            float score = diet.weight * t.members.Count / (10f + d.magnitude) * Random.Range(0.5f, 1.5f);
+            if (score > bestScore) { bestScore = score; best = t; }
+        }
+        if (best == null) return false;
+        Vector2 jitter = Random.insideUnitCircle * best.radius * 0.6f;
+        destination = best.center + new Vector3(jitter.x, 0f, jitter.y);
+        return true;
+    }
+
+    /// <summary>Max chase distance from home: predators range over their hunting grounds.</summary>
+    public float LeashRadius => IsBound && Profile.IsPredator ? Profile.huntRange * 0.5f : 0f;
+
+    /// <summary>Sometimes a roam goes to drink at the territory's water point.</summary>
+    public bool TryPickDrinkDestination(out Vector3 destination)
+    {
+        destination = Vector3.zero;
+        if (!IsBound || Territory == null || !Territory.hasWater) return false;
+        if (Random.value >= Profile.drinkChance) return false;
+        Vector2 jitter = Random.insideUnitCircle * 3f;
+        destination = Territory.waterPoint + new Vector3(jitter.x, 0f, jitter.y);
+        return true;
+    }
+
+    // ===== Damage / death =====
+
+    /// <summary>Bitten by <paramref name="biter"/>: true if the bite killed it (a case of <see cref="TakeDamage"/>).</summary>
+    public bool TakeBite(CreatureBrain biter)
+    {
+        CreatureLife killer = biter != null ? biter.Life : null;
+        Vector3 from = biter != null ? biter.transform.position : transform.position;
+        var hit = new DamageInfo(killer != null && killer.IsBound ? killer.Profile.biteDamage : 1f, DamageSourceKind.Creature,
+                                 biter != null ? biter.GetComponent<HuntTarget>() : null, transform.position, from);
+        return ApplyDamage(hit, killer);
+    }
+
+    /// <summary>
+    /// A blow (SPEC_survie §1.4): health -= amount / toughness (young animals are frailer).
+    /// True if it killed. A human blow kills with the cause Hunted (carcass marked
+    /// <see cref="Carcass.KilledByHuman"/>) and a survivor reacts (<see cref="CreatureBrain.OnAttacked"/>):
+    /// herbivores flee, predators charge. Brachiosaurs take no human damage at all.
+    /// </summary>
+    public bool TakeDamage(DamageInfo hit)
+    {
+        var biter = hit.attacker as CreatureHuntTarget;
+        return ApplyDamage(hit, biter != null ? biter.Life : null);
+    }
+
+    bool ApplyDamage(DamageInfo hit, CreatureLife killer)
+    {
+        if (!IsBound || IsDead || hit.amount <= 0f) return false;
+        if (Profile.invulnerable || (hit.ByHuman && WeaponCatalog.IsHumanProof(Species))) return false;
+
+        Record.health -= hit.amount / EffectiveToughness;
+        if (Record.health <= 0f)
+        {
+            if (hit.ByHuman) Die(EcosystemDeathCause.Hunted, CreatureSpeciesId.Unknown, null, true);
+            else Die(EcosystemDeathCause.Predation, killer != null ? killer.Species : CreatureSpeciesId.Unknown, killer);
+            return true;
+        }
+        if (Brain != null)
+        {
+            if (hit.ByHuman) Brain.OnAttacked(hit.attacker, hit.origin);
+            else Brain.OnHerdAlarm(hit.origin);
+        }
+        return false;
+    }
+
+    /// <summary>Toughness of this individual: the young are frailer.</summary>
+    float EffectiveToughness =>
+        Mathf.Max(0.1f, Profile.toughness * Mathf.Lerp(Profile.juvenileScale, 1f, Mathf.Clamp01(Record.ageDays / Profile.maturityDays)));
+
+    /// <summary>
+    /// A loud bang (rifle shot) at <paramref name="position"/>: every live herbivore within
+    /// <paramref name="radius"/> runs away from it. Predators are not scared by noise.
+    /// </summary>
+    public static void Startle(Vector3 position, float radius)
+    {
+        float sq = radius * radius;
+        for (int i = 0; i < active.Count; i++)
+        {
+            CreatureLife l = active[i];
+            if (l == null || l.IsDead || !l.IsBound || l.Brain == null || l.Profile.IsPredator) continue;
+            if ((l.transform.position - position).sqrMagnitude > sq) continue;
+            l.Brain.OnHerdAlarm(position);
+        }
+    }
+
+    /// <summary>Pack animals (raptors): mates of the same territory nearby join the fight against <paramref name="attacker"/>.</summary>
+    public void RallyPack(HuntTarget attacker, Vector3 origin)
+    {
+        if (!IsBound || Profile.sociality != EcosystemSociality.Pack || attacker == null) return;
+        for (int i = 0; i < active.Count; i++)
+        {
+            CreatureLife mate = active[i];
+            if (mate == this || mate.IsDead || mate.Territory != Territory || mate.Brain == null || mate.IsJuvenile) continue;
+            if ((mate.transform.position - transform.position).sqrMagnitude > PackRallyRadius * PackRallyRadius) continue;
+            mate.Brain.Retaliate(attacker, origin);
+        }
+    }
+
+    /// <summary>Death: the instance becomes a carcass (eaten, then removed).</summary>
+    public void Die(EcosystemDeathCause cause, CreatureSpeciesId killerSpecies, CreatureLife killer, bool killedByHuman = false)
+    {
+        if (IsDead) return;
+        IsDead = true;
+        Record.health = 0f;
+        Record.position = transform.position;
+        Record.hasPosition = true;
+
+        if (Brain != null) Brain.enabled = false;
+        var locomotion = GetComponent<CreatureLocomotion>();
+        if (locomotion != null) { locomotion.Stop(); locomotion.enabled = false; }
+        var perception = GetComponent<CreaturePerception>();
+        if (perception != null) perception.enabled = false;
+        var voice = GetComponent<CreatureVoice>();
+        if (voice != null) voice.AmbientEnabled = false;
+        var target = GetComponent<CreatureHuntTarget>();
+        if (target != null) target.enabled = false;
+        foreach (Collider c in GetComponents<Collider>()) c.enabled = false;
+
+        if (animator != null && HasParam(DeadParam))
+        {
+            if (HasParam(SleepParam)) animator.SetBool(SleepParam, false);
+            if (HasParam(EatParam)) animator.SetBool(EatParam, false);
+            animator.SetTrigger(DeadParam);
+        }
+        else
+        {
+            StartCoroutine(FallOver());
+        }
+
+        var carcass = gameObject.AddComponent<Carcass>();
+        carcass.Init(Species, Profile.meat * Mathf.Lerp(Profile.juvenileScale, 1f, Mathf.Clamp01(Record.ageDays / Profile.maturityDays)),
+                     Profile.carcassDays, killerSpecies, killer != null && killer.Territory != null ? killer.Territory.id : -1);
+        carcass.SetOrigin(Profile.meat, killedByHuman);
+
+        EcosystemManager.NotifyLiveDeath(this, cause, killerSpecies);
+    }
+
+    /// <summary>No death animation (dinosaurs): the body rolls on its side and the pose freezes.</summary>
+    IEnumerator FallOver()
+    {
+        Quaternion start = transform.rotation;
+        Quaternion end = Quaternion.AngleAxis(Random.value < 0.5f ? 85f : -85f, transform.forward) * start;
+        float duration = 0.8f;
+        for (float t = 0f; t < duration; t += Time.deltaTime)
+        {
+            float k = t / duration;
+            transform.rotation = Quaternion.Slerp(start, end, k * k);
+            yield return null;
+        }
+        transform.rotation = end;
+        if (animator != null) animator.speed = 0f;
+    }
+}

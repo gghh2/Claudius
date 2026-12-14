@@ -14,6 +14,10 @@ GameObject:
   - component: {fileID: 666646623741813601}
   - component: {fileID: 2496306857801618466}
   - component: {fileID: 9175400289776789075}
+  - component: {fileID: 3482555880801271582}
+  - component: {fileID: 917906137672291724}
+  - component: {fileID: 8160382779429432721}
+  - component: {fileID: 7782334868928015796}
   m_Layer: 0
   m_Name: TRex
   m_TagString: Untagged
@@ -59,7 +63,7 @@ AudioSource:
   Priority: 128
   DopplerLevel: 0
   MinDistance: 10
-  MaxDistance: 70
+  MaxDistance: 140
   Pan2D: 0
   rolloffMode: 1
   BypassEffects: 0
@@ -196,46 +200,35 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 39dc7fef698fa0347b04b309c9948db8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DecorativeCreature
-  animator: {fileID: 1439338147866350626}
   roamRadius: 35
-  walkSpeed: 1.1
-  runSpeed: 3.94
   runChance: 0.12
   idleDuration: {x: 5, y: 12}
-  turnSpeed: 45
   alertRadius: 25
   alertCooldown: 15
   snapChance: 0.3
-  alertDuration: 5
-  groundMask:
-    serializedVersion: 2
-    m_Bits: 65
-  idleSounds:
-  - {fileID: 8300000, guid: 19aa292ede4df574ba623b7a86859ed6, type: 3}
-  - {fileID: 8300000, guid: fd2d48477d457dc49afbeb5207342a19, type: 3}
-  - {fileID: 8300000, guid: 60e6b20f0aff8ce438da765865148aa4, type: 3}
-  - {fileID: 8300000, guid: 6f956078cea3ee2429fb824b7d403a32, type: 3}
-  alertSounds:
-  - {fileID: 8300000, guid: 651ea33b6b8db6e4fa0ee4e54e42911c, type: 3}
-  - {fileID: 8300000, guid: e3d7d8ca4e07836419abee93b8e0b3a0, type: 3}
-  - {fileID: 8300000, guid: d0cb92010dbfbc141b353f028cd9922f, type: 3}
-  - {fileID: 8300000, guid: 574b7c2ea7b895c49870da52ad6cd55e, type: 3}
-  attackSounds:
-  - {fileID: 8300000, guid: 651ea33b6b8db6e4fa0ee4e54e42911c, type: 3}
-  - {fileID: 8300000, guid: e3d7d8ca4e07836419abee93b8e0b3a0, type: 3}
-  - {fileID: 8300000, guid: d0cb92010dbfbc141b353f028cd9922f, type: 3}
-  - {fileID: 8300000, guid: 574b7c2ea7b895c49870da52ad6cd55e, type: 3}
-  idleSoundInterval: {x: 20, y: 45}
-  idleSoundChance: 0.7
   alertSoundChance: 0.7
-  globalCryGap: 8
-  volume: 1
-  jawBone: {fileID: 0}
-  headBone: {fileID: 0}
-  roarJawAngle: 20
-  roarHeadLift: 8
-  roarShakeAngle: 6
-  roarShakeFrequency: 3
+  alertDuration: 5
+  huntsPlayer: 1
+  reactionTime: 1.5
+  chaseSpeed: 6
+  chaseTurnMultiplier: 2
+  maxChaseDuration: 20
+  leashRadius: 60
+  huntCooldown: 15
+  npcChaseDuration: 8
+  npcChaseCooldown: 30
+  searchSpeed: 2.2
+  searchMoveTimeout: 8
+  searchDuration: 5
+  lookAroundInterval: {x: 1, y: 2}
+  biteReach: 1.5
+  biteMoment: 0.42
+  biteShakeStrength: 0.7
+  fleeSpeed: 0
+  fleeDistance: 25
+  fleeDuration: 5
+  maxEatDuration: 45
+  tearInterval: {x: 1.2, y: 2.5}
 --- !u!114 &9175400289776789075
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -274,6 +267,132 @@ MonoBehaviour:
   dustScale: 5
   cameraShakeStrength: 0.7
   cameraShakeRadius: 45
+--- !u!114 &3482555880801271582
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3207673801229905655}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e4681b2617ec424b80c8b3dbed60de0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CreatureLocomotion
+  animator: {fileID: 1439338147866350626}
+  walkSpeed: 1.1
+  runSpeed: 3.94
+  turnSpeed: 45
+  acceleration: 2
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 65
+  obstacleMask:
+    serializedVersion: 2
+    m_Bits: 73
+  lookAheadTime: 0.8
+  avoidanceAngleStep: 30
+  avoidanceSteps: 4
+  walkableNormalY: 0.6
+  stuckTimeout: 2.5
+--- !u!114 &917906137672291724
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3207673801229905655}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 54a2be543602cfa41a3a96017c56f6bd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CreaturePerception
+  eye: {fileID: 0}
+  viewDistance: 35
+  fieldOfView: 110
+  awarenessRadius: 10
+  checkInterval: 0.2
+  obstacleMask:
+    serializedVersion: 2
+    m_Bits: 73
+--- !u!114 &8160382779429432721
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3207673801229905655}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 99c6b6ccb7a5d0746b1b4e74e0c677e3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CreatureVoice
+  idleSounds:
+  - {fileID: 8300000, guid: 19aa292ede4df574ba623b7a86859ed6, type: 3}
+  - {fileID: 8300000, guid: fd2d48477d457dc49afbeb5207342a19, type: 3}
+  - {fileID: 8300000, guid: 60e6b20f0aff8ce438da765865148aa4, type: 3}
+  - {fileID: 8300000, guid: 6f956078cea3ee2429fb824b7d403a32, type: 3}
+  alertSounds:
+  - {fileID: 8300000, guid: 651ea33b6b8db6e4fa0ee4e54e42911c, type: 3}
+  - {fileID: 8300000, guid: e3d7d8ca4e07836419abee93b8e0b3a0, type: 3}
+  - {fileID: 8300000, guid: d0cb92010dbfbc141b353f028cd9922f, type: 3}
+  - {fileID: 8300000, guid: 574b7c2ea7b895c49870da52ad6cd55e, type: 3}
+  attackSounds:
+  - {fileID: 8300000, guid: 651ea33b6b8db6e4fa0ee4e54e42911c, type: 3}
+  - {fileID: 8300000, guid: e3d7d8ca4e07836419abee93b8e0b3a0, type: 3}
+  - {fileID: 8300000, guid: d0cb92010dbfbc141b353f028cd9922f, type: 3}
+  - {fileID: 8300000, guid: 574b7c2ea7b895c49870da52ad6cd55e, type: 3}
+  idleSoundInterval: {x: 20, y: 45}
+  idleSoundChance: 0.7
+  globalCryGap: 8
+  volume: 1
+  roarShakeStrength: 0.45
+  roarShakeRadius: 25
+  faunaAlarmRadius: 35
+  jawBone: {fileID: 0}
+  headBone: {fileID: 0}
+  roarJawAngle: 20
+  roarHeadLift: 8
+  roarShakeAngle: 6
+  roarShakeFrequency: 3
+--- !u!114 &7782334868928015796
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3207673801229905655}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00fa3b661c459174c86f5fa8c0928f79, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CreatureFootprints
+  renderMode: 0
+  quadMaterial: {fileID: 2100000, guid: 5cfc0a68d02657140ad08fc6f9f0c695, type: 2}
+  decalMaterial: {fileID: 2100000, guid: 1405aa2399923ff43ad82db8976b6ca1, type: 2}
+  printSize: {x: 1, y: 1}
+  projectionDepth: 0.8
+  sizeJitter: 0.06
+  yawJitter: 8
+  trackwayGauge: 0.35
+  manusFeet: []
+  manusQuadMaterial: {fileID: 0}
+  manusDecalMaterial: {fileID: 0}
+  manusPrintSize: {x: 0.7, y: 0.7}
+  maxPrints: 24
+  lifetime: 90
+  fadeDuration: 60
+  maxDistanceFromCamera: 120
+  waterLevel: 1.5
+  waterMargin: 0.05
+  terrainOnly: 1
+  maxSlope: 45
+  groundLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  rayStartHeight: 1.5
+  rayLength: 4
+  fallbackHalfGauge: 0.45
 --- !u!1001 &2562716022291813140
 PrefabInstance:
   m_ObjectHideFlags: 0

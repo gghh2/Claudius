@@ -12,7 +12,11 @@ public enum DebugSystem
     AI,
     Quest,
     DynamicAssets,
-    UI
+    UI,
+    Creature,
+    Ambience,
+    Ecosystem,
+    Fauna
 }
 
 /// <summary>
@@ -53,6 +57,18 @@ public class GlobalDebugManager : MonoBehaviour
 
     [Tooltip("Active le debug de l'UI (navigation, panels)")]
     public bool uiDebug = false;
+
+    [Tooltip("Active le debug des creatures (perception, chasse, morsure, respawn)")]
+    public bool creatureDebug = false;
+
+    [Tooltip("Active le debug de l'ambiance (biomes, sons d'ambiance, lucioles, brume)")]
+    public bool ambienceDebug = false;
+
+    [Tooltip("Active le debug de l'ecosysteme (populations, naissances, morts, overlay avec courbes)")]
+    public bool ecosystemDebug = false;
+
+    [Tooltip("Active le debug de la faune volante (volees, perchoirs, envols, relocalisations)")]
+    public bool faunaDebug = false;
 
     void Awake()
     {
@@ -114,6 +130,14 @@ public class GlobalDebugManager : MonoBehaviour
                 return Instance.dynamicAssetsDebug;
             case DebugSystem.UI:
                 return Instance.uiDebug;
+            case DebugSystem.Creature:
+                return Instance.creatureDebug;
+            case DebugSystem.Ambience:
+                return Instance.ambienceDebug;
+            case DebugSystem.Ecosystem:
+                return Instance.ecosystemDebug;
+            case DebugSystem.Fauna:
+                return Instance.faunaDebug;
             default:
                 return false;
         }
@@ -133,6 +157,10 @@ public class GlobalDebugManager : MonoBehaviour
         questDebug = true;
         dynamicAssetsDebug = true;
         uiDebug = true;
+        creatureDebug = true;
+        ambienceDebug = true;
+        ecosystemDebug = true;
+        faunaDebug = true;
         ApplyDebugSettings();
     }
 

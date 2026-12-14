@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 687012e623ab96d42a5c80d392fc1f8e, type: 3}
+  m_Name: UITheme
+  m_EditorClassIdentifier: Assembly-CSharp::UITheme
+  font: {fileID: 0}
+  titleSize: 30
+  headingSize: 21
+  bodySize: 19
+  smallSize: 15
+  labelSize: 13
+  labelSpacing: 6
+  textPrimary: {r: 0.93, g: 0.95, b: 0.97, a: 1}
+  textMuted: {r: 0.64, g: 0.68, b: 0.73, a: 1}
+  textDisabled: {r: 0.5, g: 0.52, b: 0.55, a: 1}
+  panelColor: {r: 0.035, g: 0.045, b: 0.06, a: 0.98}
+  cardColor: {r: 0.07, g: 0.085, b: 0.105, a: 0.9}
+  hudColor: {r: 0.03, g: 0.04, b: 0.055, a: 0.72}
+  toastColor: {r: 0.035, g: 0.045, b: 0.06, a: 0.78}
+  dimmerColor: {r: 0, g: 0, b: 0, a: 0.6}
+  inputColor: {r: 0.1, g: 0.12, b: 0.15, a: 1}
+  accentDefault: {r: 0.45, g: 0.75, b: 0.92, a: 1}
+  accentInfo: {r: 0.45, g: 0.72, b: 0.95, a: 1}
+  accentSuccess: {r: 0.45, g: 0.85, b: 0.55, a: 1}
+  accentWarning: {r: 0.98, g: 0.66, b: 0.28, a: 1}
+  accentError: {r: 0.95, g: 0.38, b: 0.35, a: 1}
+  accentZone: {r: 0.35, g: 0.85, b: 0.8, a: 1}
+  accentQuest: {r: 0.95, g: 0.78, b: 0.35, a: 1}
+  accentCredits: {r: 1, g: 0.82, b: 0.35, a: 1}
+  accentEquipment: {r: 0.5, g: 0.88, b: 1, a: 1}
+  accentFauna: {r: 0.62, g: 0.9, b: 0.5, a: 1}
+  accentThickness: 3
+  buttonPrimary: {r: 0.16, g: 0.36, b: 0.33, a: 1}
+  buttonSecondary: {r: 0.17, g: 0.19, b: 0.23, a: 1}
+  buttonDisabled: {r: 0.13, g: 0.14, b: 0.16, a: 1}
+  buttonHoverBrighten: 1.3
+  buttonPressedDarken: 0.8
+  buttonFadeDuration: 0.08
+  referenceResolution: {x: 1920, y: 1080}
+  matchWidthOrHeight: 1
+  padding: 16
+  spacing: 8
+  fadeIn: 0.25
+  fadeOut: 0.4
+  toastDuration: 3

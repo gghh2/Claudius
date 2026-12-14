@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Player-facing description and characteristics of an item or equipment id, read
+/// from the catalogues (food and drink, equipment, weapons, hunting items) and, for
+/// items sold by the AI shops, from the shop shelves. Presentation only: used by the
+/// inventory cells' tooltip and detail pane.
+/// </summary>
+public static class ItemInfo
+{
+    /// <summary>Short French description, or null when no catalogue knows the item.</summary>
+    public static string Description(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        ConsumableDefinition food = ConsumableCatalog.Get(id);
+        if (food != null && !string.IsNullOrEmpty(food.description)) return food.description;
+        EquipmentDefinition equip = EquipmentCatalog.Get(id);
+        if (equip != null && !string.IsNullOrEmpty(equip.description)) return equip.description;
+        HuntItemDefinition hunt = WeaponCatalog.GetItem(id);
+        if (hunt != null && !string.IsNullOrEmpty(hunt.description)) return hunt.description;
+        return ShopDescription(id);
+    }
+
+    /// <summary>One line per characteristic: effects of food, weapon figures, how to use equipment.</summary>
+    public static List<string> Specs(string id)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrEmpty(id)) return lines;
+
+        ConsumableDefinition food = ConsumableCatalog.Get(id);
+        if (food != null && !food.isService)
+        {
+            Effect(lines, "Satiété", food.satiety);
+            Effect(lines, "Hydratation", food.hydration);
+            Effect(lines, "Énergie", food.energy);
+            Effect(lines, "Santé", food.health);
+            if (food.nauseaChance > 0f)
+                lines.Add($"Risque de nausée : {Mathf.RoundToInt(food.nauseaChance * 100f)} %");
+        }
+
+        WeaponDefinition weapon = WeaponCatalog.Get(id);
+        if (weapon != null)
+        {
+            lines.Add($"Dégâts : {Mathf.RoundToInt(weapon.damage * 100f)}");
+            lines.Add($"Portée : {weapon.range:0.#} m");
+            if (weapon.throwRange > 0f)
+                lines.Add($"Lancer : {Mathf.RoundToInt(weapon.throwDamage * 100f)} de dégâts, {weapon.throwRange:0} m");
+            if (weapon.cooldown > 0f) lines.Add($"Entre deux coups : {weapon.cooldown:0.#} s");
+            if (!string.IsNullOrEmpty(weapon.ammoId))
+                lines.Add("Munitions : " + ConsumableCatalog.DisplayName(weapon.ammoId).ToLowerInvariant());
+            lines.Add(weapon.silent ? "Silencieux" : "Bruyant : la faune l'entend");
+        }
+
+        EquipmentDefinition equip = EquipmentCatalog.Get(id);
+        if (equip != null && !string.IsNullOrEmpty(equip.usageHint))
+            lines.Add("Usage : " + equip.usageHint);
+        return lines;
+    }
+
+    static void Effect(List<string> lines, string label, float value)
+    {
+        if (Mathf.Abs(value) < 0.5f) return;
+        lines.Add($"{label} {(value > 0f ? "+" : "−")}{Mathf.RoundToInt(Mathf.Abs(value))}");
+    }
+
+    // Items from the AI shop catalogues (« Viande Sèche ») are known only by the shelf they came from.
+    static string ShopDescription(string id)
+    {
+        foreach (Shop shop in Object.FindObjectsByType<Shop>(FindObjectsSortMode.None))
+        {
+            if (shop.catalog == null) continue;
+            foreach (ShopItem item in shop.catalog)
+                if (item != null && item.itemName == id && !string.IsNullOrEmpty(item.description))
+                    return item.description;
+        }
+        return null;
+    }
+}

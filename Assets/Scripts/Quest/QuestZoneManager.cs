@@ -77,16 +77,27 @@ public class QuestZoneManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Noms des zones que le joueur a deja decouvertes (entree au moins une
-    /// fois). Lu par l'autocompletion de dialogue.
+    /// Noms AFFICHES des zones que le joueur a deja decouvertes (entree au moins
+    /// une fois). Lu par l'autocompletion de dialogue.
     /// </summary>
     public List<string> GetDiscoveredZoneNames()
     {
         return allZones.Where(z => z != null && z.IsDiscovered)
-            .Select(z => z.zoneName)
+            .Select(z => z.DisplayName)
             .ToList();
     }
     
+    /// <summary>
+    /// Natural landmarks (waterfalls, lakes, creature grounds...), sorted by
+    /// name. Listed to the AI so NPCs can cite them and quests can target them.
+    /// </summary>
+    public List<QuestZone> GetWildZones()
+    {
+        return allZones.Where(z => z != null && z.IsWild)
+            .OrderBy(z => z.zoneName)
+            .ToList();
+    }
+
     // Get available quest types for AI generation
     public Dictionary<QuestType, List<QuestZone>> GetAvailableQuestOptions()
     {

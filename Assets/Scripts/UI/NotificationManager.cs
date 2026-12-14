@@ -1,11 +1,24 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
-using System.Collections;
+using System.Collections.Generic;
 
 /// <summary>
-/// Centralized notification system
-/// Works with UnifiedUIManager for proper layering
+/// Centralized notification system (toasts). Public API unchanged:
+/// ShowNotification / ShowSuccess / ShowError / ShowInfo / ShowWarning.
+///
+/// Toasts are built in code on a dedicated overlay canvas (sorting 9999,
+/// above every panel). Each one is a dark translucent card with a thin
+/// coloured accent bar on the left, a small muted category label and the
+/// message in white. They slide and fade in at the top centre, stack (newest
+/// on top, at most <see cref="MaxVisible"/>) and fade out. A toast keeps its
+/// slot in the column while it fades out, so a newcomer never lands on it.
+///
+/// The category (zone, quest, credits...) is inferred from the message so
+/// callers do not change: "Nouvelle zone : L'oratoire" shows the label
+/// NOUVELLE ZONE and the text L'oratoire.
+///
+/// The legacy scene NotificationPanel (flat coloured box) is kept hidden.
 /// </summary>
 public class NotificationManager : MonoBehaviour
 {
@@ -27,411 +40,330 @@ public class NotificationManager : MonoBehaviour
         }
     }
     #endregion
-    
-    [Header("UI References")]
+
+    [Header("Legacy scene panel (kept hidden, replaced by code-built toasts)")]
     [SerializeField] private GameObject notificationPanel;
     [SerializeField] private TextMeshProUGUI notificationText;
     [SerializeField] private Image backgroundImage;
-    
-    [Header("Settings")]
-    [SerializeField] private float defaultDuration = 2f;
-    [SerializeField] private float fadeInTime = 0.3f;
-    [SerializeField] private float fadeOutTime = 0.3f;
-    
-    [Header("Notification Types")]
-    [SerializeField] private Color successColor = new Color(0.2f, 0.8f, 0.2f, 0.9f);
-    [SerializeField] private Color errorColor = new Color(0.8f, 0.2f, 0.2f, 0.9f);
-    [SerializeField] private Color infoColor = new Color(0.2f, 0.5f, 0.8f, 0.9f);
-    [SerializeField] private Color warningColor = new Color(0.8f, 0.6f, 0.2f, 0.9f);
-    
+
+    // Toasts visible at once; the oldest leaves early when a new one arrives.
+    // A constant on purpose: the scene used to serialize 4, which crowded the top of the screen.
+    const int MaxVisible = 3;
+
     [Header("Debug")]
-    [SerializeField] private bool enableDebugLogs = true;
-    
-    private Coroutine currentNotification;
-    private bool isInitialized = false;
-    
+    [SerializeField] private bool enableDebugLogs = false;
+
+    // Layout, in reference pixels (1920x1080, scaled with screen height).
+    const float TopMargin = 76f;   // below the compass bar (CompassBar: band + quest distance)
+    const float ToastHeight = 62f;
+    const float Spacing = 8f;
+    // One width for every toast: a stack of ragged widths reads messy.
+    const float ToastWidth = 480f;
+    const float SlideDistance = 14f;
+
+    static UITheme Theme => UITheme.Current;
+    float fadeInTime => Theme.fadeIn;
+    float fadeOutTime => Theme.fadeOut;
+
+    class Toast
+    {
+        public RectTransform rect;
+        public CanvasGroup group;
+        public string message;
+        public float age;       // seconds since shown
+        public float duration;  // time fully shown
+        public float y;         // current animated y
+        public bool leaving;
+        public float leaveTimer;
+    }
+
+    readonly List<Toast> toasts = new List<Toast>();
+    RectTransform stackRoot;
+
     void Awake()
     {
         if (instance == null)
         {
             instance = this;
-            ValidateReferences();
         }
         else if (instance != this)
         {
             Destroy(gameObject);
             return;
         }
+        HideLegacyPanel();
     }
-    
+
     void Start()
     {
-        // Double check initialization
-        if (!isInitialized)
-        {
-            ValidateReferences();
-        }
-        
-        // Hide notification at start
-        if (notificationPanel != null)
-        {
-            notificationPanel.SetActive(false);
-        }
+        HideLegacyPanel();
     }
-    
-    /// <summary>
-    /// Validate all required references
-    /// </summary>
-    private void ValidateReferences()
+
+    void HideLegacyPanel()
     {
-        bool hasErrors = false;
-        
-        // Check notification panel
-        if (notificationPanel == null)
+        if (notificationPanel != null) notificationPanel.SetActive(false);
+    }
+
+    /// <summary>Show a notification. Same message already on screen: its timer restarts instead of stacking a copy.</summary>
+    public void ShowNotification(string message, NotificationType type = NotificationType.Info, float duration = -1)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        // Loading a save replays quests, items and discoveries: their toasts are dropped
+        // (RestoreScope shows one summary afterwards).
+        if (RestoreScope.Active) { RestoreScope.CountDropped(); return; }
+        if (duration < 0) duration = Theme.toastDuration;
+        if (enableDebugLogs) Debug.Log($"[NotificationManager] '{message}' ({type})");
+
+        foreach (var t in toasts)
         {
-            // Try to find it by name (including inactive objects)
-            Transform[] allTransforms = Resources.FindObjectsOfTypeAll<Transform>();
-            foreach (Transform t in allTransforms)
+            if (!t.leaving && t.message == message)
             {
-                if (t.name == "NotificationPanel" && t.gameObject.scene.name != null)
-                {
-                    notificationPanel = t.gameObject;
-                    Debug.LogWarning("[NotificationManager] NotificationPanel was not assigned, found it in scene (was inactive)");
-                    break;
-                }
-            }
-            
-            // Alternative: try to find through Canvas
-            if (notificationPanel == null)
-            {
-                Canvas mainCanvas = GameObject.Find("Canvas")?.GetComponent<Canvas>();
-                if (mainCanvas != null)
-                {
-                    Transform panel = mainCanvas.transform.Find("NotificationPanel");
-                    if (panel != null)
-                    {
-                        notificationPanel = panel.gameObject;
-                        Debug.LogWarning("[NotificationManager] NotificationPanel found through Canvas hierarchy");
-                    }
-                }
-            }
-            
-            if (notificationPanel == null)
-            {
-                Debug.LogError("[NotificationManager] NotificationPanel is not assigned and couldn't be found! Please assign it manually in the inspector.");
-                hasErrors = true;
+                t.age = Mathf.Min(t.age, fadeInTime);
+                t.duration = duration;
+                return;
             }
         }
-        
-        // Check notification text
-        if (notificationText == null && notificationPanel != null)
+
+        if (stackRoot == null) BuildCanvas();
+
+        // Too many: the oldest still showing leaves now.
+        int showing = 0;
+        foreach (var t in toasts) if (!t.leaving) showing++;
+        if (showing >= MaxVisible)
         {
-            notificationText = notificationPanel.GetComponentInChildren<TextMeshProUGUI>();
-            if (notificationText == null)
+            foreach (var t in toasts) if (!t.leaving) { t.leaving = true; break; }
+        }
+
+        var toast = BuildToast(message, type, duration);
+        toasts.Add(toast);
+    }
+
+    void Update()
+    {
+        string summary;
+        NotificationType summaryType;
+        if (RestoreScope.TryTakeSummary(out summary, out summaryType)) ShowNotification(summary, summaryType);
+
+        if (toasts.Count == 0) return;
+        float dt = Time.unscaledDeltaTime;
+
+        // Newest at the top: walk from the end.
+        float slot = 0f;
+        float newerY = float.MaxValue; // y of the toast just above (newer) in the column
+        for (int i = toasts.Count - 1; i >= 0; i--)
+        {
+            var t = toasts[i];
+            t.age += dt;
+            if (!t.leaving && t.age >= fadeInTime + t.duration) t.leaving = true;
+
+            float targetY = -TopMargin - slot * (ToastHeight + Spacing);
+            float alpha;
+            float slide = 0f;
+            if (t.leaving)
             {
-                Debug.LogError("[NotificationManager] No TextMeshProUGUI found in NotificationPanel!");
-                hasErrors = true;
+                t.leaveTimer += dt;
+                float k = Mathf.Clamp01(t.leaveTimer / Mathf.Max(0.01f, fadeOutTime));
+                alpha = 1f - k;                         // fades in place: no drift onto its neighbour
             }
             else
             {
-                Debug.LogWarning("[NotificationManager] NotificationText was not assigned, found it in children");
+                float k = Mathf.Clamp01(t.age / Mathf.Max(0.01f, fadeInTime));
+                float eased = 1f - (1f - k) * (1f - k);
+                alpha = eased;
+                // Drops into place from above; only the top toast, nothing is above it.
+                if (i == toasts.Count - 1) slide = SlideDistance * (1f - eased);
             }
-        }
-        
-        // Check background image
-        if (backgroundImage == null && notificationPanel != null)
-        {
-            backgroundImage = notificationPanel.GetComponent<Image>();
-            if (backgroundImage == null)
+            // Every toast, leaving ones included, keeps its slot until gone:
+            // the ones below never climb onto a toast that is still fading out.
+            slot += 1f;
+
+            // Smoothly follow the stack when toasts above/below come and go.
+            t.y = Mathf.Lerp(t.y, targetY, 1f - Mathf.Exp(-14f * dt));
+            // Hard rule: never closer than one row to the newer toast above. A burst
+            // (scene load: "Partie chargée" + quests) spawns several toasts in one
+            // frame at the top; they are pushed down at once instead of overlapping.
+            if (newerY != float.MaxValue) t.y = Mathf.Min(t.y, newerY - (ToastHeight + Spacing));
+            newerY = t.y;
+            t.rect.anchoredPosition = new Vector2(0f, t.y + slide);
+            t.group.alpha = alpha;
+
+            if (t.leaving && t.leaveTimer >= fadeOutTime)
             {
-                backgroundImage = notificationPanel.GetComponentInChildren<Image>();
+                Destroy(t.rect.gameObject);
+                toasts.RemoveAt(i);
             }
-            
-            if (backgroundImage == null)
-            {
-                Debug.LogWarning("[NotificationManager] No background Image found, notifications will work without background color changes");
-            }
-        }
-        
-        isInitialized = !hasErrors;
-        
-        if (enableDebugLogs)
-        {
-            Debug.Log($"[NotificationManager] Initialization status: {(isInitialized ? "SUCCESS" : "FAILED")}");
-            Debug.Log($"[NotificationManager] Panel: {(notificationPanel != null ? "OK" : "MISSING")}");
-            Debug.Log($"[NotificationManager] Text: {(notificationText != null ? "OK" : "MISSING")}");
-            Debug.Log($"[NotificationManager] Background: {(backgroundImage != null ? "OK" : "MISSING")}");
         }
     }
-    
+
+    // ---------- Construction ----------
+
+    void BuildCanvas()
+    {
+        var cgo = new GameObject("NotificationCanvas");
+        cgo.transform.SetParent(transform, false);
+        var canvas = cgo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        // 9999 = above everything (gameplay modals 10-200, DevConsole 5000,
+        // bug report 6000). Toasts are short-lived and must stay visible.
+        canvas.sortingOrder = 9999;
+        Theme.StyleScaler(cgo.AddComponent<CanvasScaler>());
+        cgo.AddComponent<DedicatedCanvas>();
+
+        var root = new GameObject("Stack");
+        root.transform.SetParent(cgo.transform, false);
+        stackRoot = root.AddComponent<RectTransform>();
+        stackRoot.anchorMin = new Vector2(0f, 0f);
+        stackRoot.anchorMax = new Vector2(1f, 1f);
+        stackRoot.offsetMin = Vector2.zero;
+        stackRoot.offsetMax = Vector2.zero;
+    }
+
+    Toast BuildToast(string message, NotificationType type, float duration)
+    {
+        SplitMessage(message, type, out string label, out string text, out Color accent);
+
+        var go = new GameObject("Toast");
+        go.transform.SetParent(stackRoot, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        var group = go.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
+        group.interactable = false;
+        group.alpha = 0f;
+
+        var bg = go.AddComponent<Image>();
+        bg.raycastTarget = false;
+        Theme.StyleCard(bg, Theme.toastColor);
+        Theme.AddAccentLine(rt, accent, top: false);
+        var topLine = Theme.AddAccentLine(rt, accent, top: true);
+        topLine.color = new Color(accent.r, accent.g, accent.b, 0.25f); // faint
+
+        var labelText = Theme.CreateText(rt, "Label", UITextRole.Label);
+        labelText.color = Color.Lerp(Theme.textMuted, accent, 0.5f);
+        labelText.text = label;
+        var lr = labelText.rectTransform;
+        lr.anchorMin = new Vector2(0f, 1f);
+        lr.anchorMax = new Vector2(1f, 1f);
+        lr.pivot = new Vector2(0f, 1f);
+        lr.offsetMin = new Vector2(20f, -26f);
+        lr.offsetMax = new Vector2(-18f, -8f);
+
+        var mainText = Theme.CreateText(rt, "Text", UITextRole.Heading);
+        mainText.text = text;
+        var mr = mainText.rectTransform;
+        mr.anchorMin = new Vector2(0f, 0f);
+        mr.anchorMax = new Vector2(1f, 1f);
+        mr.offsetMin = new Vector2(20f, 8f);
+        mr.offsetMax = new Vector2(-18f, -26f);
+
+        // Fixed width; longer messages end with an ellipsis.
+        rt.sizeDelta = new Vector2(ToastWidth, ToastHeight);
+
+        float startY = -TopMargin;
+        rt.anchoredPosition = new Vector2(0f, startY);
+        return new Toast { rect = rt, group = group, message = message, duration = duration, y = startY };
+    }
+
     /// <summary>
-    /// Show a notification with custom settings
+    /// Category label + main text + accent colour, inferred from the message
+    /// ("Prefix : rest" uses the prefix as label) and the notification type.
     /// </summary>
-    public void ShowNotification(string message, NotificationType type = NotificationType.Info, float duration = -1)
+    void SplitMessage(string message, NotificationType type, out string label, out string text, out Color accent)
     {
-        if (!isInitialized)
+        string m = message.Trim();
+        string lower = m.ToLowerInvariant();
+        text = m;
+        label = null;
+
+        int sep = m.IndexOf(" : ", System.StringComparison.Ordinal);
+        if (sep < 0) sep = m.IndexOf(": ", System.StringComparison.Ordinal);
+        if (sep > 0 && sep <= 28)
         {
-            Debug.LogError("[NotificationManager] System not properly initialized! Check references.");
-            return;
+            label = m.Substring(0, sep).Trim();
+            text = m.Substring(sep + (m[sep] == ' ' ? 3 : 2)).Trim();
+            if (text.Length > 0) text = char.ToUpper(text[0]) + text.Substring(1);
         }
-        
-        if (enableDebugLogs)
+
+        if (lower.Contains("zone") || lower.Contains("découvert") || lower.Contains("lieu"))
         {
-            Debug.Log($"[NotificationManager] ShowNotification called: '{message}' (type: {type})");
+            accent = Theme.Accent(UIAccent.Zone);
+            if (label == null) label = "Exploration";
         }
-        
-        // Cancel any existing notification
-        if (currentNotification != null)
+        else if (lower.Contains("crédit"))
         {
-            StopCoroutine(currentNotification);
+            accent = Theme.Accent(type == NotificationType.Warning || type == NotificationType.Error ? UIAccent.Warning : UIAccent.Credits);
+            if (label == null) label = "Crédits";
         }
-        
-        // Set duration
-        if (duration < 0)
+        else if (lower.Contains("quête") || lower.Contains("mission") || lower.Contains("objectif"))
         {
-            duration = defaultDuration;
-        }
-        
-        // Start new notification
-        currentNotification = StartCoroutine(ShowNotificationCoroutine(message, type, duration));
-    }
-    
-    IEnumerator ShowNotificationCoroutine(string message, NotificationType type, float duration)
-    {
-        if (enableDebugLogs)
-        {
-            Debug.Log($"[NotificationManager] Starting notification coroutine");
-        }
-        
-        // Set message
-        notificationText.text = message;
-        
-        // Set color based on type
-        Color targetColor = GetColorForType(type);
-        if (backgroundImage != null)
-        {
-            backgroundImage.color = targetColor;
-        }
-        
-        // Activate the panel
-        notificationPanel.SetActive(true);
-        
-        // Ensure it's on top using UnifiedUIManager if available
-        if (UnifiedUIManager.Instance != null)
-        {
-            // Force notification to be on top
-            Canvas canvas = notificationPanel.GetComponentInParent<Canvas>();
-            if (canvas != null)
-            {
-                Canvas notifCanvas = notificationPanel.GetComponent<Canvas>();
-                if (notifCanvas == null)
-                {
-                    notifCanvas = notificationPanel.AddComponent<Canvas>();
-                    notificationPanel.AddComponent<GraphicRaycaster>();
-                }
-                notifCanvas.overrideSorting = true;
-                // 9999 = au-dessus de tout (modales gameplay 10-50, DevConsole
-                // 5000, marge pour le futur). Les toasts sont ephemeres et
-                // doivent toujours etre visibles.
-                notifCanvas.sortingOrder = 9999;
-            }
+            accent = Theme.Accent(UIAccent.Quest);
+            if (label == null) label = "Quête";
         }
         else
         {
-            // Fallback: just set as last sibling
-            notificationPanel.transform.SetAsLastSibling();
+            accent = GetColorForType(type);
+            if (label == null) label = LabelForType(type);
         }
-        
-        // Force canvas update
-        Canvas.ForceUpdateCanvases();
-        
-        if (enableDebugLogs)
-        {
-            Debug.Log($"[NotificationManager] Panel activated, active state: {notificationPanel.activeSelf}");
-        }
-        
-        // Fade in
-        yield return FadePanel(0f, 1f, fadeInTime);
-        
-        // Wait
-        yield return new WaitForSecondsRealtime(duration);
-        
-        // Fade out
-        yield return FadePanel(1f, 0f, fadeOutTime);
-        
-        // Hide panel
-        notificationPanel.SetActive(false);
-        
-        if (enableDebugLogs)
-        {
-            Debug.Log("[NotificationManager] Notification hidden");
-        }
-        
-        currentNotification = null;
     }
-    
-    IEnumerator FadePanel(float from, float to, float duration)
-    {
-        // Skip fade if duration is 0
-        if (duration <= 0)
-        {
-            yield break;
-        }
-        
-        CanvasGroup canvasGroup = notificationPanel.GetComponent<CanvasGroup>();
-        if (canvasGroup == null)
-        {
-            canvasGroup = notificationPanel.AddComponent<CanvasGroup>();
-        }
-        
-        float elapsed = 0f;
-        while (elapsed < duration)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            float t = elapsed / duration;
-            canvasGroup.alpha = Mathf.Lerp(from, to, t);
-            yield return null;
-        }
-        
-        canvasGroup.alpha = to;
-    }
-    
-    Color GetColorForType(NotificationType type)
+
+    static Color GetColorForType(NotificationType type)
     {
         switch (type)
         {
-            case NotificationType.Success:
-                return successColor;
-            case NotificationType.Error:
-                return errorColor;
-            case NotificationType.Warning:
-                return warningColor;
-            case NotificationType.Info:
-            default:
-                return infoColor;
+            case NotificationType.Success: return Theme.Accent(UIAccent.Success);
+            case NotificationType.Error:   return Theme.Accent(UIAccent.Error);
+            case NotificationType.Warning: return Theme.Accent(UIAccent.Warning);
+            default:                       return Theme.Accent(UIAccent.Info);
         }
     }
-    
-    /// <summary>
-    /// Quick success notification
-    /// </summary>
+
+    static string LabelForType(NotificationType type)
+    {
+        switch (type)
+        {
+            case NotificationType.Success: return "Succès";
+            case NotificationType.Error:   return "Erreur";
+            case NotificationType.Warning: return "Attention";
+            default:                       return "Info";
+        }
+    }
+
+    /// <summary>Quick success notification</summary>
     public void ShowSuccess(string message, float duration = -1)
     {
         ShowNotification(message, NotificationType.Success, duration);
     }
-    
-    /// <summary>
-    /// Quick error notification
-    /// </summary>
+
+    /// <summary>Quick error notification</summary>
     public void ShowError(string message, float duration = -1)
     {
         ShowNotification(message, NotificationType.Error, duration);
     }
-    
-    /// <summary>
-    /// Quick info notification
-    /// </summary>
+
+    /// <summary>Quick info notification</summary>
     public void ShowInfo(string message, float duration = -1)
     {
         ShowNotification(message, NotificationType.Info, duration);
     }
-    
-    /// <summary>
-    /// Quick warning notification
-    /// </summary>
+
+    /// <summary>Quick warning notification</summary>
     public void ShowWarning(string message, float duration = -1)
     {
         ShowNotification(message, NotificationType.Warning, duration);
     }
-    
-    /// <summary>
-    /// Test notification system
-    /// </summary>
+
     [ContextMenu("Test Success Notification")]
-    public void TestSuccessNotification()
-    {
-        ShowSuccess("Test: Success notification!");
-    }
-    
+    public void TestSuccessNotification() { ShowSuccess("+75 crédits"); }
+
     [ContextMenu("Test Error Notification")]
-    public void TestErrorNotification()
-    {
-        ShowError("Test: Error notification!");
-    }
-    
+    public void TestErrorNotification() { ShowError("Test : erreur"); }
+
     [ContextMenu("Test Info Notification")]
-    public void TestInfoNotification()
-    {
-        ShowInfo("Test: Info notification!");
-    }
-    
+    public void TestInfoNotification() { ShowInfo("Nouvelle zone : L'oratoire"); }
+
     [ContextMenu("Test Warning Notification")]
-    public void TestWarningNotification()
-    {
-        ShowWarning("Test: Warning notification!");
-    }
-    
-    /// <summary>
-    /// Helper method to find and assign UI references
-    /// </summary>
-    [ContextMenu("Auto-Assign References")]
-    public void AutoAssignReferences()
-    {
-        Debug.Log("[NotificationManager] Starting auto-assignment...");
-        
-        // Find NotificationPanel
-        if (notificationPanel == null)
-        {
-            // Search in Canvas
-            Canvas mainCanvas = GameObject.Find("Canvas")?.GetComponent<Canvas>();
-            if (mainCanvas != null)
-            {
-                Transform panel = mainCanvas.transform.Find("NotificationPanel");
-                if (panel != null)
-                {
-                    notificationPanel = panel.gameObject;
-                    Debug.Log("[NotificationManager] NotificationPanel found and assigned!");
-                }
-            }
-            
-            // Search everywhere including inactive
-            if (notificationPanel == null)
-            {
-                NotificationPanel[] allPanels = Resources.FindObjectsOfTypeAll<NotificationPanel>();
-                if (allPanels.Length > 0)
-                {
-                    notificationPanel = allPanels[0].gameObject;
-                    Debug.Log("[NotificationManager] NotificationPanel found in resources!");
-                }
-            }
-        }
-        
-        // Find Text component
-        if (notificationText == null && notificationPanel != null)
-        {
-            notificationText = notificationPanel.GetComponentInChildren<TextMeshProUGUI>(true);
-            if (notificationText != null)
-            {
-                Debug.Log("[NotificationManager] NotificationText found and assigned!");
-            }
-        }
-        
-        // Find Background Image
-        if (backgroundImage == null && notificationPanel != null)
-        {
-            backgroundImage = notificationPanel.GetComponent<Image>();
-            if (backgroundImage == null)
-            {
-                backgroundImage = notificationPanel.GetComponentInChildren<Image>(true);
-            }
-            if (backgroundImage != null)
-            {
-                Debug.Log("[NotificationManager] Background Image found and assigned!");
-            }
-        }
-        
-        Debug.Log("[NotificationManager] Auto-assignment complete. Please check the references in the inspector.");
-    }
+    public void TestWarningNotification() { ShowWarning("Crédits insuffisants"); }
 }
 
 public enum NotificationType

@@ -12,6 +12,7 @@ using UnityEngine;
 public sealed class FootstepSurfaceResolver
 {
     public const string DefaultSurface = "default";
+    const string FallbackSurface = "dirt"; // what an unrecognised ground sounds like
     const int MaxCachedColliders = 512;
 
     struct ColliderSurface
@@ -55,6 +56,17 @@ public sealed class FootstepSurfaceResolver
         }
     }
 
+    /// <summary>
+    /// Loose, dry ground that puffs dust under a foot (dirt, sand, path, ground). Grass, stone,
+    /// wood, water and unknown surfaces stay clean.
+    /// </summary>
+    public static bool RaisesDust(string surface)
+    {
+        if (string.IsNullOrEmpty(surface)) return false;
+        string s = surface.ToLowerInvariant();
+        return s == "dirt" || s == "sand" || s == "path" || s == "ground";
+    }
+
     /// <summary>Surface name of a ground hit ("default" when nothing matches).</summary>
     public string Resolve(RaycastHit hit, TerrainLayerDetector terrainDetector)
     {
@@ -74,7 +86,7 @@ public sealed class FootstepSurfaceResolver
         // Priority 2: terrain layer at the hit point
         if (info.isTerrain && terrainDetector != null)
         {
-            string terrainSurface = terrainDetector.GetCurrentTerrainSurface(hit.point);
+            string terrainSurface = terrainDetector.GetCurrentTerrainSurface(hit.point, collider.GetComponent<Terrain>());
             if (!string.IsNullOrEmpty(terrainSurface)) return terrainSurface;
         }
 
@@ -105,10 +117,16 @@ public sealed class FootstepSurfaceResolver
         return DefaultSurface;
     }
 
-    /// <summary>Random clip for the surface, falling back to the default clips (null if none).</summary>
+    /// <summary>
+    /// Random clip for the surface. Surfaces without clips (unknown ground,
+    /// wood, floor...) sound like dirt; the bank's default clips are the last resort.
+    /// </summary>
     public AudioClip PickClip(string surface)
     {
         if (clipsBySurface.TryGetValue(surface.ToLower(), out AudioClip[] clips) && clips.Length > 0)
+            return clips[Random.Range(0, clips.Length)];
+
+        if (clipsBySurface.TryGetValue(FallbackSurface, out clips) && clips.Length > 0)
             return clips[Random.Range(0, clips.Length)];
 
         if (defaultClips.Length > 0)

@@ -12,7 +12,8 @@ public enum QuestType
     TALK,       // Parler à un NPC
     INTERACT,   // Interagir avec un objet
     ESCORT,     // Escorter quelqu'un
-    TREASURE    // Déterrer un trésor à un emplacement aléatoire
+    TREASURE,   // Déterrer un trésor à un emplacement aléatoire
+    OBSERVE     // Observer une espèce animale (carnet de faune), cf. ObserveQuestRules
 }
 
 [System.Serializable]
@@ -53,16 +54,30 @@ public class QuestTokenDetector : MonoBehaviour
         { QuestType.INTERACT, @"\[QUEST:INTERACT:([^:]+):([^:]+):?([^\]]*)\]" },
         { QuestType.ESCORT, @"\[QUEST:ESCORT:([^:]+):([^:]+):([^:]+):?([^\]]*)\]" },
         // TREASURE n'a pas de zone : emplacement aléatoire sur la carte.
-        { QuestType.TREASURE, @"\[QUEST:TREASURE:([^\]]+)\]" }
+        // The name stops at the first colon: a trailing « :zone » hint from the model is dropped.
+        { QuestType.TREASURE, @"\[QUEST:TREASURE:([^:\]]+)(?::[^\]]*)?\]" },
+        // OBSERVE : espèce, zone ou wilderness, comportement facultatif.
+        { QuestType.OBSERVE, ObserveQuestRules.TokenPattern }
     };
 
     // Identifiants de zone canoniques (cf. AIDialogueManager / CLAUDE.md).
     // Sert à la validation sémantique : une zone hors de cette liste, ou un
     // destinataire de quête égal à l'un de ces identifiants, est rejeté.
+    // Rustic words first (de-sci-fi pass); the old type words stay accepted as aliases.
     private static readonly HashSet<string> KnownZoneIds = new HashSet<string>
     {
-        "laboratory", "hangar", "market", "security",
-        "residential", "engineering", "medical", "storage", "ruins"
+        "grange", "forge", "poste_de_garde", "herboristerie", "guerisseur", "maison_du_guerisseur",
+        "grenier", "market", "residential", "ruins", "wilderness",
+        "laboratory", "hangar", "security", "engineering", "medical", "storage"
+    };
+
+    // Words of a natural landmark (accent-free, see NormalizeForMatch) -> Wilderness.
+    private static readonly string[] WildernessKeywords =
+    {
+        "wilderness", "wild", "nature", "sauvage", "cascade", "chute", "lac", "etang",
+        "riviere", "fleuve", "gue", "foret", "jungle", "clairiere", "crete", "belvedere",
+        "falaise", "ravin", "combe", "gorge", "grotte", "ossement", "squelette", "carcasse",
+        "prairie", "plateau", "tyran", "raptor"
     };
 
     // Quantité maximale plausible pour une quête FETCH (garde-fou anti-absurde).
@@ -70,7 +85,7 @@ public class QuestTokenDetector : MonoBehaviour
 
     // Mots-placeholders interdits comme nom d'objet de quete FETCH : l'IA
     // ne doit pas fabriquer une quete "rapporte 1 objet" — il faut un vrai
-    // nom (ex. cristal_energie, colis_urgent). Sinon l'objet a chercher
+    // nom (ex. racine_de_braise, colis_de_vivres). Sinon l'objet a chercher
     // dans le monde est introuvable / generique.
     private static readonly HashSet<string> GenericObjectNames = new HashSet<string>
     {
@@ -164,7 +179,7 @@ public class QuestTokenDetector : MonoBehaviour
             switch (questType)
             {
                 case QuestType.FETCH:
-                    // [QUEST:FETCH:cristal_energie:laboratory:3]
+                    // [QUEST:FETCH:racine_de_braise:herboristerie:3]
                     token.objectName = match.Groups[1].Value;
                     token.zoneName = match.Groups[2].Value;
                     
@@ -239,7 +254,7 @@ public class QuestTokenDetector : MonoBehaviour
                     break;
                 
                 case QuestType.DELIVERY:
-                    // [QUEST:DELIVERY:message_secret:garde_imperial:hangar]
+                    // [QUEST:DELIVERY:message_secret:chef_de_la_garde:grange]
                     token.objectName = match.Groups[1].Value;
                     token.targetName = match.Groups[2].Value;
                     token.zoneName = match.Groups[3].Value;
@@ -255,7 +270,7 @@ public class QuestTokenDetector : MonoBehaviour
                     break;
                 
                 case QuestType.TALK:
-                    // [QUEST:TALK:scientifique_perdu:laboratory]
+                    // [QUEST:TALK:herboriste_egaree:herboristerie]
                     token.targetName = match.Groups[1].Value;
                     token.zoneName = match.Groups[2].Value;
                     token.zoneType = ParseZoneType(token.zoneName);
@@ -263,7 +278,7 @@ public class QuestTokenDetector : MonoBehaviour
                     break;
                 
                 case QuestType.INTERACT:
-                    // [QUEST:INTERACT:terminal_securite:security]
+                    // [QUEST:INTERACT:cloche_d_alarme:poste_de_garde]
                     token.objectName = match.Groups[1].Value;
                     token.zoneName = match.Groups[2].Value;
                     token.zoneType = ParseZoneType(token.zoneName);
@@ -286,6 +301,11 @@ public class QuestTokenDetector : MonoBehaviour
                     token.zoneName = null;
                     token.zoneType = null;
                     token.objectType = QuestObjectType.Marker;
+                    break;
+
+                case QuestType.OBSERVE:
+                    // [QUEST:OBSERVE:velociraptor:gue_riviere:boit] — résolu dans IsQuestTokenValid.
+                    ObserveQuestRules.Parse(token, match);
                     break;
             }
 
@@ -334,8 +354,17 @@ public class QuestTokenDetector : MonoBehaviour
     
     public QuestZoneType? ParseZoneType(string zoneName)
 	{
-	    string zoneNameLower = zoneName.ToLower();
-	    
+	    // Accent-insensitive (the LLM may write "médical" or "medical"); separators kept as '_'.
+	    string zoneNameLower = NormalizeForMatch(zoneName).Replace(' ', '_');
+
+	    // Rustic vocabulary of the renamed zones (grange, forge, maison_du_guerisseur...).
+	    QuestZoneType? rustic = ZoneIdAliases.TypeForRusticWord(NormalizeForMatch(zoneName));
+	    if (rustic != null) return rustic;
+
+	    // Fallback keyword lists below: they also hold the older space-opera words
+	    // (vaisseau, reacteur, informatique...) as matching aliases only — saves and
+	    // model habits still produce them. Never shown to the player nor the AI.
+
 	    // LABORATORY - Laboratoire
 	    if (zoneNameLower.Contains("lab") || zoneNameLower.Contains("scientif") || 
 	        zoneNameLower.Contains("recherche") || zoneNameLower.Contains("experience") ||
@@ -425,7 +454,13 @@ public class QuestTokenDetector : MonoBehaviour
 	        zoneNameLower.Contains("pharmacie") || zoneNameLower.Contains("guerison") ||
 	        zoneNameLower.Contains("urgence") || zoneNameLower.Contains("sante"))
 	        return QuestZoneType.MedicalBay;
-	    
+
+	    // WILDERNESS - natural landmarks (checked last: the most generic words).
+	    string plain = NormalizeForMatch(zoneName);
+	    foreach (string word in WildernessKeywords)
+	        if (plain.Contains(word))
+	            return QuestZoneType.Wilderness;
+
 	    return null;
 	}
     
@@ -593,7 +628,7 @@ public class QuestTokenDetector : MonoBehaviour
     {
         string obj = display ? TextFormatter.FormatName(t.objectName) : t.objectName;
         string target = display ? TextFormatter.FormatName(t.targetName) : t.targetName;
-        string zone = display ? TextFormatter.FormatName(t.zoneName) : t.zoneName;
+        string zone = display ? QuestZone.DisplayNameFor(t.zoneName) : t.zoneName;
         // « la zone X » : formulation neutre en genre, valable pour tout nom de zone.
         string inZone = string.IsNullOrEmpty(t.zoneName) ? "" : " dans la zone " + zone;
 
@@ -616,6 +651,8 @@ public class QuestTokenDetector : MonoBehaviour
                     ? WorldLore.Instance.PlanetName
                     : "la planète";
                 return $"Déterrez {obj} quelque part sur {planet}";
+            case QuestType.OBSERVE:
+                return ObserveQuestRules.Sentence(t, display);
             default:
                 return obj ?? target ?? zone ?? string.Empty;
         }
@@ -634,7 +671,7 @@ public class QuestTokenDetector : MonoBehaviour
     /// <summary>
     /// Accorde le nom (tête = premier mot) avec la quantité. Heuristique
     /// française simple : « Inscriptions » ×1 → « Inscription »,
-    /// « Cristal Energie » ×3 → « Cristaux Energie ».
+    /// « Cheval de trait » ×3 → « Chevaux de trait ».
     /// </summary>
     public static string InflectFrenchNoun(string noun, int quantity)
     {
@@ -673,6 +710,11 @@ public class QuestTokenDetector : MonoBehaviour
     // indépendant du modèle d'IA (cf. SPEC_LLM_local.md).
     bool IsQuestTokenValid(QuestToken token)
     {
+        // OBSERVE : règles propres (espèce présente sur la planète, zone où
+        // elle vit sinon n'importe où, comportement faisable sinon aucun).
+        if (token.questType == QuestType.OBSERVE)
+            return ObserveQuestRules.Resolve(token);
+
         // 1. La zone doit être reconnue. ParseZoneType est volontairement
         //    généreux : un résultat null signale une zone réellement inconnue.
         //    TREASURE est exempté : son emplacement est aléatoire, sans zone.
@@ -777,10 +819,10 @@ public class QuestTokenDetector : MonoBehaviour
     public void TestTokenDetection()
     {
         string testMessage = @"Ah, parfait timing ! J'ai justement besoin d'aide. 
-        [QUEST:FETCH:cristal_energie:laboratory:2] 
-        Pourriez-vous me récupérer ces cristaux ? Ils sont essentiels pour mes recherches.
-        [QUEST:TALK:assistant_laboratoire:laboratory]
-        Aussi, mon assistant a des informations importantes à vous transmettre.";
+        [QUEST:FETCH:racine_de_braise:herboristerie:2] 
+        Pourriez-vous me rapporter ces racines ? Elles sont essentielles pour mes remèdes.
+        [QUEST:TALK:apprentie_herboriste:herboristerie]
+        Aussi, mon apprentie a des informations importantes à vous transmettre.";
         
         List<QuestToken> tokens = DetectQuestTokens(testMessage);
         string cleanMessage = CleanMessageFromTokens(testMessage);

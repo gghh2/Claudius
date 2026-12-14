@@ -196,7 +196,7 @@ public static class QuestManagerHelper
         if (!string.IsNullOrEmpty(token.zoneName) && QuestZoneManager.Instance != null)
         {
             targetZone = QuestZoneManager.Instance.GetZonesSupportingObjectType(requiredType)
-                .FirstOrDefault(z => z != null && z.zoneName == token.zoneName);
+                .FirstOrDefault(z => z != null && z.MatchesId(token.zoneName));
         }
 
         if (targetZone == null && token.zoneType.HasValue)

@@ -76,6 +76,7 @@ public class MusicManager : MonoBehaviour
     private AudioSource activeSource;
     private AudioSource inactiveSource;
     private bool isFading = false;
+    private bool isSuspended = false;
     private List<MusicTrack> recentlyPlayedTracks = new List<MusicTrack>();
     private int maxRecentTracks = 3; // Number of tracks to remember for avoid repeats
     
@@ -113,6 +114,30 @@ public class MusicManager : MonoBehaviour
     }
     
     void Start()
+    {
+        if (!isSuspended) StartDefaultMusic();
+    }
+
+    /// <summary>
+    /// Silences the music and blocks every track change (including the random
+    /// auto-play) until Resume() is called. Used by one-shot themes that must
+    /// not be layered with the regular music.
+    /// </summary>
+    public void Suspend()
+    {
+        isSuspended = true;
+        StopMusic(true);
+    }
+
+    /// <summary>Lifts Suspend() and restarts the regular music.</summary>
+    public void Resume()
+    {
+        if (!isSuspended) return;
+        isSuspended = false;
+        StartDefaultMusic();
+    }
+
+    void StartDefaultMusic()
     {
         // Play default track or random if enabled
         if (enableRandomPlay)
@@ -153,7 +178,7 @@ public class MusicManager : MonoBehaviour
     
     public void PlayTrack(MusicTrack track)
     {
-        if (track == null || track.audioClip == null)
+        if (isSuspended || track == null || track.audioClip == null)
             return;
         
         if (currentTrack == track && activeSource.isPlaying)
@@ -218,7 +243,9 @@ public class MusicManager : MonoBehaviour
         
         if (fade)
         {
-            StartCoroutine(FadeOut());
+            // Tracked so a later PlayTrack() cancels it instead of letting it
+            // stop the freshly started track at the end of the fade.
+            fadeCoroutine = StartCoroutine(FadeOut());
         }
         else
         {

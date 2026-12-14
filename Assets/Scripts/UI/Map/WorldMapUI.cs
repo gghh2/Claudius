@@ -1,0 +1,661 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Full-screen world map (key M). Shows a top-down picture of the terrain
+/// (<see cref="WorldMapCapture"/>), the player, the names of the discovered
+/// places, the active quests and the NPCs / animals the player currently
+/// perceives (<see cref="MapPointCollector"/>). Unexplored land stays under a
+/// dark mist (fog of war, <see cref="MapExploration"/>). Mouse wheel zooms toward the
+/// cursor, left drag pans, Space recentres on the player.
+///
+/// Built at runtime with its own Canvas and registered in
+/// <see cref="UnifiedUIManager"/> (panel stack, ESC closes, game paused).
+/// Added by <see cref="MiniMap"/> at start: nothing to place in the scene.
+/// </summary>
+[RequireComponent(typeof(WorldMapCapture))]
+public class WorldMapUI : MonoBehaviour
+{
+    public const KeyCode ToggleKey = KeyCode.M;
+
+    /// <summary>Same level as the fauna notebook: above the HUD, below shop, reader and toasts.</summary>
+    const int SortingOrder = 150;
+    const float MinZoom = 1f;
+    const float MaxZoom = 10f;
+    const float OpenZoom = 3f;
+    const float ZoomStep = 1.15f;
+    const float DetailLabelZoom = 4f;   // NPC / animal names appear from this zoom
+    const float RefreshInterval = 0.5f;
+    const float IconSize = 14f;
+    const float LegendWidth = 340f;
+    const int MaxQuestRows = 8;
+    const float FocusZoom = 4f;
+    const float PulseDuration = 2.4f;   // three rings over the focused spot
+    const float PulseCycles = 3f;
+
+    class Entry
+    {
+        public RectTransform rect;
+        public Image icon;
+        public TextMeshProUGUI label;
+    }
+
+    WorldMapCapture capture;
+    GameObject root;
+    Canvas canvas;
+    RectTransform viewport;
+    RectTransform content;
+    RawImage terrainImage;
+    RawImage forestImage;
+    RawImage fogImage;
+    RawImage pathImage;
+    RectTransform markerLayer;
+    RectTransform playerArrow;
+    Image faunaRing;
+    TextMeshProUGUI statusText;
+    TextMeshProUGUI faunaLegend;
+    TextMeshProUGUI npcLegend;
+    TextMeshProUGUI questHeader;
+    readonly List<Button> questRows = new List<Button>();
+    readonly List<Vector3> questRowTargets = new List<Vector3>();
+
+    readonly List<MapPoint> points = new List<MapPoint>();
+    readonly List<Entry> entries = new List<Entry>();
+    Transform player;
+    float zoom = OpenZoom;
+    Vector2 baseSize;          // content size at zoom 1 (map fitted in the viewport)
+    Vector2 lastViewportSize;
+    bool dragging;
+    Vector2 lastMouse;
+    float nextRefresh;
+    bool centerOnPlayerPending;
+    Vector3? focusTarget;      // centre on this instead of the player at the next layout
+    Vector3 pulseWorld;
+    float pulseStart = -100f;
+    Image pulseRing;
+    TextMeshProUGUI pulseLabel;
+
+    public bool IsOpen => root != null && root.activeSelf;
+
+    void Awake()
+    {
+        capture = GetComponent<WorldMapCapture>();
+    }
+
+    void Start()
+    {
+        BuildUI();
+        root.SetActive(false);
+        capture.Captured += OnCaptured;
+    }
+
+    void OnDestroy()
+    {
+        if (capture != null) capture.Captured -= OnCaptured;
+        if (root != null) Destroy(root);
+    }
+
+    // ===== Input =====
+
+    void Update()
+    {
+        if (root == null) return;
+        if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
+        if (UIInputUtils.IsTypingInInputField()) return;
+
+        if (Input.GetKeyDown(ToggleKey))
+        {
+            if (IsOpen) Close();
+            else Open();
+            return;
+        }
+        if (!IsOpen) return;
+
+        if (Input.GetKeyDown(KeyCode.Space)) CenterOn(PlayerPosition());
+        HandleZoom();
+        HandleDrag();
+
+        if (Time.unscaledTime >= nextRefresh)
+        {
+            nextRefresh = Time.unscaledTime + RefreshInterval;
+            RefreshPoints();
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (!IsOpen) return;
+        UpdateLayout();
+        PlaceMarkers();
+    }
+
+    void HandleZoom()
+    {
+        float wheel = Input.mouseScrollDelta.y;
+        if (Mathf.Abs(wheel) < 0.01f || !MouseInViewport(out Vector2 mouse)) return;
+        float newZoom = Mathf.Clamp(zoom * Mathf.Pow(ZoomStep, wheel), MinZoom, MaxZoom);
+        if (Mathf.Approximately(newZoom, zoom)) return;
+        // Keep the point under the cursor where it is.
+        Vector2 local = (mouse - content.anchoredPosition) / zoom;
+        zoom = newZoom;
+        SetOffset(mouse - local * zoom);
+    }
+
+    void HandleDrag()
+    {
+        if (Input.GetMouseButtonDown(0) && MouseInViewport(out _))
+        {
+            dragging = true;
+            lastMouse = Input.mousePosition;
+        }
+        if (!Input.GetMouseButton(0)) dragging = false;
+        if (!dragging) return;
+
+        Vector2 mouse = Input.mousePosition;
+        float scale = canvas != null && canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+        Vector2 delta = (mouse - lastMouse) / scale;
+        lastMouse = mouse;
+        if (delta.sqrMagnitude > 0f) SetOffset(content.anchoredPosition + delta);
+    }
+
+    bool MouseInViewport(out Vector2 local)
+    {
+        local = Vector2.zero;
+        if (viewport == null) return false;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport, Input.mousePosition, null, out local)) return false;
+        return viewport.rect.Contains(local);
+    }
+
+    // ===== Open / close =====
+
+    public void Open()
+    {
+        if (!SceneNames.IsGameActive || root == null) return;
+        UnifiedUIManager ui = UnifiedUIManager.Instance;
+        if (ui != null && ui.IsShowingPanel) return;
+
+        if (!capture.IsReady && !capture.IsCapturing) capture.RequestCapture();
+        terrainImage.texture = capture.Texture;
+        forestImage.texture = capture.ForestTexture;
+        forestImage.enabled = capture.ForestTexture != null;
+        statusText.gameObject.SetActive(!capture.IsReady);
+
+        zoom = OpenZoom;
+        centerOnPlayerPending = true;
+        focusTarget = null;
+        pulseStart = -100f;
+        dragging = false;
+        nextRefresh = 0f;
+
+        if (ui != null)
+        {
+            ui.RegisterRuntimePanel(UnifiedUIPanelNames.WorldMap, root, SortingOrder);
+            ui.NavigateTo(UnifiedUIPanelNames.WorldMap);
+        }
+        else root.SetActive(true);
+
+        RefreshPoints();
+    }
+
+    /// <summary>
+    /// Opens the map centred on <paramref name="worldPos"/> with a short pulse
+    /// and <paramref name="label"/> next to it. Closes the panel currently shown
+    /// (e.g. the quest journal) first: panels only open from the game.
+    /// </summary>
+    public static bool ShowAndFocus(Vector3 worldPos, string label)
+    {
+        WorldMapUI map = FindFirstObjectByType<WorldMapUI>();
+        if (map == null || map.root == null || !SceneNames.IsGameActive) return false;
+
+        UnifiedUIManager ui = UnifiedUIManager.Instance;
+        if (ui != null && ui.CurrentPanelName != UnifiedUIPanelNames.WorldMap)
+        {
+            for (int guard = 0; guard < 8 && ui.IsShowingPanel; guard++) ui.NavigateBack();
+            if (ui.IsShowingPanel) return false;
+        }
+
+        if (!map.IsOpen) map.Open();
+        if (!map.IsOpen) return false;
+        map.Focus(worldPos, label);
+        return true;
+    }
+
+    /// <summary>Opens the map on an active quest's target (or its giver once done).</summary>
+    public static bool ShowQuest(string questId)
+    {
+        if (!MapPointCollector.TryGetQuestTarget(questId, out Vector3 position, out string label)) return false;
+        return ShowAndFocus(position, label);
+    }
+
+    void Focus(Vector3 worldPos, string label)
+    {
+        zoom = Mathf.Max(zoom, FocusZoom);
+        focusTarget = worldPos;
+        centerOnPlayerPending = true;
+        pulseWorld = worldPos;
+        pulseStart = Time.unscaledTime;
+        pulseLabel.text = label ?? "";
+    }
+
+    public void Close()
+    {
+        if (!IsOpen) return;
+        UnifiedUIManager ui = UnifiedUIManager.Instance;
+        if (ui != null && ui.CurrentPanelName == UnifiedUIPanelNames.WorldMap) ui.NavigateBack();
+        else root.SetActive(false);
+    }
+
+    void OnCaptured()
+    {
+        if (terrainImage != null) terrainImage.texture = capture.Texture;
+        if (forestImage != null)
+        {
+            forestImage.texture = capture.ForestTexture;
+            forestImage.enabled = capture.ForestTexture != null;
+        }
+        if (statusText != null) statusText.gameObject.SetActive(false);
+        lastViewportSize = Vector2.zero; // bounds may have changed: refit
+    }
+
+    // ===== Layout and mapping =====
+
+    void UpdateLayout()
+    {
+        Vector2 vp = viewport.rect.size;
+        if (vp.x <= 1f || vp.y <= 1f) return;
+        if (vp != lastViewportSize)
+        {
+            lastViewportSize = vp;
+            Vector3 size = MapBounds().size;
+            float fit = Mathf.Min(vp.x / Mathf.Max(1f, size.x), vp.y / Mathf.Max(1f, size.z));
+            baseSize = new Vector2(size.x * fit, size.z * fit);
+            content.sizeDelta = baseSize;
+        }
+        content.localScale = new Vector3(zoom, zoom, 1f);
+
+        if (centerOnPlayerPending)
+        {
+            centerOnPlayerPending = false;
+            CenterOn(focusTarget ?? PlayerPosition());
+            focusTarget = null;
+        }
+        else SetOffset(content.anchoredPosition); // re-clamp after a zoom or a resize
+    }
+
+    Bounds MapBounds() => capture.IsReady || capture.IsCapturing ? capture.WorldBounds : WorldMapCapture.ComputeWorldBounds();
+
+    /// <summary>World position to content-local position (zoom 1).</summary>
+    Vector2 WorldToContent(Vector3 world)
+    {
+        Bounds b = MapBounds();
+        float u = (world.x - b.min.x) / Mathf.Max(1f, b.size.x) - 0.5f;
+        float v = (world.z - b.min.z) / Mathf.Max(1f, b.size.z) - 0.5f;
+        return new Vector2(u * baseSize.x, v * baseSize.y);
+    }
+
+    void CenterOn(Vector3 world)
+    {
+        SetOffset(-WorldToContent(world) * zoom);
+    }
+
+    void SetOffset(Vector2 offset)
+    {
+        Vector2 vp = viewport.rect.size;
+        Vector2 scaled = baseSize * zoom;
+        float maxX = Mathf.Max(0f, (scaled.x - vp.x) * 0.5f);
+        float maxY = Mathf.Max(0f, (scaled.y - vp.y) * 0.5f);
+        content.anchoredPosition = new Vector2(Mathf.Clamp(offset.x, -maxX, maxX), Mathf.Clamp(offset.y, -maxY, maxY));
+    }
+
+    Vector3 PlayerPosition()
+    {
+        if (player == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) player = p.transform.root;
+        }
+        return player != null ? player.position : MapBounds().center;
+    }
+
+    // ===== Markers =====
+
+    void RefreshPoints()
+    {
+        points.Clear();
+        MapPointCollector.CollectPlaces(points);
+        MapPointCollector.CollectLandmarks(points);
+        MapPointCollector.CollectNearby(PlayerPosition(), points);
+        MapPointCollector.CollectQuests(points); // last: drawn on top
+        RefreshLegend();
+        fogImage.texture = MapExploration.FogTexture; // rebuilt only if the mask changed
+        pathImage.texture = MapPathLayer.Texture;
+        pathImage.enabled = pathImage.texture != null;
+    }
+
+    void PlaceMarkers()
+    {
+        float inverse = 1f / zoom;
+        bool detailLabels = zoom >= DetailLabelZoom;
+
+        for (int i = 0; i < points.Count; i++)
+        {
+            MapPoint point = points[i];
+            Entry e = EntryAt(i);
+            e.rect.gameObject.SetActive(true);
+            e.rect.anchoredPosition = WorldToContent(point.position);
+            e.rect.localScale = new Vector3(inverse, inverse, 1f);
+
+            float size = MapIcons.SizeFor(point.kind, IconSize) * (point.highlighted ? 1.3f : 1f);
+            e.icon.sprite = MapIcons.SpriteFor(point.kind);
+            e.icon.color = MapIcons.ColorFor(point.kind);
+            e.icon.rectTransform.sizeDelta = new Vector2(size, size);
+
+            bool showLabel = !string.IsNullOrEmpty(point.label)
+                && (point.kind == MapPointKind.Place || point.kind == MapPointKind.Quest
+                    || point.kind == MapPointKind.Landmark || detailLabels);
+            e.label.gameObject.SetActive(showLabel);
+            if (showLabel)
+            {
+                e.label.text = point.label;
+                e.label.color = point.kind == MapPointKind.Quest ? UITheme.Current.accentQuest : UITheme.Current.textPrimary;
+                e.label.fontStyle = point.kind == MapPointKind.Place ? FontStyles.Bold : FontStyles.Normal;
+                e.label.rectTransform.anchoredPosition = new Vector2(size * 0.5f + 4f, 0f);
+            }
+        }
+        for (int i = points.Count; i < entries.Count; i++) entries[i].rect.gameObject.SetActive(false);
+
+        // Player arrow and the animal perception ring, both above / below the markers.
+        Vector3 playerPos = PlayerPosition();
+        Vector2 playerLocal = WorldToContent(playerPos);
+        playerArrow.anchoredPosition = playerLocal;
+        playerArrow.localScale = new Vector3(inverse, inverse, 1f);
+        if (player != null) playerArrow.localEulerAngles = new Vector3(0f, 0f, MapIcons.HeadingToUiAngle(player.forward));
+        playerArrow.SetAsLastSibling();
+
+        Bounds b = MapBounds();
+        float diameter = 2f * MapPointCollector.FaunaRadius / Mathf.Max(1f, b.size.x) * baseSize.x;
+        faunaRing.rectTransform.anchoredPosition = playerLocal;
+        faunaRing.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+
+        UpdatePulse(inverse);
+    }
+
+    /// <summary>Expanding rings over the spot given to <see cref="ShowAndFocus"/>, then fades out.</summary>
+    void UpdatePulse(float inverse)
+    {
+        float t = (Time.unscaledTime - pulseStart) / PulseDuration;
+        bool active = t >= 0f && t < 1f;
+        pulseRing.gameObject.SetActive(active);
+        pulseLabel.gameObject.SetActive(active && pulseLabel.text.Length > 0);
+        if (!active) return;
+
+        Vector2 local = WorldToContent(pulseWorld);
+        float phase = Mathf.Repeat(t * PulseCycles, 1f);
+        float size = IconSize * Mathf.Lerp(1.5f, 6f, phase);
+        Color c = UITheme.Current.accentQuest;
+        c.a = (1f - phase) * (1f - t * 0.5f);
+        RectTransform ring = pulseRing.rectTransform;
+        ring.anchoredPosition = local;
+        ring.localScale = new Vector3(inverse, inverse, 1f);
+        ring.sizeDelta = new Vector2(size, size);
+        pulseRing.color = c;
+        ring.SetAsLastSibling();
+
+        RectTransform lrt = pulseLabel.rectTransform;
+        lrt.anchoredPosition = local;
+        lrt.localScale = new Vector3(inverse, inverse, 1f);
+        Color lc = UITheme.Current.accentQuest;
+        lc.a = Mathf.Clamp01((1f - t) * 3f);
+        pulseLabel.color = lc;
+        lrt.SetAsLastSibling();
+    }
+
+    Entry EntryAt(int index)
+    {
+        while (entries.Count <= index)
+        {
+            var go = new GameObject("MapPoint", typeof(RectTransform));
+            go.transform.SetParent(markerLayer, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = Vector2.zero;
+
+            Image icon = MapIcons.Create(go.transform, "Icon", MapIcons.Circle, Color.white, IconSize);
+
+            TextMeshProUGUI label = UITheme.Current.CreateText(go.transform, "Label", UITextRole.Small);
+            label.fontSize = 15f;
+            label.color = UITheme.Current.textPrimary;
+            label.outlineWidth = 0.25f;
+            label.outlineColor = new Color32(0, 0, 0, 220);
+            label.overflowMode = TextOverflowModes.Overflow;
+            RectTransform lrt = label.rectTransform;
+            lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
+            lrt.pivot = new Vector2(0f, 0.5f);
+            lrt.sizeDelta = new Vector2(320f, 22f);
+
+            entries.Add(new Entry { rect = rect, icon = icon, label = label });
+        }
+        return entries[index];
+    }
+
+    // ===== Legend =====
+
+    void RefreshLegend()
+    {
+        npcLegend.text = $"PNJ (à moins de {MapPointCollector.NpcRadius:0} m)";
+        faunaLegend.text = GameSettings.DebugShowFauna
+            ? "Animal (débogage : toute la faune)"
+            : $"Animal (à moins de {MapPointCollector.FaunaRadius:0} m, {MapPointCollector.FaunaRadiusSource})";
+
+        questRowTargets.Clear();
+        int shown = 0;
+        foreach (MapPoint point in points)
+        {
+            if (point.kind != MapPointKind.Quest || shown >= MaxQuestRows) continue;
+            Button row = questRows[shown];
+            row.gameObject.SetActive(true);
+            row.GetComponentInChildren<TMP_Text>(true).text = point.highlighted ? "> " + point.label : point.label;
+            questRowTargets.Add(point.position);
+            shown++;
+        }
+        for (int i = shown; i < questRows.Count; i++) questRows[i].gameObject.SetActive(false);
+        questHeader.text = shown > 0 ? "Quêtes actives" : "Aucune quête active localisée";
+    }
+
+    void OnQuestRowClicked(int index)
+    {
+        if (index < 0 || index >= questRowTargets.Count) return;
+        CenterOn(questRowTargets[index]);
+    }
+
+    // ===== Construction =====
+
+    void BuildUI()
+    {
+        UITheme theme = UITheme.Current;
+
+        root = new GameObject("WorldMapPanel");
+        canvas = root.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = SortingOrder;
+        theme.StyleScaler(root.AddComponent<CanvasScaler>());
+        root.AddComponent<GraphicRaycaster>();
+
+        var background = NewImage("Background", root.transform, Color.white);
+        Stretch(background.rectTransform, Vector2.zero, Vector2.zero);
+        theme.StylePanel(background, UIAccent.Zone);
+
+        TextMeshProUGUI title = theme.CreateText(root.transform, "Title", UITextRole.Title);
+        title.text = "Carte";
+        Anchor(title.rectTransform, new Vector2(0f, 1f), new Vector2(32f, -22f), new Vector2(400f, 44f));
+
+        // ---- Map viewport
+        var viewportImage = NewImage("Viewport", root.transform, new Color(0.02f, 0.025f, 0.035f, 1f));
+        viewport = viewportImage.rectTransform;
+        Stretch(viewport, new Vector2(24f, 24f), new Vector2(-(LegendWidth + 40f), -80f));
+        viewport.gameObject.AddComponent<RectMask2D>();
+
+        var contentGo = new GameObject("Content", typeof(RectTransform));
+        contentGo.transform.SetParent(viewport, false);
+        content = (RectTransform)contentGo.transform;
+        content.anchorMin = content.anchorMax = content.pivot = new Vector2(0.5f, 0.5f);
+
+        var terrainGo = new GameObject("Terrain", typeof(RectTransform));
+        terrainGo.transform.SetParent(content, false);
+        terrainImage = terrainGo.AddComponent<RawImage>();
+        terrainImage.raycastTarget = false;
+        Stretch(terrainImage.rectTransform, Vector2.zero, Vector2.zero);
+
+        // Forest cover (tree density), over the ground picture.
+        var forestGo = new GameObject("Forest", typeof(RectTransform));
+        forestGo.transform.SetParent(content, false);
+        forestImage = forestGo.AddComponent<RawImage>();
+        forestImage.raycastTarget = false;
+        forestImage.enabled = false;
+        Stretch(forestImage.rectTransform, Vector2.zero, Vector2.zero);
+
+        // Trails: same world rectangle as the terrain picture.
+        var pathGo = new GameObject("Paths", typeof(RectTransform));
+        pathGo.transform.SetParent(content, false);
+        pathImage = pathGo.AddComponent<RawImage>();
+        pathImage.raycastTarget = false;
+        pathImage.enabled = false;
+        Stretch(pathImage.rectTransform, Vector2.zero, Vector2.zero);
+
+        // Fog of war: same world rectangle as the terrain picture (union of the terrains).
+        var fogGo = new GameObject("FogOfWar", typeof(RectTransform));
+        fogGo.transform.SetParent(content, false);
+        fogImage = fogGo.AddComponent<RawImage>();
+        fogImage.raycastTarget = false;
+        Stretch(fogImage.rectTransform, Vector2.zero, Vector2.zero);
+
+        Color ringColor = theme.accentFauna;
+        ringColor.a = 0.12f;
+        faunaRing = MapIcons.Create(content, "FaunaRange", MapIcons.Circle, ringColor, 10f);
+
+        var layerGo = new GameObject("Markers", typeof(RectTransform));
+        layerGo.transform.SetParent(content, false);
+        markerLayer = (RectTransform)layerGo.transform;
+        Stretch(markerLayer, Vector2.zero, Vector2.zero);
+
+        playerArrow = MapIcons.Create(content, "Player", MapIcons.Arrow, MapIcons.PlayerColor, IconSize * 1.6f).rectTransform;
+
+        pulseRing = MapIcons.Create(content, "FocusPulse", MapIcons.Target, theme.accentQuest, IconSize);
+        pulseRing.raycastTarget = false;
+        pulseRing.gameObject.SetActive(false);
+        pulseLabel = theme.CreateText(content, "FocusLabel", UITextRole.Small);
+        pulseLabel.fontSize = 17f;
+        pulseLabel.fontStyle = FontStyles.Bold;
+        pulseLabel.outlineWidth = 0.25f;
+        pulseLabel.outlineColor = new Color32(0, 0, 0, 220);
+        pulseLabel.alignment = TextAlignmentOptions.Bottom;
+        pulseLabel.overflowMode = TextOverflowModes.Overflow;
+        pulseLabel.raycastTarget = false;
+        RectTransform plrt = pulseLabel.rectTransform;
+        plrt.anchorMin = plrt.anchorMax = new Vector2(0.5f, 0.5f);
+        plrt.pivot = new Vector2(0.5f, 0f);
+        plrt.sizeDelta = new Vector2(420f, 24f);
+        pulseLabel.gameObject.SetActive(false);
+
+        statusText = theme.CreateText(viewport, "Status", UITextRole.Muted);
+        statusText.text = "Relevé cartographique en cours...";
+        statusText.alignment = TextAlignmentOptions.Center;
+        Stretch(statusText.rectTransform, Vector2.zero, Vector2.zero);
+
+        // ---- Legend column
+        var legendImage = NewImage("Legend", root.transform, Color.white);
+        theme.StyleCard(legendImage, theme.cardColor, UIAccent.Zone);
+        RectTransform legend = legendImage.rectTransform;
+        legend.anchorMin = new Vector2(1f, 0f);
+        legend.anchorMax = new Vector2(1f, 1f);
+        legend.pivot = new Vector2(1f, 0.5f);
+        legend.offsetMin = new Vector2(-(LegendWidth + 24f), 24f);
+        legend.offsetMax = new Vector2(-24f, -80f);
+
+        float y = -18f;
+        TextMeshProUGUI legendTitle = theme.CreateText(legend, "LegendTitle", UITextRole.Label);
+        legendTitle.text = "Légende";
+        Anchor(legendTitle.rectTransform, new Vector2(0f, 1f), new Vector2(20f, y), new Vector2(LegendWidth - 40f, 22f));
+        y -= 34f;
+
+        LegendRow(legend, ref y, MapIcons.Arrow, MapIcons.PlayerColor, "Vous");
+        LegendRow(legend, ref y, MapIcons.Diamond, MapIcons.ColorFor(MapPointKind.Place), "Lieu découvert");
+        LegendRow(legend, ref y, MapIcons.House, MapIcons.ColorFor(MapPointKind.Hamlet), "Hameau");
+        LegendRow(legend, ref y, MapIcons.Cross, MapIcons.ColorFor(MapPointKind.Landmark), "Point d'intérêt");
+        LegendRow(legend, ref y, MapIcons.Target, MapIcons.ColorFor(MapPointKind.Quest), "Objectif de quête");
+        npcLegend = LegendRow(legend, ref y, MapIcons.Circle, MapIcons.ColorFor(MapPointKind.Npc), "PNJ");
+        faunaLegend = LegendRow(legend, ref y, MapIcons.Circle, MapIcons.ColorFor(MapPointKind.Fauna), "Animal");
+        faunaLegend.textWrappingMode = TextWrappingModes.Normal;
+        faunaLegend.rectTransform.sizeDelta = new Vector2(LegendWidth - 70f, 44f);
+        y -= 22f;
+
+        questHeader = theme.CreateText(legend, "QuestHeader", UITextRole.Label);
+        Anchor(questHeader.rectTransform, new Vector2(0f, 1f), new Vector2(20f, y), new Vector2(LegendWidth - 40f, 22f));
+        y -= 30f;
+        for (int i = 0; i < MaxQuestRows; i++)
+        {
+            Button row = theme.CreateButton(legend, "Quest" + i, UIButtonKind.Secondary);
+            Anchor((RectTransform)row.transform, new Vector2(0f, 1f), new Vector2(16f, y), new Vector2(LegendWidth - 32f, 32f));
+            TMP_Text label = row.GetComponentInChildren<TMP_Text>(true);
+            label.fontSize = theme.smallSize;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.margin = new Vector4(10f, 0f, 10f, 0f);
+            int index = i;
+            row.onClick.AddListener(() => OnQuestRowClicked(index));
+            row.gameObject.SetActive(false);
+            questRows.Add(row);
+            y -= 36f;
+        }
+
+        TextMeshProUGUI help = theme.CreateText(legend, "Help", UITextRole.Small);
+        help.textWrappingMode = TextWrappingModes.Normal;
+        help.alignment = TextAlignmentOptions.BottomLeft;
+        help.text = "Zones sombres : inexplorées\nMolette : zoom\nClic gauche + glisser : déplacer\nEspace : recentrer sur vous\nClic sur une quête : la montrer\nM ou Échap : fermer";
+        RectTransform hrt = help.rectTransform;
+        hrt.anchorMin = new Vector2(0f, 0f);
+        hrt.anchorMax = new Vector2(1f, 0f);
+        hrt.pivot = new Vector2(0.5f, 0f);
+        hrt.offsetMin = new Vector2(20f, 18f);
+        hrt.offsetMax = new Vector2(-20f, 170f);
+    }
+
+    TextMeshProUGUI LegendRow(RectTransform parent, ref float y, Sprite sprite, Color color, string text)
+    {
+        Image icon = MapIcons.Create(parent, "Icon", sprite, color, 16f);
+        Anchor(icon.rectTransform, new Vector2(0f, 1f), new Vector2(28f, y), new Vector2(16f, 16f), new Vector2(0.5f, 0.5f));
+        TextMeshProUGUI label = UITheme.Current.CreateText(parent, "Text", UITextRole.Body);
+        label.fontSize = UITheme.Current.smallSize + 1f;
+        label.text = text;
+        Anchor(label.rectTransform, new Vector2(0f, 1f), new Vector2(46f, y), new Vector2(LegendWidth - 70f, 24f), new Vector2(0f, 0.5f));
+        y -= 34f;
+        return label;
+    }
+
+    static Image NewImage(string name, Transform parent, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var img = go.AddComponent<Image>();
+        img.color = color;
+        return img;
+    }
+
+    static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = offsetMin;
+        rt.offsetMax = offsetMax;
+    }
+
+    static void Anchor(RectTransform rt, Vector2 anchor, Vector2 position, Vector2 size, Vector2? pivot = null)
+    {
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = pivot ?? new Vector2(0f, 1f);
+        rt.anchoredPosition = position;
+        rt.sizeDelta = size;
+    }
+}

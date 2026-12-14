@@ -113,7 +113,12 @@ public class DialogueUI : MonoBehaviour
             if (FindFirstObjectByType<DialogueAutocomplete>(FindObjectsInactive.Include) == null)
                 gameObject.AddComponent<DialogueAutocomplete>();
 
+            // Theme + layout before the scrollable text (it reads the final
+            // anchors) and before DialogueAutocomplete.Start (its banner copies
+            // the input field's rect).
+            ApplyTheme();
             SetupScrollableText();
+            textAreaLeftInset = textAreaRightInset = ThemePadding;
         }
         else
         {
@@ -218,7 +223,10 @@ public class DialogueUI : MonoBehaviour
         }
         
         // Gestion des raccourcis pour les quêtes
-        if (pendingQuests.Count > 0 && acceptQuestButton != null && acceptQuestButton.gameObject.activeInHierarchy)
+        // Not while typing: a reply containing « a » or « r » must not accept / refuse.
+        bool typing = UIInputUtils.IsTypingInInputField()
+                      || (playerInputField != null && playerInputField.isFocused);
+        if (!typing && pendingQuests.Count > 0 && acceptQuestButton != null && acceptQuestButton.gameObject.activeInHierarchy)
         {
             // A pour Accepter
             if (Input.GetKeyDown(KeyCode.A))
@@ -256,6 +264,136 @@ public class DialogueUI : MonoBehaviour
             LayoutRebuilder.ForceRebuildLayoutImmediate(dialogueText.rectTransform);
             dialogueScroll.StopMovement();
             dialogueScroll.verticalNormalizedPosition = 1f;
+        }
+    }
+
+    // ===== THÈME / MISE EN PAGE =====
+    // Le panneau vient de la scène (500 x 250 px, sprite sci-fi, canvas en
+    // taille de pixel constante). On le restyle au runtime avec le UITheme
+    // partagé et on repositionne ses widgets : en-tête (nom, historique,
+    // fermer), texte défilant au milieu, rangée de saisie en bas. Tout est
+    // ancré en haut ou en bas du panel, ce que UpdateTextViewportBounds
+    // attend pour calculer la zone de texte.
+
+    static readonly Vector2 DialoguePanelSize = new Vector2(780f, 300f);
+    const float ThemePadding = 22f;
+    const float HeaderButtonHeight = 32f;
+    const float InputRowHeight = 46f;
+    const float InputRowY = 18f + InputRowHeight * 0.5f; // centre of the bottom row
+    const float SendButtonWidth = 140f;
+
+    void ApplyTheme()
+    {
+        if (dialoguePanel == null) return;
+        UITheme theme = UITheme.Current;
+        var panelRT = (RectTransform)dialoguePanel.transform;
+
+        UIThemeApplier.Panel(dialoguePanel.GetComponent<Image>(), UIAccent.Info, alpha: 0.94f);
+        UIThemeApplier.Place(panelRT, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 24f), DialoguePanelSize);
+        UIScreenFit.Apply(panelRT, DialoguePanelSize, 0.45f, 0.9f, capAtReferenceScale: true);
+
+        Vector2 top = new Vector2(0f, 1f), topRight = Vector2.one, bottomRight = new Vector2(1f, 0f);
+
+        // Header: NPC name on the left, loading hint + history + close on the right.
+        if (npcNameText != null)
+        {
+            UIThemeApplier.Text(npcNameText, UITextRole.Heading, keepColor: true);
+            npcNameText.fontStyle = FontStyles.Bold;
+            npcNameText.alignment = TextAlignmentOptions.MidlineLeft;
+            npcNameText.textWrappingMode = TextWrappingModes.NoWrap;
+            npcNameText.overflowMode = TextOverflowModes.Ellipsis;
+            UIThemeApplier.Place(npcNameText.rectTransform, top, topRight, new Vector2(0f, 1f),
+                new Vector2(ThemePadding, -14f), new Vector2(-(ThemePadding + 330f), HeaderButtonHeight));
+        }
+        if (closeButton != null)
+        {
+            UIThemeApplier.Button(closeButton, UIButtonKind.Secondary, "X");
+            UIThemeApplier.Place((RectTransform)closeButton.transform, topRight, topRight, topRight,
+                new Vector2(-16f, -14f), new Vector2(38f, HeaderButtonHeight));
+        }
+        if (historyButton != null)
+        {
+            UIThemeApplier.Button(historyButton, UIButtonKind.Secondary, "Historique");
+            UIThemeApplier.Place((RectTransform)historyButton.transform, topRight, topRight, topRight,
+                new Vector2(-62f, -14f), new Vector2(120f, HeaderButtonHeight));
+        }
+        if (loadingIndicator != null)
+        {
+            var loadingText = loadingIndicator.GetComponent<TMP_Text>();
+            if (loadingText != null)
+            {
+                UIThemeApplier.Text(loadingText, UITextRole.Small);
+                loadingText.fontStyle = FontStyles.Italic;
+                loadingText.alignment = TextAlignmentOptions.MidlineRight;
+                loadingText.textWrappingMode = TextWrappingModes.NoWrap;
+                loadingText.text = "réfléchit...";
+            }
+            // Same band as the header buttons: showing it never resizes the text area.
+            UIThemeApplier.Place((RectTransform)loadingIndicator.transform, topRight, topRight, topRight,
+                new Vector2(-190f, -14f), new Vector2(136f, HeaderButtonHeight));
+        }
+
+        // Reply text (moved into the scroll viewport by SetupScrollableText).
+        if (dialogueText != null)
+        {
+            UIThemeApplier.Text(dialogueText, UITextRole.Body);
+            dialogueText.lineSpacing = 4f;
+            dialogueText.paragraphSpacing = 6f;
+        }
+
+        // Bottom row: input field + send button; quest / delivery buttons take the same row.
+        if (playerInputField != null)
+        {
+            UIThemeApplier.InputField(playerInputField, UIAccent.Info, "Écrivez votre réponse ou votre question...");
+            // The scene field ships with « Tapez votre message... » as real text, not as placeholder.
+            playerInputField.text = "";
+            float right = ThemePadding + SendButtonWidth + 10f;
+            // Pivot centred: DialogueAutocomplete places its banner from the centre.
+            UIThemeApplier.Place((RectTransform)playerInputField.transform, Vector2.zero, bottomRight, new Vector2(0.5f, 0.5f),
+                new Vector2((ThemePadding - right) * 0.5f, InputRowY), new Vector2(-(ThemePadding + right), InputRowHeight));
+        }
+        PlaceRowButton(sendButton, UIButtonKind.Primary, "Envoyer", 0f, SendButtonWidth);
+        PlaceRowButton(acceptQuestButton, UIButtonKind.Primary, "Accepter  [A]", 0f, 180f);
+        PlaceRowButton(declineQuestButton, UIButtonKind.Secondary, "Refuser  [R]", 190f, 160f);
+        PlaceRowButton(deliverButton, UIButtonKind.Primary, null, 0f, 240f);
+
+        // Legacy buttons still in the scene (hidden): themed so they never stand out if re-enabled.
+        foreach (Button b in dialoguePanel.GetComponentsInChildren<Button>(true))
+        {
+            if (b == closeButton || b == historyButton || b == sendButton || b == acceptQuestButton
+                || b == declineQuestButton || b == deliverButton) continue;
+            UIThemeApplier.Button(b, UIButtonKind.Secondary);
+        }
+
+        ApplyHistoryTheme(theme);
+    }
+
+    /// <summary>Button on the bottom row, right-aligned; offset = distance from the right padding.</summary>
+    void PlaceRowButton(Button button, UIButtonKind kind, string label, float offsetFromRight, float width)
+    {
+        if (button == null) return;
+        UIThemeApplier.Button(button, kind, label);
+        var corner = new Vector2(1f, 0f);
+        UIThemeApplier.Place((RectTransform)button.transform, corner, corner, new Vector2(1f, 0.5f),
+            new Vector2(-(ThemePadding + offsetFromRight), InputRowY), new Vector2(width, InputRowHeight));
+    }
+
+    void ApplyHistoryTheme(UITheme theme)
+    {
+        if (historyPanel == null) return;
+        var rt = (RectTransform)historyPanel.transform;
+        UIThemeApplier.Panel(historyPanel.GetComponent<Image>(), UIAccent.Info);
+        UIScreenFit.Apply(rt, Vector2.zero, 0.85f, 0.9f, capAtReferenceScale: true);
+
+        if (closeHistoryButton != null) UIThemeApplier.Button(closeHistoryButton, UIButtonKind.Secondary, "X");
+        if (historyText != null) UIThemeApplier.Text(historyText, UITextRole.Body);
+        foreach (ScrollRect scroll in historyPanel.GetComponentsInChildren<ScrollRect>(true))
+            UIThemeApplier.ScrollView(scroll);
+        foreach (TMP_Text t in historyPanel.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (t == historyText || t.GetComponentInParent<Button>(true) != null) continue;
+            UIThemeApplier.Text(t, UITextRole.Title); // panel title
         }
     }
 
@@ -365,44 +503,7 @@ public class DialogueUI : MonoBehaviour
         if (existing != null && existing.GetComponent<Scrollbar>() != null)
             return existing.GetComponent<Scrollbar>();
 
-        GameObject barGO = new GameObject(scrollbarName, typeof(RectTransform));
-        RectTransform barRT = (RectTransform)barGO.transform;
-        barRT.SetParent(parent, false);
-        barRT.anchorMin = new Vector2(1f, 0f);
-        barRT.anchorMax = new Vector2(1f, 1f);
-        barRT.pivot = new Vector2(1f, 0.5f);
-        barRT.anchoredPosition = Vector2.zero;
-        barRT.sizeDelta = new Vector2(textScrollbarWidth, 0f);
-
-        Image track = barGO.AddComponent<Image>();
-        track.color = new Color(1f, 1f, 1f, 0.08f);
-
-        GameObject areaGO = new GameObject("Sliding Area", typeof(RectTransform));
-        RectTransform areaRT = (RectTransform)areaGO.transform;
-        areaRT.SetParent(barRT, false);
-        areaRT.anchorMin = Vector2.zero;
-        areaRT.anchorMax = Vector2.one;
-        areaRT.offsetMin = Vector2.zero;
-        areaRT.offsetMax = Vector2.zero;
-
-        GameObject handleGO = new GameObject("Handle", typeof(RectTransform));
-        RectTransform handleRT = (RectTransform)handleGO.transform;
-        handleRT.SetParent(areaRT, false);
-        handleRT.offsetMin = Vector2.zero;
-        handleRT.offsetMax = Vector2.zero;
-        Image handle = handleGO.AddComponent<Image>();
-        handle.color = new Color(1f, 1f, 1f, 0.45f);
-
-        Scrollbar scrollbar = barGO.AddComponent<Scrollbar>();
-        scrollbar.handleRect = handleRT;
-        scrollbar.targetGraphic = handle;
-        scrollbar.direction = Scrollbar.Direction.BottomToTop;
-        // Pas de navigation clavier : la barre ne doit pas voler le focus de l'input.
-        Navigation nav = scrollbar.navigation;
-        nav.mode = Navigation.Mode.None;
-        scrollbar.navigation = nav;
-
-        return scrollbar;
+        return UIThemeApplier.CreateVerticalScrollbar(parent, textScrollbarWidth, scrollbarName);
     }
 
     /// <summary>
@@ -484,6 +585,8 @@ public class DialogueUI : MonoBehaviour
         // Affiche le nom du NPC avec sa couleur (avant activation aussi).
         npcNameText.text = TextFormatter.FormatName(currentNPC.name);
         npcNameText.color = GetNPCColor(currentNPC.name);
+        // Top accent line in the NPC's colour: who is speaking reads at a glance.
+        UIThemeApplier.SetAccentColor((RectTransform)dialoguePanel.transform, npcNameText.color, top: true);
 
         if (UnifiedUIManager.Instance != null)
         {
@@ -542,10 +645,12 @@ public class DialogueUI : MonoBehaviour
             dialoguePanel.SetActive(true);
         }
         
+        Color errorColor = UITheme.Current.accentError;
         npcNameText.text = "ERREUR SYSTÈME";
-        npcNameText.color = Color.red;
-        
-        dialogueText.text = "<color=red>ERREUR API : Le système de dialogue IA n'est pas configuré correctement.\n\n" +
+        npcNameText.color = errorColor;
+        UIThemeApplier.SetAccentColor((RectTransform)dialoguePanel.transform, errorColor, top: true);
+
+        dialogueText.text = $"<color=#{UIThemeApplier.Hex(errorColor)}>ERREUR API : Le système de dialogue IA n'est pas configuré correctement.\n\n" +
                           "Vérifiez que la clé API OpenAI est configurée dans APIConfig.cs</color>";
         
         // Cache tous les boutons sauf fermer
@@ -609,11 +714,28 @@ public class DialogueUI : MonoBehaviour
         
         isCurrentlyDisplaying = false;
 
+        // Every line shown (welcome, player message, reply) is already in the
+        // NPC's history: the button must appear during the first conversation,
+        // not only when the player talks to the NPC again.
+        UpdateHistoryButtonVisibility();
+
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log($"[UI] Texte affiché: {coloredText}");
     }
     
     string ColorizeNPCText(string text)
     {
+        // The player's own line ("Vous: ...") in the muted theme colour.
+        const string playerPrefix = "Vous:";
+        if (text != null && text.StartsWith(playerPrefix))
+        {
+            string mutedHex = UIThemeApplier.Hex(UITheme.Current.textMuted);
+            text = $"<color=#{mutedHex}><b>Vous :</b></color>" + text.Substring(playerPrefix.Length);
+        }
+
+        // The header already shows who speaks: drop the leading « Name: » of
+        // the NPC's own line (the history keeps it, several speakers follow).
+        text = StripLeadingNPCName(text);
+
         if (currentNPC != null && text.Contains($"{currentNPC.name}:"))
         {
             string formattedName = TextFormatter.FormatName(currentNPC.name);
@@ -628,6 +750,34 @@ public class DialogueUI : MonoBehaviour
             return coloredText;
         }
         
+        return text;
+    }
+    
+    /// <summary>
+    /// Removes the « Name: » prefix (raw or formatted name, repeated if the
+    /// model echoed it) at the start of the current NPC's line.
+    /// </summary>
+    string StripLeadingNPCName(string text)
+    {
+        if (currentNPC == null || string.IsNullOrEmpty(text)) return text;
+        string raw = currentNPC.name + ":";
+        string formatted = TextFormatter.FormatName(currentNPC.name) + ":";
+        bool stripped = true;
+        while (stripped)
+        {
+            stripped = false;
+            string trimmed = text.TrimStart();
+            foreach (string prefix in new[] { raw, formatted })
+            {
+                if (trimmed.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)
+                    && trimmed.Length > prefix.Length)
+                {
+                    text = trimmed.Substring(prefix.Length).TrimStart();
+                    stripped = true;
+                    break;
+                }
+            }
+        }
         return text;
     }
     
@@ -738,7 +888,8 @@ public class DialogueUI : MonoBehaviour
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log($"[UI] Quêtes en attente de confirmation: {quests.Count}");
             
             // Affiche un message d'information
-            string questInfo = "\n\n--- MISSION PROPOSÉE ---\n";
+            string questHex = UIThemeApplier.Hex(UITheme.Current.accentQuest);
+            string questInfo = $"\n\n<color=#{questHex}><b>MISSION PROPOSÉE</b></color>\n";
             foreach (QuestToken quest in quests)
             {
                 // Phrase construite depuis les champs du token (zone réelle
@@ -747,7 +898,7 @@ public class DialogueUI : MonoBehaviour
                 // les mots de liaison (« Dans ») et affichait la zone brute.
                 questInfo += $"• {QuestTokenDetector.BuildDisplaySummary(quest)}\n";
             }
-            questInfo += "\nAcceptez-vous cette mission ?\n[A] Accepter - [R] Refuser";
+            questInfo += "\nAcceptez-vous cette mission ?";
             
             ShowText(currentFullText + questInfo);
         }
@@ -758,6 +909,8 @@ public class DialogueUI : MonoBehaviour
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log("[UI] ✅ Joueur accepte les quêtes");
         
         // Crée les quêtes
+        int proposed = pendingQuests.Count;
+        int created = 0;
         if (QuestManager.Instance != null)
         {
             foreach (QuestToken quest in pendingQuests)
@@ -765,6 +918,7 @@ public class DialogueUI : MonoBehaviour
                 bool success = QuestManager.Instance.CreateQuestFromToken(quest, questGiverName);
                 if (success)
                 {
+                    created++;
                     if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest)) Debug.Log($"[QUEST] ✅ Quête créée: {quest.description}");
 
                     // Log l'acceptation de la quête dans le Journal d'Aventure
@@ -778,7 +932,7 @@ public class DialogueUI : MonoBehaviour
         // REAFFICHE les éléments IA après acceptation
         SetAIElementsVisibility(true);
         
-        ShowText(currentNPC.name + ": Parfait ! Vos missions sont maintenant actives. Bonne chance !");
+        ShowText(currentNPC.name + ": " + AcceptanceMessage(proposed, created));
         
         // Reset le flag
         isSendingMessage = false;
@@ -791,6 +945,23 @@ public class DialogueUI : MonoBehaviour
         }
     }
     
+    /// <summary>
+    /// NPC line after [A]: reflects what QuestManager actually created (it
+    /// refuses duplicates), instead of always claiming every mission is active.
+    /// </summary>
+    static string AcceptanceMessage(int proposed, int created)
+    {
+        if (created <= 0)
+            return proposed > 1
+                ? "Ah... vous vous occupez déjà de tout cela, il me semble. Revenez me voir une fois ces missions terminées."
+                : "Ah... vous vous occupez déjà de cette mission, il me semble. Revenez me voir une fois qu'elle sera terminée.";
+        if (created < proposed)
+            return "Entendu. Certaines de ces missions sont déjà dans votre journal ; les autres sont maintenant actives. Bonne chance !";
+        return created > 1
+            ? "Parfait ! Vos missions sont maintenant actives. Bonne chance !"
+            : "Parfait ! Votre mission est maintenant active. Bonne chance !";
+    }
+
     void DeclineQuests()
     {
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log("[UI] ❌ Joueur refuse les quêtes");
@@ -827,7 +998,7 @@ public class DialogueUI : MonoBehaviour
         {
             if (npc.npcName == npcName)
             {
-                return npc.npcColor;
+                return UIThemeApplier.ReadableOnDark(npc.npcColor); // legible on the dark panel
             }
         }
         
@@ -894,11 +1065,8 @@ public class DialogueUI : MonoBehaviour
         {
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest)) Debug.Log($"[QUEST] 📦 Remise des objets via UI: {pendingFetchObjectName} x{pendingFetchQuantity}");
             
-            bool success = PlayerInventory.Instance.RemoveItem(
-                pendingFetchObjectName, 
-                pendingFetchQuantity, 
-                pendingFetchQuestId
-            );
+            // Objets de la quête d'abord, puis la viande chassée pour une quête de viande (FetchItems).
+            bool success = FetchItems.TryRemove(pendingFetchObjectName, pendingFetchQuantity, pendingFetchQuestId);
             
             if (success)
             {
@@ -956,8 +1124,9 @@ public class DialogueUI : MonoBehaviour
     
     void UpdateHistoryButtonVisibility()
     {
-        if (historyButton != null && AIDialogueManager.Instance != null)
+        if (historyButton != null && AIDialogueManager.Instance != null && currentNPC != null)
         {
+            // At least one line exchanged with this NPC, current conversation included.
             bool hasHistory = AIDialogueManager.Instance.HasSpokenToNPC(currentNPC.name);
             historyButton.gameObject.SetActive(hasHistory);
         }
@@ -981,13 +1150,15 @@ public class DialogueUI : MonoBehaviour
                     historyPanel.SetActive(true);
                 }
                 
-                string historyContent = $"<size=24><color=yellow>=== Historique avec {currentNPC.name} ===</color></size>\n\n";
-                
+                UITheme theme = UITheme.Current;
+                string historyContent = $"<size={theme.headingSize}><b>Historique avec <color=#{UIThemeApplier.Hex(GetNPCColor(currentNPC.name))}>{TextFormatter.FormatName(currentNPC.name)}</color></b></size>\n\n";
+                string separator = $"<color=#{UIThemeApplier.Hex(theme.textMuted)}60>────────────────────</color>\n";
+
                 for (int i = 0; i < history.messages.Count; i++)
                 {
                     string message = history.messages[i];
                     if (i > 0)
-                        historyContent += "─────────────────────\n";
+                        historyContent += separator;
                     historyContent += message + "\n\n";
                 }
                 

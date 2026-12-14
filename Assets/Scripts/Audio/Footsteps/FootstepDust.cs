@@ -9,6 +9,31 @@ public static class FootstepDust
 {
     static Material sharedMaterial;
 
+    /// <summary>
+    /// Soft round puff: URP Particles/Unlit, alpha-blended, with the procedural soft mist texture
+    /// (an untextured Sprites/Default particle is a hard square). Falls back to Sprites/Default.
+    /// </summary>
+    static Material SharedMaterial
+    {
+        get
+        {
+            if (sharedMaterial != null) return sharedMaterial;
+            Shader shader = Shader.Find(AmbienceParticles.ParticleShaderName);
+            if (shader != null)
+            {
+                sharedMaterial = new Material(shader) { name = "FootstepDust (runtime)" };
+                AmbienceParticles.ConfigureMaterial(sharedMaterial, false, 0f, 0f, 0f);
+                sharedMaterial.SetTexture("_BaseMap", AmbienceParticles.MistTexture);
+                sharedMaterial.SetColor("_BaseColor", Color.white);
+            }
+            else
+            {
+                sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+            }
+            return sharedMaterial;
+        }
+    }
+
     /// <summary>Creates a "FootstepParticles" child under <paramref name="parent"/> and configures it.</summary>
     public static ParticleSystem Create(Transform parent, float sizeScale, bool looping)
     {
@@ -21,9 +46,7 @@ public static class FootstepDust
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         if (renderer != null)
         {
-            if (sharedMaterial == null)
-                sharedMaterial = new Material(Shader.Find("Sprites/Default"));
-            renderer.sharedMaterial = sharedMaterial;
+            renderer.sharedMaterial = SharedMaterial;
         }
 
         Configure(particles, sizeScale, looping);
@@ -46,7 +69,7 @@ public static class FootstepDust
         main.loop = looping;
         main.startLifetime = 1f;
         main.startSpeed = 2f * sizeScale;
-        main.startSize = 0.1f * sizeScale;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.08f * sizeScale, 0.16f * sizeScale);
         main.startColor = Color.white;
         main.maxParticles = 100;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -66,8 +89,9 @@ public static class FootstepDust
         var sizeOverLifetime = particles.sizeOverLifetime;
         sizeOverLifetime.enabled = true;
         AnimationCurve sizeCurve = new AnimationCurve();
-        sizeCurve.AddKey(0f, 1f);
-        sizeCurve.AddKey(1f, 0f);
+        // Puffs spread a little, then thin out (alpha fades), rather than shrink to a dot.
+        sizeCurve.AddKey(0f, 0.7f);
+        sizeCurve.AddKey(1f, 1.4f);
         sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
 
         var colorOverLifetime = particles.colorOverLifetime;
@@ -75,7 +99,7 @@ public static class FootstepDust
         Gradient gradient = new Gradient();
         gradient.SetKeys(
             new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) }
+            new GradientAlphaKey[] { new GradientAlphaKey(0.45f, 0f), new GradientAlphaKey(0f, 1f) }
         );
         colorOverLifetime.color = gradient;
 

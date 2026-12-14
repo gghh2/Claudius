@@ -14,6 +14,14 @@ public static class QuestRewardScale
     public const int INTERACT = 50;
     public const int ESCORT = 100;
     public const int TREASURE = 200;
+    public const int OBSERVE = 70;
+
+    // Primes du carnet de faune (versées une seule fois : le carnet sait déjà
+    // ce qui est noté). Pas de prime pour un nouveau lieu ni une meilleure esquisse.
+    /// <summary>Première observation d'une espèce (à l'œil ou au scanner), comportements vus inclus.</summary>
+    public const int FAUNA_NEW_SPECIES = 15;
+    /// <summary>Comportement noté pour la première fois sur une espèce déjà connue.</summary>
+    public const int FAUNA_NEW_BEHAVIOUR = 5;
 
     /// <summary>
     /// Calcule la récompense d'une quête terminée. Retourne un montant
@@ -31,6 +39,7 @@ public static class QuestRewardScale
             case QuestType.INTERACT: return INTERACT;
             case QuestType.ESCORT:   return ESCORT;
             case QuestType.TREASURE: return TREASURE;
+            case QuestType.OBSERVE:  return OBSERVE;
             default:                 return 0;
         }
     }

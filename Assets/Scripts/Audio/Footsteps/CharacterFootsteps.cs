@@ -94,6 +94,14 @@ public class CharacterFootsteps : MonoBehaviour
     AudioSource audioSource;
     ParticleSystem dust;
 
+    /// <summary>
+    /// Raised on every footfall, before any audio range check (listeners such
+    /// as CreatureFootprints apply their own distance rules). Args: the foot
+    /// bone that touched down (null for a stride-based fallback step) and the
+    /// horizontal position of the step.
+    /// </summary>
+    public event System.Action<Transform, Vector3> Stepped;
+
     FootContactDetector footContacts;
     float distanceSinceStep;
     float timeSinceStep;
@@ -102,10 +110,6 @@ public class CharacterFootsteps : MonoBehaviour
     // set the public fields before the emitter is built with them.
     void Start()
     {
-        externalMotion = GetComponent<IFootstepMotionSource>();
-        if (externalMotion == null)
-            inferredMotion = new TransformMotionSource(transform, movingThreshold);
-
         if (soundBank == null)
             soundBank = FootstepSoundBank.LoadDefault();
         if (soundBank == null)
@@ -114,12 +118,35 @@ public class CharacterFootsteps : MonoBehaviour
             enabled = false;
             return;
         }
-        resolver = soundBank.Resolver;
 
-        if (feet != null && feet.Length > 0)
-            footContacts = new FootContactDetector(transform, feet, footContactFraction, minFootLift);
-
+        BuildRuntimeState();
         CreateEmitter();
+    }
+
+    /// <summary>
+    /// Plain C# helpers (motion source, surface resolver, foot detector). Also
+    /// rebuilt from LateUpdate if lost: a script recompile during Play mode
+    /// ("Recompile And Continue Playing") wipes them without calling Start again.
+    /// </summary>
+    void BuildRuntimeState()
+    {
+        externalMotion = GetComponent<IFootstepMotionSource>();
+        inferredMotion = externalMotion == null ? new TransformMotionSource(transform, movingThreshold) : null;
+        resolver = soundBank.Resolver;
+        footContacts = feet != null && feet.Length > 0
+            ? new FootContactDetector(transform, feet, footContactFraction, minFootLift)
+            : null;
+        ResetStepCycle();
+    }
+
+    /// <summary>Sets the animated foot bones at runtime (e.g. once a body model is built).</summary>
+    public void SetFeet(Transform[] footBones)
+    {
+        feet = footBones;
+        if (resolver != null) // already started: rebuild the foot detector now
+            footContacts = feet != null && feet.Length > 0
+                ? new FootContactDetector(transform, feet, footContactFraction, minFootLift)
+                : null;
     }
 
     void OnEnable()
@@ -155,6 +182,7 @@ public class CharacterFootsteps : MonoBehaviour
     {
         float deltaTime = Time.deltaTime;
         if (deltaTime <= 0f) return; // paused
+        if (resolver == null) BuildRuntimeState(); // lost to a domain reload
 
         float travelled;
         IFootstepMotionSource motion;
@@ -186,20 +214,21 @@ public class CharacterFootsteps : MonoBehaviour
             // securite (os figes hors champ : 1,5 foulee sans contact).
             Transform foot = footContacts.Tick(deltaTime);
             if (foot != null && timeSinceStep >= minStepInterval)
-                TriggerStep(foot.position);
+                TriggerStep(foot, foot.position);
             else if (distanceSinceStep >= strideLength * SizeScale * 1.5f)
-                TriggerStep(transform.position);
+                TriggerStep(null, transform.position);
             return;
         }
 
         if (distanceSinceStep >= strideLength * SizeScale && timeSinceStep >= minStepInterval)
-            TriggerStep(transform.position);
+            TriggerStep(null, transform.position);
     }
 
-    void TriggerStep(Vector3 at)
+    void TriggerStep(Transform foot, Vector3 at)
     {
         distanceSinceStep = 0f;
         timeSinceStep = 0f;
+        Stepped?.Invoke(foot, at);
         PlayStep(at);
     }
 
@@ -229,7 +258,7 @@ public class CharacterFootsteps : MonoBehaviour
             audioSource.PlayOneShot(clip, finalVolume);
         }
 
-        if (enableDust)
+        if (enableDust && FootstepSurfaceResolver.RaisesDust(surface))
             FootstepDust.Emit(dust, particlesPerStep, resolver.GetColor(surface));
 
         if (cameraShakeStrength > 0f)

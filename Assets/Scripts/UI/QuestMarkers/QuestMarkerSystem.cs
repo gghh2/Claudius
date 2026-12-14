@@ -41,6 +41,9 @@ public class QuestMarkerSystem : MonoBehaviour
     [SerializeField] private float markerSize = QuestSystemConfig.DefaultMarkerSize;
     [SerializeField] private Color markerColor = QuestSystemConfig.TrackedButtonColor;
     [SerializeField] private bool showDistance = true;
+    [Tooltip("Arrow pinned to the screen edge (with distance) when the target is off screen. " +
+             "Off by default: the top compass bar (CompassBar) shows off-screen targets.")]
+    [SerializeField] private bool showOffscreenArrow = false;
     [SerializeField] private bool enablePulse = true;
     [SerializeField] private float pulseSpeed = QuestSystemConfig.MarkerPulseSpeed;
     [SerializeField] private float pulseAmount = QuestSystemConfig.MarkerPulseAmount;
@@ -75,6 +78,11 @@ public class QuestMarkerSystem : MonoBehaviour
     
     void Update()
     {
+        // World-space hints must not draw over the UI: hidden while a blocking
+        // panel (journal, pause, save menu...) or the dialogue is open.
+        if (markerCanvas != null)
+            markerCanvas.enabled = !UnifiedUIManager.HudShouldHide(keepDuringDialogue: false);
+
         if (!IsSystemReady()) return;
         
         UpdateMarkers();
@@ -166,6 +174,19 @@ public class QuestMarkerSystem : MonoBehaviour
                 };
             }
         }
+        else if (ObserveQuestTarget.TryGet(activeQuest, player.position, out Vector3 observePos, out string place))
+        {
+            // OBSERVE « n'importe où » : point to where the species is now.
+            string species = FaunaSpeciesRegistry.TryParse(activeQuest.questData.objectName, out CreatureSpeciesId id)
+                ? FaunaSpeciesRegistry.DisplayName(id)
+                : TextFormatter.FormatName(activeQuest.questData.objectName);
+            targets["observe_" + activeQuest.questId] = new MarkerTarget
+            {
+                position = observePos,
+                displayName = place != null ? $"Observer : {species} ({place})" : $"Observer : {species}",
+                questType = activeQuest.questData.questType
+            };
+        }
 
         
         return targets;
@@ -214,6 +235,11 @@ public class QuestMarkerSystem : MonoBehaviour
     
     private bool HasActiveObjectives(ActiveQuest quest)
     {
+        // OBSERVE : aucun objet, la zone demandee reste l'objectif tant que
+        // l'observation n'est pas faite.
+        if (quest.questData.questType == QuestType.OBSERVE)
+            return quest.currentProgress < quest.questData.quantity;
+
         foreach (var obj in quest.spawnedObjects)
         {
             if (obj != null && obj.activeInHierarchy)
@@ -235,15 +261,17 @@ public class QuestMarkerSystem : MonoBehaviour
         // Recherche exacte d'abord
         foreach (var zone in allZones)
         {
-            if (zone.zoneName.Equals(zoneName, System.StringComparison.OrdinalIgnoreCase))
+            if (zone.MatchesId(zoneName)) // case-, accent- and separator-insensitive
                 return zone;
         }
         
         // Recherche partielle si pas de correspondance exacte
-        string normalizedSearch = zoneName.ToLower().Replace(" ", "_").Replace("-", "_");
+        string normalizedSearch = QuestTokenDetector.NormalizeForMatch(zoneName);
+        if (normalizedSearch.Length == 0) return null;
         foreach (var zone in allZones)
         {
-            string normalizedZone = zone.zoneName.ToLower().Replace(" ", "_").Replace("-", "_");
+            string normalizedZone = QuestTokenDetector.NormalizeForMatch(zone.zoneName);
+            if (normalizedZone.Length == 0) continue;
             if (normalizedZone.Contains(normalizedSearch) || normalizedSearch.Contains(normalizedZone))
                 return zone;
         }
@@ -256,17 +284,19 @@ public class QuestMarkerSystem : MonoBehaviour
         switch (quest.questData.questType)
         {
             case QuestType.FETCH:
-                return $"Collecter dans {zone.zoneName}";
+                return $"Collecter dans {zone.DisplayName}";
             case QuestType.DELIVERY:
-                return $"Livraison dans {zone.zoneName}";
+                return $"Livraison dans {zone.DisplayName}";
             case QuestType.EXPLORE:
-                return $"Explorer {zone.zoneName}";
+                return $"Explorer {zone.DisplayName}";
             case QuestType.TALK:
-                return $"Discussion dans {zone.zoneName}";
+                return $"Discussion dans {zone.DisplayName}";
             case QuestType.INTERACT:
-                return $"Interaction dans {zone.zoneName}";
+                return $"Interaction dans {zone.DisplayName}";
+            case QuestType.OBSERVE:
+                return $"Observer : {zone.DisplayName}";
             default:
-                return zone.zoneName;
+                return zone.DisplayName;
         }
     }
     
@@ -399,7 +429,7 @@ public class QuestMarkerSystem : MonoBehaviour
                          screenPos.y > edgeOffset && screenPos.y < Screen.height - edgeOffset &&
                          screenPos.z > 0;
         
-        if (isOnScreen)
+        if (isOnScreen || !showOffscreenArrow)
         {
             marker.gameObject.SetActive(false);
             return;
@@ -455,6 +485,13 @@ public class QuestMarkerSystem : MonoBehaviour
             if (marker.distanceText != null)
                 marker.distanceText.text = $"{target.displayName}\n{Mathf.RoundToInt(distance)}m";
             marker.gameObject.SetActive(true);
+            return;
+        }
+
+        // Off-screen target: the compass bar takes over unless the edge arrow is enabled.
+        if (!showOffscreenArrow)
+        {
+            marker.gameObject.SetActive(false);
             return;
         }
 

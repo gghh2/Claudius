@@ -120,6 +120,7 @@ public class QuestManager : MonoBehaviour
             if (transform.parent != null) transform.SetParent(null);
             DontDestroyOnLoad(gameObject);
             InitializeAudioSource();
+            FaunaNotebook.Observed += OnFaunaObserved;
         }
         else
         {
@@ -145,7 +146,27 @@ public class QuestManager : MonoBehaviour
     /// </summary>
     public bool CreateQuestFromToken(QuestToken token, string giverNPCName)
     {
+        // Deduplication guard for NEW quests only (the 3-argument overload is
+        // the save reload path: it restores what was saved, as is).
+        ActiveQuest duplicate = FindEquivalentActiveQuest(token, giverNPCName);
+        if (duplicate != null)
+        {
+            Debug.LogWarning($"[QUEST] Quête refusée (doublon) : « {token.description} » de {giverNPCName} " +
+                             $"≡ « {duplicate.questData.description} » de {duplicate.giverNPCName}");
+            if (NotificationManager.Instance != null)
+                NotificationManager.Instance.ShowInfo(
+                    $"Mission déjà en cours : {TextFormatter.FormatDescription(duplicate.questData.description)}");
+            return false;
+        }
         return CreateQuestFromToken(token, giverNPCName, 0);
+    }
+
+    /// <summary>
+    /// Active quest equivalent to this token (see <see cref="QuestEquivalence"/>), else null.
+    /// </summary>
+    public ActiveQuest FindEquivalentActiveQuest(QuestToken token, string giverNPCName)
+    {
+        return QuestEquivalence.FindEquivalent(activeQuests, token, giverNPCName);
     }
     
     /// <summary>
@@ -173,9 +194,28 @@ public class QuestManager : MonoBehaviour
                 string title = TextFormatter.FormatDescription(token.description);
                 NotificationManager.Instance.ShowSuccess($"Nouvelle mission : {title}");
             }
+
+            if (initialProgress == 0)
+                LendShovelForTreasure(newQuest);
         }
 
         return success;
+    }
+
+    // A TREASURE dig needs the shovel (QuestObject): a player without one gets it from
+    // the quest-giver, for good, so a broke player is never stuck. Shops still sell it.
+    void LendShovelForTreasure(ActiveQuest quest)
+    {
+        if (quest.questData.questType != QuestType.TREASURE) return;
+        PlayerEquipment equipment = PlayerEquipment.Instance;
+        if (equipment == null || !equipment.Grant(EquipmentCatalog.DiggingShovel)) return;
+
+        if (NotificationManager.Instance != null)
+        {
+            string giver = string.IsNullOrEmpty(quest.giverNPCName)
+                ? "Le donneur de quête" : TextFormatter.FormatName(quest.giverNPCName);
+            NotificationManager.Instance.ShowInfo($"{giver} vous prête une pelle de fouille");
+        }
     }
     
     bool CanCreateNewQuest()
@@ -206,6 +246,8 @@ public class QuestManager : MonoBehaviour
                 return CreateEscortQuest(quest);
             case QuestType.TREASURE:
                 return CreateTreasureQuest(quest);
+            case QuestType.OBSERVE:
+                return CreateObserveQuest(quest);
             default:
                 Debug.LogError($"Type de quête non supporté: {quest.questData.questType}");
                 return false;
@@ -442,7 +484,7 @@ public class QuestManager : MonoBehaviour
             // Si c'est un NPC interactif
             if (terminal.GetComponent<NPC>() != null)
             {
-                string description = "Un terminal ou objet interactif pour votre quête.";
+                string description = "Un objet à examiner pour votre quête.";
                 QuestManagerHelper.ConfigureNPCComponent(terminal, token.objectName, 
                     QuestSystemConfig.InteractNPCRole, description, debugMode);
             }
@@ -459,6 +501,21 @@ public class QuestManager : MonoBehaviour
         return CreateTalkQuest(quest);
     }
 
+    /// <summary>
+    /// OBSERVE : rien a faire apparaitre. La zone (facultative) sert au
+    /// marqueur ; la completion vient du carnet de faune (OnFaunaObserved).
+    /// </summary>
+    bool CreateObserveQuest(ActiveQuest quest)
+    {
+        if (!string.IsNullOrEmpty(quest.questData.zoneName))
+        {
+            QuestZone zone = QuestZone.FindById(quest.questData.zoneName);
+            if (zone != null) quest.SetTargetZone(zone);
+        }
+        debugMode.LogQuest("[QUEST] Quête OBSERVE : {0}", quest.questData.description);
+        return true;
+    }
+
     bool CreateTreasureQuest(ActiveQuest quest)
     {
         QuestToken token = quest.questData;
@@ -471,11 +528,13 @@ public class QuestManager : MonoBehaviour
             return false;
         }
 
-        // Choisit une zone supportant les markers, au hasard, pour servir
-        // d'enveloppe géographique au tirage du point de spawn.
-        QuestZone hostZone = QuestZoneManager.Instance != null
-            ? QuestZoneManager.Instance.GetRandomZoneForObject(QuestObjectType.Marker)
-            : null;
+        // Reloaded quest: keep its saved zone (a fresh random zone would point the
+        // HUD away from the restored dig spot). New quest: a random zone that
+        // supports markers is the envelope for the spawn point.
+        QuestZone hostZone = !string.IsNullOrEmpty(token.zoneName) ? QuestZone.FindById(token.zoneName) : null;
+        if (hostZone != null && !hostZone.supportedObjects.Contains(QuestObjectType.Marker)) hostZone = null;
+        if (hostZone == null && QuestZoneManager.Instance != null)
+            hostZone = QuestZoneManager.Instance.GetRandomZoneForObject(QuestObjectType.Marker);
 
         if (hostZone == null)
         {
@@ -483,9 +542,16 @@ public class QuestManager : MonoBehaviour
             return false;
         }
 
-        quest.SetTargetZone(hostZone);
-
         GameObject marker = hostZone.SpawnQuestObject(markerPrefab, QuestObjectType.Marker);
+        if (marker == null && QuestZoneManager.Instance != null)
+        {
+            // The saved zone has no usable spawn point (e.g. all in water): any marker
+            // zone will do — a reload moves the spot back and re-anchors the zone.
+            hostZone = QuestZoneManager.Instance.GetRandomZoneForObject(QuestObjectType.Marker);
+            if (hostZone != null) marker = hostZone.SpawnQuestObject(markerPrefab, QuestObjectType.Marker);
+        }
+        if (hostZone != null) quest.SetTargetZone(hostZone);
+
         if (marker != null)
         {
             QuestManagerHelper.ConfigureQuestObject(marker, quest, token.objectName, QuestObjectType.Marker);
@@ -495,6 +561,37 @@ public class QuestManager : MonoBehaviour
         return false;
     }
     
+    /// <summary>
+    /// Save restore: the dig spot was moved back to its saved position — the
+    /// quest's target zone becomes the zone holding it (heals saves where the two
+    /// had drifted apart). No-op for other quest types.
+    /// </summary>
+    public void AnchorTreasureZoneOnDigSpot(ActiveQuest quest)
+    {
+        if (quest == null || quest.questData.questType != QuestType.TREASURE) return;
+        GameObject spot = quest.spawnedObjects.FirstOrDefault(o => o != null);
+        if (spot == null) return;
+
+        QuestZone best = null;
+        float bestScore = float.MaxValue;
+        foreach (QuestZone zone in FindObjectsByType<QuestZone>(FindObjectsSortMode.None))
+        {
+            if (!zone.supportedObjects.Contains(QuestObjectType.Marker)) continue;
+            // Distance to the zone's edge: a spot inside a zone scores <= 0.
+            float score = Vector3.Distance(zone.transform.position, spot.transform.position) - zone.spawnRadius;
+            if (score < bestScore) { bestScore = score; best = zone; }
+        }
+        if (best == null || best == quest.GetTargetZone()) return;
+
+        quest.SetTargetZone(best);
+        if (QuestJournal.Instance != null)
+        {
+            JournalQuest journalQuest = QuestJournal.Instance.GetQuest(quest.questId);
+            if (journalQuest != null) journalQuest.zoneName = QuestZone.DisplayNameFor(best.zoneName);
+        }
+        debugMode.LogQuest("[TREASURE] Zone recalée sur le lieu de fouille : {0}", best.zoneName);
+    }
+
     #endregion
     
     #region Quest Events
@@ -586,6 +683,29 @@ public class QuestManager : MonoBehaviour
             }
 
             CompleteQuest(quest);
+        }
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) FaunaNotebook.Observed -= OnFaunaObserved;
+    }
+
+    /// <summary>
+    /// Observation enregistree dans le carnet de faune : remplit les quetes
+    /// OBSERVE correspondantes. Le joueur va ensuite les rendre au donneur (F).
+    /// </summary>
+    void OnFaunaObserved(FaunaObservation observation)
+    {
+        foreach (ActiveQuest quest in activeQuests.ToList())
+        {
+            if (quest.isCompleted || quest.questData.questType != QuestType.OBSERVE) continue;
+            if (quest.currentProgress >= quest.questData.quantity) continue;
+            if (!ObserveQuestRules.Matches(quest.questData, observation)) continue;
+
+            quest.currentProgress = quest.questData.quantity;
+            debugMode.LogQuest("[QUEST] Observation accomplie : {0}", quest.questData.description);
+            UpdateQuestProgress(quest);
         }
     }
     
@@ -790,7 +910,8 @@ public class QuestManager : MonoBehaviour
     
     void PlaySound(AudioClip clip, float volume)
     {
-        if (clip != null && audioSource != null)
+        // Quests rebuilt from a save are not new: no sound (one per quest otherwise).
+        if (clip != null && audioSource != null && !RestoreScope.Active)
         {
             audioSource.PlayOneShot(clip, volume);
         }

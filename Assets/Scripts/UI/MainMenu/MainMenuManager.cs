@@ -46,6 +46,9 @@ public class MainMenuManager : MonoBehaviour
         
         // Setup buttons
         SetupButtons();
+
+        // Themed options page (same screen as the pause menu options); « Retour » / Échap.
+        OptionsScreen.Attach(optionsPanel, ShowMainMenu, handleEscape: true);
         
         // Check if continue is available - with delay to ensure SaveGameManager is ready
         StartCoroutine(UpdateContinueButtonDelayed());
@@ -276,8 +279,7 @@ public class MainMenuManager : MonoBehaviour
         if (optionsPanel != null)
         {
             mainMenuPanel.SetActive(false);
-            optionsPanel.SetActive(true);
-            SetupBackButton(optionsPanel);
+            optionsPanel.SetActive(true); // OptionsScreen owns its « Retour » button
         }
     }
     
@@ -370,18 +372,23 @@ public class MainMenuManager : MonoBehaviour
         if (creditsPanel != null)
             creditsPanel.SetActive(false);
             
-        // Show loading screen
+        // Themed loading screen (persists into the Game scene; GameLoadingManager
+        // hides it once the save is applied). The scene's legacy LoadingScreen stays hidden.
         if (loadingScreen != null)
+            loadingScreen.SetActive(false);
+        if (loadingBar != null)
+            loadingBar.value = 0f;
+        if (loadingText != null)
+            loadingText.text = "";
+        if (isNewGame || string.IsNullOrEmpty(saveToLoad))
         {
-            loadingScreen.SetActive(true);
-            if (loadingBar != null)
-                loadingBar.value = 0f;
-            if (loadingText != null)
-                loadingText.text = "Loading...";
+            LoadingScreenUI.Show("Nouvelle partie", "Arrivée à la colonie");
+            ControlsHintUI.Show();
         }
         else
         {
-            Debug.LogError("[MainMenu] LoadingScreen reference is missing!");
+            SaveSlotInfo slot = SaveSlotInfo.Read(saveToLoad);
+            LoadingScreenUI.Show(slot.Title, slot.DetailsLine());
         }
         
         // Small delay for UI feedback
@@ -404,11 +411,8 @@ public class MainMenuManager : MonoBehaviour
             timer += Time.unscaledDeltaTime;
             float progress = Mathf.Clamp01(asyncLoad.progress / 0.9f);
 
-            if (loadingBar != null)
-                loadingBar.value = progress;
-            
-            if (loadingText != null)
-                loadingText.text = $"Loading... {(progress * 100f):F0}%";
+            // The last part of the bar is kept for the Game scene start-up (see LoadingScreenUI).
+            LoadingScreenUI.SetProgress(progress * 0.85f, $"Chargement du monde...  {(progress * 100f):F0} %");
             
             // Allow scene activation when ready
             if (asyncLoad.progress >= 0.9f)

@@ -61,6 +61,16 @@ public class QuestObject : MonoBehaviour
     public float digDuration = 2.5f;
     private bool isDigging = false;
     private float digTimer = 0f;
+    private Vector3 digBaseScale = Vector3.one;
+    private float digBaseRadius = -1f;
+    private float nextShovelWarning;
+    private static int digSiteFrame = -10;
+
+    /// <summary>
+    /// The player stands at a treasure marker that is not dug up yet (this frame or the last):
+    /// E belongs to the dig there (WaterDrinkInteraction steps aside).
+    /// </summary>
+    public static bool PlayerAtDigSite => Time.frameCount - digSiteFrame <= 1;
 
     [Header("Rendez-vous (heure requise)")]
     [Tooltip("Si >= 0 : la quête EXPLORE / TREASURE ne progresse QUE si l'heure " +
@@ -381,8 +391,22 @@ public class QuestObject : MonoBehaviour
             }
         }
         
+        // First person: only the object under the reticle takes E, and its prompt line
+        // replaces the overhead label (huge at arm's length). A delivery target that is an
+        // NPC is offered by the NPC itself.
+        bool firstPerson = InteractionAim.FirstPerson;
+        bool usable = playerInRange && !isCollected && objectType != QuestObjectType.Marker;
+        if (usable && firstPerson && GetComponent<NPC>() == null)
+            InteractionAim.Offer(this, $"{GetActionText()} : {TextFormatter.FormatName(objectName)} (E)");
+        if (nameDisplay != null)
+        {
+            // Markers keep their label: exploration progress, dig prompt and progress.
+            bool showLabel = !(firstPerson && playerInRange && objectType != QuestObjectType.Marker);
+            if (nameDisplay.activeSelf != showLabel) nameDisplay.SetActive(showLabel);
+        }
+
         // Interaction normale pour les autres types d'objets
-        if (playerInRange && Input.GetKeyDown(KeyCode.E) && !isCollected && objectType != QuestObjectType.Marker)
+        if (usable && Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField() && InteractionAim.IsTarget(this))
         {
             if (debugMode)
                 Debug.Log($"🎯 Tentative d'interaction avec {objectName}");
@@ -449,23 +473,54 @@ public class QuestObject : MonoBehaviour
         // Phase 1 : pas encore commencé à creuser → prompt 'E pour creuser'.
         if (!isDigging)
         {
+            // Digging needs the shovel (EquipmentCatalog.DiggingShovel, sold in the shops).
+            bool hasShovel = PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(EquipmentCatalog.DiggingShovel);
+
+            // The site must be looked at (BUG-20261214-140845): under the reticle in first
+            // person, roughly in front of the view in third person. Otherwise only its name.
+            InteractionAim.Offer(this, null);
+            bool lookedAt = InteractionAim.IsTarget(this) && InteractionAim.IsFacing(transform.position);
+            if (!lookedAt)
+            {
+                if (nameText != null)
+                {
+                    nameText.text = formattedName;
+                    nameText.color = Color.yellow;
+                    nameText.fontSize = fontSize;
+                }
+                return;
+            }
+            digSiteFrame = Time.frameCount; // E belongs to the dig here, not to the water
+
             if (nameText != null)
             {
-                nameText.text = $"{formattedName}\nAppuyer sur E pour creuser";
-                nameText.color = Color.yellow;
+                nameText.text = hasShovel
+                    ? $"{formattedName}\nAppuyer sur E pour creuser"
+                    : $"{formattedName}\nIl faut une pelle de fouille pour creuser";
+                nameText.color = hasShovel ? Color.yellow : new Color(1f, 0.6f, 0.3f);
                 nameText.fontSize = fontSize * 1.2f;
             }
 
-            if (Input.GetKeyDown(KeyCode.E))
+            if (Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField())
             {
+                if (!hasShovel)
+                {
+                    if (NotificationManager.Instance != null && Time.time >= nextShovelWarning)
+                        NotificationManager.Instance.ShowWarning("Vous n'avez pas de pelle de fouille : un marchand en vend.");
+                    nextShovelWarning = Time.time + 2f;
+                    return;
+                }
                 isDigging = true;
                 digTimer = 0f;
+                digBaseScale = transform.localScale;
+                if (triggerCollider != null) digBaseRadius = triggerCollider.radius;
                 if (debugMode) Debug.Log($"⛏️ Début du creusement : {objectName}");
             }
             return;
         }
 
         // Phase 2 : creusement en cours, on freine le joueur par retour visuel.
+        digSiteFrame = Time.frameCount;
         digTimer += Time.deltaTime;
         float progress = Mathf.Clamp01(digTimer / digDuration);
 
@@ -488,13 +543,32 @@ public class QuestObject : MonoBehaviour
             // L'offset est appliqué via material, pas la transform, pour ne pas
             // perturber les colliders ; ici on fait un léger scale-down.
             float s = Mathf.Lerp(1f, 0.4f, progress);
-            transform.localScale = new Vector3(s, Mathf.Lerp(1f, 0.2f, progress), s);
+            float sy = Mathf.Lerp(1f, 0.2f, progress);
+            transform.localScale = Vector3.Scale(digBaseScale, new Vector3(s, sy, s));
+            // The trigger must NOT shrink with the marker, or the player "leaves" it and the
+            // dig resets (BUG-20261214-094503): counter-scale it.
+            KeepTriggerSize(s, sy);
         }
 
         if (digTimer >= digDuration)
         {
             if (debugMode) Debug.Log($"⛏️ TRÉSOR DÉTERRÉ : {objectName}");
             ExploreMarker();
+        }
+    }
+
+    /// <summary>Counter-scales the trigger while the marker shrinks (dig), so its world size stays the same.</summary>
+    void KeepTriggerSize(float s, float sy)
+    {
+        if (triggerCollider == null) return;
+        if (triggerCollider.transform != transform)
+        {
+            triggerCollider.transform.localScale = new Vector3(1f / s, 1f / sy, 1f / s);
+        }
+        else if (digBaseRadius > 0f)
+        {
+            // Trigger on the marker itself: a sphere scales with the largest axis (s here).
+            triggerCollider.radius = digBaseRadius / s;
         }
     }
 
@@ -863,8 +937,9 @@ public class QuestObject : MonoBehaviour
                 {
                     isDigging = false;
                     digTimer = 0f;
-                    // Restaure l'échelle d'origine.
-                    transform.localScale = Vector3.one;
+                    // Restaure l'échelle d'origine (et celle du trigger).
+                    transform.localScale = digBaseScale;
+                    KeepTriggerSize(1f, 1f);
                     if (debugMode) Debug.Log($"📤 Creusement interrompu pour {objectName}");
                 }
 

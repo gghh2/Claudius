@@ -17,8 +17,10 @@ public class DevConsole : MonoBehaviour
 
     [Tooltip("Touche principale d'ouverture.")]
     [SerializeField] KeyCode toggleKey = KeyCode.BackQuote;
+    // F11, not F12: F12 toggles the master debug mode (GlobalDebugManager).
+    // Renamed field so the F12 value serialized in Game.unity is dropped.
     [Tooltip("Touche alternative (souvent + fiable que BackQuote selon le clavier).")]
-    [SerializeField] KeyCode altToggleKey = KeyCode.F12;
+    [SerializeField] KeyCode altConsoleKey = KeyCode.F11;
     [SerializeField] int historyLines = 20;
 
     /// <summary>
@@ -69,7 +71,7 @@ public class DevConsole : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(toggleKey) || Input.GetKeyDown(altToggleKey))
+        if (Input.GetKeyDown(toggleKey) || Input.GetKeyDown(altConsoleKey))
         {
             // Si on est en train de taper dans un autre InputField (dialogue
             // IA, recherche...), on n'ouvre pas la console. Mais on accepte
@@ -227,7 +229,7 @@ public class DevConsole : MonoBehaviour
 
         commands["give"] = a =>
         {
-            if (a.Length < 2) { Print("Usage : give credits N | give item NAME [qty]"); return; }
+            if (a.Length < 2) { Print("Usage : give credits N | give item NAME [qty] | give equip ID|all"); return; }
             if (a[0].Equals("credits", StringComparison.OrdinalIgnoreCase))
             {
                 if (!int.TryParse(a[1], out int n)) { Print("Quantité invalide"); return; }
@@ -241,7 +243,18 @@ public class DevConsole : MonoBehaviour
                 PlayerInventory.Instance.AddItem(a[1], qty, "");
                 Print($"+{qty}x {a[1]}");
             }
-            else Print("Sous-commande inconnue (credits | item)");
+            else if (a[0].Equals("equip", StringComparison.OrdinalIgnoreCase))
+            {
+                if (PlayerEquipment.Instance == null) { Print("PlayerEquipment absent"); return; }
+                if (a[1].Equals("all", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var def in EquipmentCatalog.All) PlayerEquipment.Instance.Grant(def.id);
+                    Print("Tout l'équipement accordé");
+                }
+                else if (PlayerEquipment.Instance.Grant(a[1])) Print($"+ équipement {a[1]}");
+                else Print($"Inconnu ou déjà possédé : {a[1]} (ids : {string.Join(", ", EquipmentCatalog.All.Select(d => d.id))})");
+            }
+            else Print("Sous-commande inconnue (credits | item | equip)");
         };
 
         commands["settime"] = a =>
@@ -253,6 +266,109 @@ public class DevConsole : MonoBehaviour
             int m = hm.Length > 1 && int.TryParse(hm[1], out int mm) ? mm : 0;
             GameClock.Instance.LoadSaveData(new GameClockSaveData { totalMinutes = h * 60 + m });
             Print($"Heure : {GameClock.Instance.FormatNow()}");
+        };
+
+        // Time skip (TimeSkipDirector): "skip 8" = H panel without the panel; "skip 8 instant" = no lapse, no fade.
+        commands["skip"] = a =>
+        {
+            if (TimeSkipDirector.Instance == null) { Print("TimeSkipDirector absent (scène Game uniquement)"); return; }
+            float h;
+            if (a.Length == 0 || !float.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out h) || h <= 0f)
+            { Print("Usage : skip HEURES [instant]"); return; }
+            bool instant = a.Length > 1 && a[1].Equals("instant", StringComparison.OrdinalIgnoreCase);
+            if (instant) TimeSkipDirector.Instance.SkipInstant(h);
+            else TimeSkipDirector.Instance.Begin(TimeSkipKind.Debug, h);
+            Print($"Saut de {h} h demandé -> {GameClock.Instance?.FormatNow()}");
+        };
+
+        // ===== Survie (SPEC_survie P2) =====
+        commands["vitals"] = _ =>
+        {
+            var v = PlayerVitals.Instance;
+            if (v == null) { Print("PlayerVitals absent"); return; }
+            var n = v.Needs;
+            Print($"PV {v.Health:F0} | faim {n.satiety:F0} | soif {n.hydration:F0} | énergie {n.energy:F0} | gourde {v.FlaskCharges}/{PlayerVitals.FlaskMaxCharges} | " +
+                  $"difficulté {SurvivalSettings.Label(SurvivalSettings.Difficulty)} | repos {(v.HasRestPoint ? v.RestPoint.ToString() : "aucun")}");
+        };
+        commands["needs"] = a =>
+        {
+            var v = PlayerVitals.Instance;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var f = System.Globalization.NumberStyles.Float;
+            if (v == null || a.Length < 3
+                || !float.TryParse(a[0], f, inv, out float sat) || !float.TryParse(a[1], f, inv, out float hyd) || !float.TryParse(a[2], f, inv, out float en))
+            { Print("Usage : needs FAIM SOIF ENERGIE [PV]   (0-100, 100 = bien)"); return; }
+            float hp = a.Length > 3 && float.TryParse(a[3], f, inv, out float h) ? h : -1f;
+            v.DebugSet(sat, hyd, en, hp);
+            Print($"Besoins : {sat} / {hyd} / {en}" + (hp >= 0f ? $", PV {hp}" : ""));
+        };
+        commands["hurt"] = a =>
+        {
+            var v = PlayerVitals.Instance;
+            if (v == null || a.Length == 0 || !float.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float d))
+            { Print("Usage : hurt PV"); return; }
+            v.TakeDamage(d, DamageCause.Other);
+            Print($"-{d} PV -> {v.Health:F0}");
+        };
+        commands["vitalspeed"] = a =>
+        {
+            if (a.Length == 0 || !float.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float r) || r < 0f)
+            { Print("Usage : vitalspeed N (1 = normal, 60 = une heure de besoins par minute de jeu)"); return; }
+            PlayerVitals.DebugRate = r;
+            Print($"Besoins x{r}");
+        };
+        commands["difficulty"] = a =>
+        {
+            if (a.Length == 0) { Print($"Difficulté : {SurvivalSettings.Label(SurvivalSettings.Difficulty)} (detente | normal | rude)"); return; }
+            string d = a[0].ToLowerInvariant();
+            SurvivalSettings.Difficulty = d.StartsWith("d") ? SurvivalDifficulty.Detente : d.StartsWith("r") ? SurvivalDifficulty.Rude : SurvivalDifficulty.Normal;
+            Print($"Difficulté : {SurvivalSettings.Label(SurvivalSettings.Difficulty)}");
+        };
+        commands["hudsurvie"] = a =>
+        {
+            SurvivalHUD.AlwaysShow = a.Length > 0 && (a[0] == "on" || a[0] == "toujours" || a[0] == "1");
+            Print(SurvivalHUD.AlwaysShow ? "Jauges toujours affichées" : "Jauges affichées sous 75 %");
+        };
+
+        // ===== Chasse (SPEC_survie P3) =====
+        commands["armes"] = _ =>
+        {
+            if (PlayerEquipment.Instance == null || PlayerInventory.Instance == null) { Print("Equipement / inventaire absent"); return; }
+            foreach (var w in WeaponCatalog.Weapons) PlayerEquipment.Instance.Grant(w.id);
+            PlayerInventory.Instance.AddItem(WeaponCatalog.Arrow, 20, "");
+            PlayerInventory.Instance.AddItem(WeaponCatalog.Cartridge, 20, "");
+            Print("4 armes, 20 flèches, 20 cartouches");
+        };
+        commands["arme"] = a =>
+        {
+            var pw = PlayerWeapon.Instance;
+            if (pw == null) { Print("PlayerWeapon absent"); return; }
+            if (a.Length == 0) { Print("En main : " + (pw.Equipped != null ? pw.Equipped.id : "rien") + "   (arme 1-4 | ID | aucune)"); return; }
+            WeaponDefinition w = int.TryParse(a[0], out int slot) ? WeaponCatalog.BySlot(slot) : WeaponCatalog.Get(a[0]);
+            if (w == null) { pw.Equip(null); Print("Mains libres"); return; }
+            PlayerEquipment.Instance?.Grant(w.id);
+            Print(pw.Equip(w.id) ? "En main : " + w.displayName : "Impossible");
+        };
+        commands["gibier"] = a =>
+        {
+            var p = GameObject.FindGameObjectWithTag("Player");
+            if (p == null) { Print("Joueur absent"); return; }
+            CreatureLife best = null; float bestD = float.MaxValue;
+            foreach (var l in CreatureLife.Active)
+            {
+                if (l == null || l.IsDead || !l.IsBound) continue;
+                float d = Vector3.Distance(l.transform.position, p.transform.position);
+                if (d < bestD) { bestD = d; best = l; }
+            }
+            if (best == null) { Print("Aucun animal vivant"); return; }
+            float dmg = 0f;
+            if (a.Length > 0 && float.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dmg) && dmg > 0f)
+            {
+                StrikeResult r = WeaponHits.Strike(best, best.transform.position + Vector3.up, p.transform.position, dmg, false, p.GetComponent<PlayerHuntTarget>());
+                Print($"{best.Species} à {bestD:F0} m : -{dmg} -> {r}");
+                return;
+            }
+            Print($"{best.Species} à {bestD:F0} m, santé {best.Record.health:F2}, état {(best.Brain != null ? best.Brain.CurrentState.ToString() : "?")}   (gibier DEGATS pour le blesser)");
         };
 
         commands["setspeed"] = a =>
@@ -269,9 +385,9 @@ public class DevConsole : MonoBehaviour
             if (a.Length == 0) { Print("Usage : teleport ZONE_NAME"); return; }
             var go = GameObject.FindGameObjectWithTag("Player");
             if (go == null) { Print("Player introuvable"); return; }
-            string query = string.Join(" ", a).ToLowerInvariant();
+            string query = QuestTokenDetector.NormalizeForMatch(string.Join(" ", a)); // accent-insensitive
             var zones = UnityEngine.Object.FindObjectsByType<QuestZone>(FindObjectsSortMode.None);
-            var match = zones.FirstOrDefault(z => z.zoneName.ToLowerInvariant().Contains(query));
+            var match = zones.FirstOrDefault(z => QuestTokenDetector.NormalizeForMatch(z.zoneName).Contains(query));
             if (match == null) { Print($"Zone '{query}' non trouvée"); return; }
             var cc = go.GetComponent<CharacterController>();
             if (cc != null) cc.enabled = false;
@@ -286,6 +402,46 @@ public class DevConsole : MonoBehaviour
             foreach (var q in QuestJournal.Instance.GetActiveQuests())
                 Print($"  [active] {q.questId.Substring(0, Mathf.Min(6, q.questId.Length))} — {q.questTitle} ({q.GetProgressText()})");
         };
+
+        // fauna            : observe la creature connue la plus proche (carnet de faune)
+        // fauna clear      : vide le carnet
+        // fauna quest TOKEN: cree une quete OBSERVE (ex. fauna quest velociraptor:wilderness:boit),
+        //                    donnee par le PNJ le plus proche
+        commands["fauna"] = a =>
+        {
+            if (FaunaNotebook.Instance == null) { Print("FaunaNotebook absent"); return; }
+            if (a.Length == 0) { Print(FaunaNotebook.Instance.DevObserveNearest()); return; }
+            if (a[0].Equals("clear", StringComparison.OrdinalIgnoreCase)) { FaunaNotebook.Instance.Clear(); Print("Carnet vidé"); return; }
+            if (a[0].Equals("quest", StringComparison.OrdinalIgnoreCase) && a.Length >= 2)
+            {
+                if (QuestTokenDetector.Instance == null || QuestManager.Instance == null) { Print("Systeme de quetes absent"); return; }
+                Transform playerT = FindFirstObjectByType<PlayerControllerCC>()?.transform;
+                NPC giver = null;
+                float best = float.MaxValue;
+                foreach (NPC npc in FindObjectsByType<NPC>(FindObjectsSortMode.None))
+                {
+                    float d = playerT != null ? (npc.transform.position - playerT.position).sqrMagnitude : 0f;
+                    if (d < best) { best = d; giver = npc; }
+                }
+                if (giver == null) { Print("Aucun PNJ pour donner la quête"); return; }
+                var tokens = QuestTokenDetector.Instance.DetectQuestTokens($"[QUEST:OBSERVE:{a[1]}]", giver.transform.position, null);
+                if (tokens.Count == 0) { Print("Token OBSERVE rejeté (espèce absente ?)"); return; }
+                bool ok = QuestManager.Instance.CreateQuestFromToken(tokens[0], giver.npcName);
+                Print(ok ? $"Quête : {QuestTokenDetector.BuildDisplaySummary(tokens[0])} (donneur : {giver.npcName})" : "Création de quête échouée");
+                return;
+            }
+            Print("Usage : fauna | fauna clear | fauna quest espece[:zone[:comportement]]");
+        };
+
+        // hameaux : reserves des hameaux (liste ; set / fill / empty, voir HamletStoresConsole)
+        commands["hameaux"] = a => Print(HamletStoresConsole.Run(a));
+
+        // boutique : rayons et prix d'une boutique ; « boutique <pnj|tous> reassort [jours] » (voir ShopStockConsole)
+        commands["boutique"] = a => Print(ShopStockConsole.Run(a));
+        // besoins : faim / soif / fatigue des PNJ (liste ; detail ; set, voir NPCNeedsConsole)
+        commands["besoins"] = a => Print(NPCNeedsConsole.Run(a));
+        // chasse : chasseurs des hameaux et leur etat ; chasse <hameau> : les envoie maintenant (HuntConsole)
+        commands["chasse"] = a => Print(HuntConsole.Run(a));
 
         commands["npcs"] = _ =>
         {

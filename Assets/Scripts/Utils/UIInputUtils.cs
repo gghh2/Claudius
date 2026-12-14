@@ -5,13 +5,30 @@ using TMPro;
 
 public static class UIInputUtils
 {
+    // Frames after the field loses focus during which keys still count as typed:
+    // the Entrée that submits a field (bug report, dialogue) closes it during the
+    // EventSystem update, before the gameplay scripts read the same key press.
+    const int GraceFrames = 2;
+    static int lastTypingFrame = -100;
+
     /// <summary>
-    /// True si l'utilisateur est en train de taper dans un champ de saisie
-    /// (TMP_InputField ou InputField legacy). Les raccourcis clavier globaux
-    /// (B boutique, ² console, I/J/L panneaux...) doivent bail tot quand
-    /// c'est le cas, sinon une frappe normale declenche l'action.
+    /// True while text is being typed: a TMP_InputField or legacy InputField has
+    /// the focus, a widget owns the keyboard (<see cref="IsKeyboardCaptured"/>),
+    /// or the field lost the focus a frame ago (its Entrée / Échap). Every keyboard
+    /// shortcut and player input (moving, jumping, sprinting, crouching, the torch,
+    /// B, I, J, L...) must ignore keys then, or a typed letter triggers the action.
     /// </summary>
     public static bool IsTypingInInputField()
+    {
+        if (IsInputFieldSelected())
+        {
+            lastTypingFrame = Time.frameCount;
+            return true;
+        }
+        return IsKeyboardCaptured || Time.frameCount - lastTypingFrame <= GraceFrames;
+    }
+
+    static bool IsInputFieldSelected()
     {
         var es = EventSystem.current;
         if (es == null) return false;
@@ -19,5 +36,47 @@ public static class UIInputUtils
         if (go == null) return false;
         return go.GetComponent<TMP_InputField>() != null
             || go.GetComponent<InputField>() != null;
+    }
+
+    // Notes the focus before any other script runs (the EventSystem may drop it
+    // during this frame on Entrée), so the grace window starts from the right frame.
+    [DefaultExecutionOrder(-10000)]
+    sealed class TypingWatcher : MonoBehaviour
+    {
+        void Update()
+        {
+            if (IsInputFieldSelected()) lastTypingFrame = Time.frameCount;
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void CreateWatcher()
+    {
+        lastTypingFrame = -100;
+        var go = new GameObject("UITypingWatcher");
+        Object.DontDestroyOnLoad(go);
+        go.hideFlags = HideFlags.HideInHierarchy;
+        go.AddComponent<TypingWatcher>();
+    }
+
+    static object keyboardOwner;
+    static int releasedFrame = -1;
+
+    /// <summary>
+    /// True while a widget owns the keyboard (e.g. renaming a save): global
+    /// shortcuts AND Échap navigation must ignore keys. Still true during the
+    /// frame the capture ends, so the Échap that cancels an edit does not also
+    /// close the panel behind it.
+    /// </summary>
+    public static bool IsKeyboardCaptured =>
+        keyboardOwner != null || Time.frameCount == releasedFrame;
+
+    public static void CaptureKeyboard(object owner) => keyboardOwner = owner;
+
+    public static void ReleaseKeyboard(object owner)
+    {
+        if (keyboardOwner != owner) return;
+        keyboardOwner = null;
+        releasedFrame = Time.frameCount;
     }
 }

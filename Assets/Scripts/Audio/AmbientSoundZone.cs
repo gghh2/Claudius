@@ -66,6 +66,8 @@ public class AmbientSoundZone : MonoBehaviour
     
     void OnTriggerEnter(Collider other)
     {
+        // Unity sends trigger messages to disabled components too.
+        if (!enabled) return;
         if (other.CompareTag(triggerTag) && !isPlayerInZone)
         {
             isPlayerInZone = true;

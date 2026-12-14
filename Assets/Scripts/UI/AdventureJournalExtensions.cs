@@ -37,7 +37,7 @@ public static class AdventureJournalExtensions
     {
         if (AdventureJournalUI.Instance != null)
         {
-            string formattedZone = TextFormatter.FormatName(zoneName);
+            string formattedZone = QuestZone.DisplayNameFor(zoneName);
             AdventureJournalUI.Instance.LogZoneEntered(formattedZone);
         }
     }

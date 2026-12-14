@@ -41,7 +41,7 @@ public class JournalQuest
         giverNPCName = npcName; // IMPORTANT: Ne PAS formater ici, garder le nom original
         status = QuestStatus.InProgress;
         questType = token.questType;
-        zoneName = TextFormatter.FormatName(token.zoneName);
+        zoneName = QuestZone.DisplayNameFor(token.zoneName);
         objectName = token.objectName; // brut, sert au matching d'inventaire
         currentProgress = 0;
         maxProgress = token.quantity;
@@ -80,6 +80,24 @@ public class JournalQuest
         }
     }
     
+    /// <summary>Every objective done: the player only has to come back to the giver.</summary>
+    public bool AreObjectivesComplete =>
+        status == QuestStatus.InProgress && maxProgress > 0 && currentProgress >= maxProgress;
+
+    /// <summary>
+    /// Quest state as told to the giver's AI (chat call). Unlike
+    /// GetProgressText (« En cours » for any 1-item quest), it says when the
+    /// player is coming back with what was asked.
+    /// </summary>
+    public string GetStatusForAI()
+    {
+        if (AreObjectivesComplete)
+            return "OBJECTIFS ACCOMPLIS — le voyageur revient avec ce que vous lui avez demandé et s'apprête à vous le remettre";
+        if (maxProgress > 1)
+            return $"en cours ({currentProgress}/{maxProgress})";
+        return "en cours, pas encore accomplie";
+    }
+
     public Color GetStatusColor()
     {
         switch (status)
@@ -96,6 +114,12 @@ public class JournalQuest
 public class QuestJournal : MonoBehaviour
 {
     public static QuestJournal Instance { get; private set; }
+
+    /// <summary>A quest was completed (after reward and memories). Hamlet stores listen (QuestStoreCredit).</summary>
+    public static event System.Action<JournalQuest> QuestCompleted;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => QuestCompleted = null;
     
     [Header("Quest Tracking")]
     public List<JournalQuest> allQuests = new List<JournalQuest>();
@@ -179,6 +203,7 @@ public class QuestJournal : MonoBehaviour
     {
         JournalQuest quest = allQuests.FirstOrDefault(q => q.questId == questId);
         if (quest == null) return;
+        bool firstCompletion = quest.status != QuestStatus.Completed;
 
         quest.status = QuestStatus.Completed;
         quest.currentProgress = quest.maxProgress;
@@ -209,6 +234,8 @@ public class QuestJournal : MonoBehaviour
             RumorPool.Instance.AddRumor("quest_" + quest.questId,
                 $"Le voyageur a terminé une mission pour {giver} : {quest.description}.");
         }
+
+        if (firstCompletion) QuestCompleted?.Invoke(quest);
     }
 
     /// <summary>
@@ -251,6 +278,9 @@ public class QuestJournal : MonoBehaviour
             case QuestType.ESCORT:
                 fact = $"L'escorte demandee est terminee : {desc}. Mission CLOSE.";
                 break;
+            case QuestType.OBSERVE:
+                fact = ObserveQuestRules.GiverMemoryFact(desc);
+                break;
             default:
                 fact = $"Le voyageur a accompli la mission : {desc}. Elle est CLOSE.";
                 break;
@@ -264,6 +294,13 @@ public class QuestJournal : MonoBehaviour
         return allQuests.Where(q => q.status == QuestStatus.InProgress).ToList();
     }
     
+    /// <summary>Ongoing quest given by this NPC (exact name), else null.</summary>
+    public JournalQuest GetActiveQuestFrom(string npcName)
+    {
+        if (string.IsNullOrEmpty(npcName)) return null;
+        return allQuests.FirstOrDefault(q => q.status == QuestStatus.InProgress && q.giverNPCName == npcName);
+    }
+
     public List<JournalQuest> GetCompletedQuests()
     {
         return allQuests.Where(q => q.status == QuestStatus.Completed).ToList();

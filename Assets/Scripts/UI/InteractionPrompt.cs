@@ -18,6 +18,12 @@ public class InteractionPrompt : MonoBehaviour
     private CanvasGroup canvasGroup;
     private Transform target;
     private Transform lastCaller; // Track who called Show last
+    private bool screenFixed;     // prompt about the player himself: fixed on screen, no world anchor
+
+    // Screen point (fraction of the screen) of the prompts anchored on the player.
+    static readonly Vector2 PlayerPromptViewport = new Vector2(0.5f, 0.3f);
+    // First person: every prompt sits just under the reticle (see InteractionAim).
+    static readonly Vector2 FirstPersonPromptViewport = new Vector2(0.5f, 0.42f);
     
     void Awake()
     {
@@ -48,7 +54,7 @@ public class InteractionPrompt : MonoBehaviour
     void CreatePromptUI()
     {
         // Create UI Canvas if needed
-        Canvas canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = DedicatedCanvas.FindSharedOverlayCanvas();
         if (canvas == null)
         {
             GameObject canvasGO = new GameObject("InteractionCanvas");
@@ -110,7 +116,13 @@ public class InteractionPrompt : MonoBehaviour
     {
         target = targetTransform;
         lastCaller = targetTransform;
+        // Projecting the player (or the camera that follows him) made the prompt sway
+        // with the head bob: prompts about the player are pinned to the screen.
+        screenFixed = targetTransform != null && targetTransform.GetComponentInParent<PlayerControllerCC>() != null;
         promptText.text = text;
+        // Wide enough for the line (« Parler à ... (E)   ·   Boutique (B) » would wrap at 250).
+        RectTransform rt = currentPrompt.GetComponent<RectTransform>();
+        rt.sizeDelta = new Vector2(Mathf.Clamp(promptText.GetPreferredValues(text).x + 40f, 250f, 700f), rt.sizeDelta.y);
         currentPrompt.SetActive(true);
         
         if (customOffset != default)
@@ -142,6 +154,13 @@ public class InteractionPrompt : MonoBehaviour
             return;
         }
         
+        // No interaction hint over a full-screen panel or the dialogue.
+        if (UnifiedUIManager.HudShouldHide(keepDuringDialogue: false))
+        {
+            if (canvasGroup != null) canvasGroup.alpha = 0f;
+            return;
+        }
+
         if (currentPrompt.activeSelf)
         {
             // Update position
@@ -150,7 +169,11 @@ public class InteractionPrompt : MonoBehaviour
                 // Check if target GameObject still exists (not just != null)
                 try 
                 {
-                    Vector3 screenPos = Camera.main.WorldToScreenPoint(target.position + offset);
+                    Vector3 screenPos = InteractionAim.FirstPerson
+                        ? new Vector3(Screen.width * FirstPersonPromptViewport.x, Screen.height * FirstPersonPromptViewport.y, 0f)
+                        : screenFixed
+                        ? new Vector3(Screen.width * PlayerPromptViewport.x, Screen.height * PlayerPromptViewport.y, 0f)
+                        : Camera.main.WorldToScreenPoint(target.position + offset);
                     currentPrompt.transform.position = screenPos;
                 }
                 catch (MissingReferenceException)

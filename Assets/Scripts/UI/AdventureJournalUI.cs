@@ -277,7 +277,7 @@ public class AdventureJournalUI : MonoBehaviour
     {
         StringBuilder prompt = new StringBuilder();
 
-        prompt.AppendLine("Tu rédiges le journal de bord intime du JOUEUR, dans un univers de space opera.");
+        prompt.AppendLine("Tu rédiges le journal de bord intime du JOUEUR. " + WorldLore.Setting);
         if (WorldLore.Instance != null && WorldLore.Instance.HasPlanetName)
         {
             prompt.AppendLine($"Le joueur explore la planète {WorldLore.Instance.PlanetName}, parsemée de ruines anciennes.");

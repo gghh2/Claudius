@@ -29,7 +29,7 @@ public static class ExplorationReport
     /// </summary>
     public static string Generate(string zoneName)
     {
-        string formattedZone = TextFormatter.FormatName(zoneName);
+        string formattedZone = QuestZone.DisplayNameFor(zoneName);
         int a = Random.Range(0, Observations.Length);
         int b;
         do { b = Random.Range(0, Observations.Length); } while (b == a);

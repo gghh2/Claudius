@@ -13,7 +13,12 @@ public enum QuestZoneType
     Residential,
     Engineering,
     Bridge,
-    MedicalBay
+    MedicalBay,
+    // Natural landmark (waterfall, lake, ridge, creature grounds...). Feeds quest
+    // generation but is not a settlement: no AI-populated NPCs, no clearing of the
+    // vegetation, no paths, predators may live there. Appended last: the enum is
+    // serialized by index.
+    Wilderness
 }
 
 [System.Serializable]
@@ -29,8 +34,14 @@ public class QuestZone : MonoBehaviour
 {
     [Header("Zone Identity")]
     public string zoneName = "Zone Sans Nom";
+    [Tooltip("Nom affiché (accents, casse française). Vide = TextFormatter.FormatName(zoneName).")]
+    public string displayName = "";
     public QuestZoneType zoneType = QuestZoneType.Laboratory;
     
+    [Header("Discovery")]
+    [Tooltip("Lieu majeur (village, grand site) : toast « Vous découvrez ... » à la première visite.")]
+    public bool isMajorPlace = false;
+
     [Header("Zone Description")]
     [TextArea(3, 5)]
     public string description = "Description de la zone";
@@ -41,6 +52,9 @@ public class QuestZone : MonoBehaviour
     [Header("Spawn Settings")]
     [Range(1f, 20f)]
     public float spawnRadius = 5f;
+    [Tooltip("Rayon central (m) laissé libre au spawn (feu de camp, monument...).")]
+    [Range(0f, 15f)]
+    public float spawnInnerRadius = 0f;
     [Range(1, 10)]
     public int maxSpawnPoints = 5;
     public LayerMask obstacleLayer = 0;
@@ -51,6 +65,9 @@ public class QuestZone : MonoBehaviour
     
     // Private
     private List<Vector3> spawnPoints = new List<Vector3>();
+
+    /// <summary>Generated spawn points (ground + 0.5 m), all on dry land. Read by NPCRoutine for visits.</summary>
+    public IReadOnlyList<Vector3> SpawnPoints => spawnPoints;
     private List<GameObject> spawnedObjects = new List<GameObject>();
     private bool zoneDiscovered = false;
     private bool playerInside = false;
@@ -59,7 +76,42 @@ public class QuestZone : MonoBehaviour
     /// True une fois que le joueur est entre dans la zone au moins une fois.
     /// Lu par l'autocompletion de dialogue pour proposer ce nom de zone.
     /// </summary>
-    public bool IsDiscovered => zoneDiscovered;
+    public bool IsDiscovered => zoneDiscovered || PlaceDiscovery.IsDiscovered(zoneName);
+
+    /// <summary>
+    /// Natural landmark (<see cref="QuestZoneType.Wilderness"/>): not a settlement.
+    /// WorldNPCPopulator, the ecosystem and the world-building tools skip it.
+    /// </summary>
+    public bool IsWild => zoneType == QuestZoneType.Wilderness;
+
+    /// <summary>Text shown to the player / the chat AI for this zone.</summary>
+    public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? TextFormatter.FormatName(zoneName) : displayName;
+
+    /// <summary>
+    /// True if <paramref name="text"/> designates this zone id, ignoring case,
+    /// accents and separators (an LLM may write "gué_de_la_rivière" or "gue de la riviere").
+    /// Renamed zones also match their old id ("Hangar" = "grange", see ZoneIdAliases).
+    /// </summary>
+    public bool MatchesId(string text)
+    {
+        return ZoneIdAliases.Same(text, zoneName);
+    }
+
+    /// <summary>Registered zone whose id matches <paramref name="zoneId"/> (accent-insensitive), or null.</summary>
+    public static QuestZone FindById(string zoneId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId)) return null;
+        foreach (QuestZone z in Object.FindObjectsByType<QuestZone>(FindObjectsSortMode.None))
+            if (z.MatchesId(zoneId)) return z;
+        return null;
+    }
+
+    /// <summary>Display name of a zone id; falls back to the formatted id when no zone matches.</summary>
+    public static string DisplayNameFor(string zoneId)
+    {
+        QuestZone zone = FindById(zoneId);
+        return zone != null ? zone.DisplayName : TextFormatter.FormatName(zoneId);
+    }
 
     void Start()
     {
@@ -74,22 +126,28 @@ public class QuestZone : MonoBehaviour
         if (!other.transform.root.CompareTag("Player")) return;
         if (playerInside) return;
         playerInside = true;
+        PlayerWhereabouts.NoteZoneEntered(this); // NPCs: « vous revenez de la cascade »
 
-        string formattedName = TextFormatter.FormatName(zoneName);
+        string formattedName = DisplayName;
 
-        if (!zoneDiscovered)
+        if (!IsDiscovered)
         {
             zoneDiscovered = true;
+            PlaceDiscovery.MarkDiscovered(zoneName);
             AdventureJournalExtensions.LogZoneDiscovered(zoneName);
             if (NotificationManager.Instance != null)
-                NotificationManager.Instance.ShowSuccess($"Nouvelle zone : {formattedName}");
+                NotificationManager.Instance.ShowSuccess(isMajorPlace
+                    ? $"Vous découvrez {formattedName}"
+                    : $"Nouvelle zone : {formattedName}");
             if (RumorPool.Instance != null)
                 RumorPool.Instance.AddRumor("zone_" + zoneName,
                     $"Le voyageur a découvert {formattedName}.");
         }
-        else if (NotificationManager.Instance != null)
+        else
         {
-            NotificationManager.Instance.ShowInfo(formattedName);
+            zoneDiscovered = true; // decouverte restauree depuis la sauvegarde
+            if (NotificationManager.Instance != null)
+                NotificationManager.Instance.ShowInfo(formattedName);
         }
     }
 
@@ -135,8 +193,11 @@ public class QuestZone : MonoBehaviour
     
     Vector3 GetRandomPointInZone()
     {
-        // Génère un point aléatoire dans un cercle horizontal
-        Vector2 randomCircle = Random.insideUnitCircle * spawnRadius;
+        // Point aléatoire dans un anneau horizontal (centre laissé libre si spawnInnerRadius > 0)
+        float inner = Mathf.Clamp(spawnInnerRadius, 0f, spawnRadius * 0.9f);
+        float angle = Random.value * Mathf.PI * 2f;
+        float radius = Mathf.Sqrt(Random.Range(inner * inner, spawnRadius * spawnRadius));
+        Vector2 randomCircle = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
         Vector3 randomPoint = transform.position + new Vector3(randomCircle.x, 0, randomCircle.y);
         
         return FindGroundPosition(randomPoint);
@@ -149,16 +210,13 @@ public class QuestZone : MonoBehaviour
         if (zoneCollider != null)
             zoneCollider.enabled = false;
         
-        Vector3 rayStart = new Vector3(position.x, position.y + 50f, position.z);
         Vector3 resultPosition = position;
         
-        // Raycast pour trouver le sol
-        if (Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, 100f, ~0, QueryTriggerInteraction.Ignore))
+        // Sol le plus haut sans dépasser la hauteur de la zone + une marche : un toit ou une
+        // branche au-dessus est ignoré (avant : premier impact depuis 50 m, des PNJ posés sur un toit).
+        if (GroundSnap.TryGroundHeight(new Vector3(position.x, transform.position.y, position.z), null, out float groundY))
         {
-            if (!hit.collider.isTrigger)
-            {
-                resultPosition = hit.point + Vector3.up * 0.5f;
-            }
+            resultPosition = new Vector3(position.x, groundY + 0.5f, position.z);
         }
         else
         {
@@ -182,6 +240,10 @@ public class QuestZone : MonoBehaviour
         );
         
         if (distance > spawnRadius)
+            return false;
+
+        // No spawn in shallow water: spawn points sit 0.5 m above the ground.
+        if (!NPCMovement.IsDryPoint(point - Vector3.up * 0.5f))
             return false;
         
         // Vérifie les obstacles si un layer est défini

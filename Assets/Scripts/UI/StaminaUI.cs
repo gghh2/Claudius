@@ -30,6 +30,15 @@ public class StaminaUI : MonoBehaviour
     private CanvasGroup canvasGroup;
     private RectTransform containerRect;
     private float hideTimer = 0f;
+
+    // Themed look, matching the survival gauges (SurvivalHUD: Origin x 14 + icon 22 + 12,
+    // track 120 x 7): a thin bar under their tracks, muted colour, no text.
+    const float TrackX = 48f;
+    const float TrackY = 16f;
+    const float TrackWidth = 120f;
+    const float TrackHeight = 7f;
+    const float LowThreshold = 0.25f;
+    RectTransform fillRect;
     
     void Start()
     {
@@ -69,6 +78,8 @@ public class StaminaUI : MonoBehaviour
             staminaBackgroundImage.color = backgroundColor;
         }
         
+        ApplyThemedStyle();
+
         // Cache au départ si hideWhenFull est activé
         if (hideWhenFull)
         {
@@ -76,10 +87,57 @@ public class StaminaUI : MonoBehaviour
         }
     }
     
+    /// <summary>
+    /// Overrides the scene look (flat green block + « Stamina » text): thin track like the
+    /// survival gauges, fill sized by anchors (no sprite needed), text hidden.
+    /// </summary>
+    void ApplyThemedStyle()
+    {
+        if (containerRect != null)
+        {
+            containerRect.anchorMin = containerRect.anchorMax = containerRect.pivot = Vector2.zero;
+            containerRect.anchoredPosition = new Vector2(TrackX, TrackY);
+            containerRect.sizeDelta = new Vector2(TrackWidth, TrackHeight);
+        }
+        if (staminaBackgroundImage != null)
+        {
+            staminaBackgroundImage.sprite = null;
+            staminaBackgroundImage.type = Image.Type.Simple;
+            staminaBackgroundImage.color = new Color(1f, 1f, 1f, 0.12f); // same track as the gauges
+            staminaBackgroundImage.raycastTarget = false;
+            Stretch(staminaBackgroundImage.rectTransform);
+        }
+        if (staminaFillImage != null)
+        {
+            staminaFillImage.sprite = null;
+            staminaFillImage.type = Image.Type.Simple;
+            staminaFillImage.raycastTarget = false;
+            fillRect = staminaFillImage.rectTransform;
+            Stretch(fillRect);
+        }
+        showStaminaText = false;
+        if (staminaText != null) staminaText.gameObject.SetActive(false);
+    }
+
+    static void Stretch(RectTransform rt)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        rt.localScale = Vector3.one;
+    }
+
+    static Color BarColor(float percentage)
+    {
+        UITheme theme = UITheme.Current;
+        Color muted = Color.Lerp(theme.accentSuccess, theme.textMuted, 0.55f);
+        return percentage < LowThreshold ? Color.Lerp(theme.accentWarning, theme.textMuted, 0.3f) : muted;
+    }
+
     void CreateStaminaBar()
     {
         // Trouve ou crée le Canvas
-        Canvas canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = DedicatedCanvas.FindSharedOverlayCanvas();
         if (canvas == null)
         {
             GameObject canvasGO = new GameObject("Canvas");
@@ -192,11 +250,8 @@ public class StaminaUI : MonoBehaviour
         // Met à jour le remplissage
         if (staminaFillImage != null)
         {
-            staminaFillImage.fillAmount = percentage;
-            
-            // Applique la couleur du gradient
-            Color barColor = staminaGradient.Evaluate(percentage);
-            staminaFillImage.color = barColor;
+            if (fillRect != null) fillRect.anchorMax = new Vector2(Mathf.Clamp01(percentage), 1f);
+            staminaFillImage.color = BarColor(percentage);
         }
         
         // Met à jour le texte
@@ -210,6 +265,13 @@ public class StaminaUI : MonoBehaviour
     
     void UpdateVisibility(float percentage)
     {
+        // Like the other HUD elements: hidden under full-screen panels and the dialogue.
+        if (UnifiedUIManager.HudShouldHide(keepDuringDialogue: false))
+        {
+            canvasGroup.alpha = 0f;
+            return;
+        }
+
         if (!hideWhenFull || !playerController.useStamina)
         {
             canvasGroup.alpha = 1f;

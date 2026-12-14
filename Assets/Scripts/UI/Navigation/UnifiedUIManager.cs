@@ -71,6 +71,9 @@ public class UnifiedUIManager : MonoBehaviour
     /// <summary>True when a UI panel is open (i.e. not plain gameplay). Used by SmartCursorManager.</summary>
     public bool IsShowingPanel => currentPanel != GAME_STATE;
 
+    /// <summary>Name of the current panel ("GAME" when none). Used by the bug report.</summary>
+    public string CurrentPanelName => currentPanel;
+
     // Panel configurations
     private Dictionary<string, PanelConfig> panelConfigs = new Dictionary<string, PanelConfig>();
     
@@ -252,6 +255,9 @@ public class UnifiedUIManager : MonoBehaviour
     {
         // DevConsole ouverte = jeu en pause totale, aucun raccourci ne passe.
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
+
+        // A text edit owns the keyboard (save renaming): no Échap navigation, no shortcut.
+        if (UIInputUtils.IsKeyboardCaptured) return;
 
         // Check if a modal dialog is blocking all input
         if (IsModalDialogOpen())
@@ -441,6 +447,9 @@ public class UnifiedUIManager : MonoBehaviour
         
         // Always allow transition from game state
         if (from == GAME_STATE) return true;
+
+        // The bug report (F7) can be opened over any panel
+        if (to == UnifiedUIPanelNames.BugReport) return true;
         
         // Check specific panel rules
         if (panelConfigs.ContainsKey(from))
@@ -602,6 +611,19 @@ public class UnifiedUIManager : MonoBehaviour
     }
     
     /// <summary>
+    /// HUD widgets (credits, clock...) call this each frame to step aside while a
+    /// gameplay-blocking panel covers the screen. <paramref name="keepDuringDialogue"/>:
+    /// the dialogue panel only covers the bottom band, widgets elsewhere may stay.
+    /// No scene lookup (and no warning) when the manager is absent, e.g. in the main menu.
+    /// </summary>
+    public static bool HudShouldHide(bool keepDuringDialogue)
+    {
+        var ui = instance;
+        if (ui == null || !ui.IsBlockingGameplay()) return false;
+        return !(keepDuringDialogue && ui.currentPanel == UnifiedUIPanelNames.Dialogue);
+    }
+
+    /// <summary>
     /// Check if input is currently blocked by a modal dialog
     /// </summary>
     public bool IsInputBlocked()
@@ -627,6 +649,20 @@ public class UnifiedUIManager : MonoBehaviour
         
         Time.timeScale = 1f;
         EnablePlayerControl();
+    }
+
+    /// <summary>
+    /// Register a panel built at runtime (not wired in the scene), e.g. the
+    /// bug report modal. Idempotent. It blocks gameplay, closes with ESC and
+    /// can only go back (no transition to other panels).
+    /// </summary>
+    public void RegisterRuntimePanel(string panelName, GameObject panel, int sortOrder)
+    {
+        if (panel == null) return;
+        if (panelConfigs.TryGetValue(panelName, out var existing) && existing.gameObject == panel) return;
+
+        ConfigurePanel(panelName, panel, sortOrder, false, true, new[] { GAME_STATE });
+        SetupPanelCanvas(panel, sortOrder);
     }
 
     /// <summary>
@@ -658,4 +694,9 @@ public static class UnifiedUIPanelNames
     public const string AudioSettings = "AudioSettings";
     public const string Confirmation = "Confirmation";
     public const string Notification = "Notification";
+    public const string BugReport = "BugReport";
+    public const string FaunaNotebook = "FaunaNotebook";
+    public const string WorldMap = "WorldMap";
+    public const string TimeSkip = "TimeSkip";     // TimeSkipPanel chooser (H)
+    public const string TimeLapse = "TimeLapse";   // TimeSkipPanel overlay while the hours go by
 }

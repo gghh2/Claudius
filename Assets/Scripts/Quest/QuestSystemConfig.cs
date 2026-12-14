@@ -58,5 +58,5 @@ public static class QuestSystemConfig
     // === RÔLES NPC PAR DÉFAUT ===
     public const string DeliveryNPCRole = "Destinataire";
     public const string TalkNPCRole = "Informateur";
-    public const string InteractNPCRole = "Terminal";
+    public const string InteractNPCRole = "Objet";
 }

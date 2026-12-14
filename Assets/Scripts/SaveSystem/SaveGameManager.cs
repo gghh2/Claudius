@@ -66,6 +66,9 @@ public class SaveGameManager : MonoBehaviour
         // est ouvert pour éviter les sauvegardes pendant un dialogue ou un menu.
         if (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsInputBlocked())
             return;
+        // No quick save / load while time passes (the world is between two states).
+        if (TimeSkipDirector.IsBusy)
+            return;
 
         if (Input.GetKeyDown(KeyCode.F5))
         {
@@ -79,8 +82,7 @@ public class SaveGameManager : MonoBehaviour
             if (File.Exists(quickPath))
             {
                 LoadGame("quicksave");
-                if (NotificationManager.Instance != null)
-                    NotificationManager.Instance.ShowInfo("Sauvegarde rapide chargée");
+                RestoreScope.ShowSummary("Sauvegarde rapide chargée", NotificationType.Info);
             }
             else if (NotificationManager.Instance != null)
             {
@@ -96,10 +98,19 @@ public class SaveGameManager : MonoBehaviour
     {
         if (string.IsNullOrEmpty(saveName))
             saveName = saveFileName;
+
+        if (TimeSkipDirector.IsBusy)
+        {
+            Debug.LogWarning("[SaveGame] Sauvegarde refusee pendant un saut de temps.");
+            return;
+        }
         
         try
         {
             SaveData saveData = CollectSaveData();
+            // Overwriting a slot keeps the name the player gave it.
+            SaveData previous = ReadSaveData(saveName);
+            if (previous != null) saveData.displayName = previous.displayName;
             
             string json = JsonUtility.ToJson(saveData, true);
             string filePath = Path.Combine(savePath, saveName + ".json");
@@ -145,7 +156,10 @@ public class SaveGameManager : MonoBehaviour
             string json = File.ReadAllText(filePath);
             SaveData saveData = JsonUtility.FromJson<SaveData>(json);
             
-            ApplySaveData(saveData);
+            // Restored quests, items and places would each post their toast and sound.
+            RestoreScope.Begin();
+            try { ApplySaveData(saveData); }
+            finally { StartCoroutine(EndRestoreWhenSettled()); }
             
             // IMPORTANT: Update last loaded save for Continue button
             PlayerPrefs.SetString("LastLoadedSave", saveName);
@@ -183,7 +197,7 @@ public class SaveGameManager : MonoBehaviour
                 position = player.transform.position,
                 rotation = player.transform.rotation.eulerAngles,
                 currentStamina = player.currentStamina,
-                health = 100f // Add if you have health system
+                health = PlayerVitals.Instance != null ? PlayerVitals.Instance.Health : 100f // mirror; the truth is vitalsData
             };
             
             Debug.Log($"[SaveGame] Saving player position: {data.playerData.position}");
@@ -407,37 +421,12 @@ public class SaveGameManager : MonoBehaviour
         // NPC data — incluant identite IA (role, description, couleur) et
         // catalogue Shop, pour recreer les NPC proceduraux au load sans
         // dependre du WorldNPCPopulator (qui regenererait des noms differents).
-        data.npcData = new List<NPCSaveData>();
-        NPC[] allNPCs = FindObjectsByType<NPC>(FindObjectsSortMode.None);
-        foreach (NPC npc in allNPCs)
-        {
-            var shop = npc.GetComponent<Shop>();
-            var catalog = new List<NPCShopItemSaveData>();
-            if (shop != null && shop.catalog != null)
-            {
-                foreach (var it in shop.catalog)
-                {
-                    catalog.Add(new NPCShopItemSaveData
-                    {
-                        itemName = it.itemName,
-                        price = it.price,
-                        description = it.description
-                    });
-                }
-            }
-            data.npcData.Add(new NPCSaveData
-            {
-                npcName = npc.npcName,
-                position = npc.transform.position,
-                rotation = npc.transform.rotation.eulerAngles,
-                isActive = npc.gameObject.activeSelf,
-                npcRole = npc.npcRole,
-                npcDescription = npc.npcDescription,
-                npcColorRGB = new Vector3(npc.npcColor.r, npc.npcColor.g, npc.npcColor.b),
-                shopCatalog = catalog
-            });
-        }
-        
+        data.npcData = CaptureNPCSaveData();
+
+        // Marchands itinerants : circuit, etape, halte, nouvelles de la route
+        // (l'identite et la position sont dans npcData ci-dessus).
+        data.merchantData = TravellingMerchantManager.CaptureSaveData();
+
         // Inventory data
         if (PlayerInventory.Instance != null)
         {
@@ -477,6 +466,24 @@ public class SaveGameManager : MonoBehaviour
             data.walletData = new WalletSaveData { credits = PlayerWallet.Instance.Credits };
         }
 
+        // Equipment (functional items bought in shops)
+        if (PlayerEquipment.Instance != null)
+        {
+            data.equipmentData = PlayerEquipment.Instance.GetSaveData();
+        }
+
+        // Survival: health, needs, flask, rest point, camp, death bag (SPEC_survie §1.8)
+        if (PlayerVitals.Instance != null)
+        {
+            data.vitalsData = PlayerVitals.Instance.GetSaveData();
+        }
+
+        // Weapon in hand (SPEC_survie P3); ammunition and trophies are inventory items
+        if (PlayerWeapon.Instance != null)
+        {
+            data.weaponData = PlayerWeapon.Instance.GetSaveData();
+        }
+
         // Conversations IA (mémoire cross-session)
         if (AIDialogueManager.Instance != null)
         {
@@ -506,6 +513,27 @@ public class SaveGameManager : MonoBehaviour
         {
             data.worldLoreData = WorldLore.Instance.GetSaveData();
         }
+
+        // Lieux découverts (villages, sites majeurs)
+        data.discoveryData = PlaceDiscovery.GetSaveData();
+
+        // Brouillard de guerre des cartes (zones explorees)
+        data.explorationData = MapExploration.GetSaveData();
+
+        // Ecosysteme (territoires, animaux : age, faim, position)
+        data.ecosystemData = EcosystemManager.CaptureSaveData();
+
+        // Carnet de faune (especes observees, esquisses, notes)
+        data.faunaNotebookData = FaunaNotebook.CaptureSaveData();
+
+        // Reserves des hameaux (vivres, bois, peaux, herbes)
+        data.hamletStoresData = HamletStoresSaveData.Capture();
+
+        // Chasses en cours et parts de gibier rapportees (lot 5 PNJ)
+        data.huntsData = HamletHunts.CaptureSaveData();
+
+        // Rayons des boutiques et chargement des marchands itinerants
+        data.shopStockData = ShopStockSaveData.Capture();
 
         return data;
     }
@@ -541,10 +569,6 @@ public class SaveGameManager : MonoBehaviour
                 charController.enabled = true;
                 Debug.Log($"[SaveGame] CharacterController updated, final position: {player.transform.position}");
             }
-            
-            // Update spawn position for respawn
-            PauseMenuUI.UpdateSpawnPosition(data.playerData.position, data.playerData.rotation);
-            
             // Restore camera zoom and position
             Camera mainCamera = Camera.main;
             Debug.Log($"[SaveGame] Found main camera: {(mainCamera != null ? mainCamera.name : "NULL")} (InstanceID: {(mainCamera != null ? mainCamera.GetInstanceID().ToString() : "N/A")})");
@@ -675,7 +699,7 @@ public class SaveGameManager : MonoBehaviour
                 
                 // Then recreate active quests in the world (this will handle both QuestManager and QuestJournal)
                 Debug.Log("[SaveGame] Starting coroutine to recreate active quest objects...");
-                StartCoroutine(RecreateQuestObjectsAfterLoad(activeQuestsToRecreate));
+                StartCoroutine(RunQuestRecreation(activeQuestsToRecreate));
             }
             else
             {
@@ -691,62 +715,20 @@ public class SaveGameManager : MonoBehaviour
         // depuis le prefab NPC_Template (cas des NPC proceduraux).
         if (data.npcData != null)
         {
-            NPC[] allNPCs = FindObjectsByType<NPC>(FindObjectsSortMode.None);
-            GameObject npcPrefab = Resources.Load<GameObject>("NPC_Template");
-            Transform npcParent = GameObject.Find("NPC")?.transform;
-
-            foreach (var npcData in data.npcData)
-            {
-                NPC npc = System.Array.Find(allNPCs, n => n.npcName == npcData.npcName);
-
-                // PNJ introuvable : recree via le prefab Resources.
-                if (npc == null)
-                {
-                    if (npcPrefab == null)
-                    {
-                        Debug.LogWarning($"[SaveGame] NPC '{npcData.npcName}' absent et prefab NPC_Template introuvable — skip.");
-                        continue;
-                    }
-                    var go = Instantiate(npcPrefab, npcData.position, Quaternion.Euler(npcData.rotation));
-                    if (npcParent != null) go.transform.SetParent(npcParent, true);
-                    go.name = npcData.npcName;
-                    npc = go.GetComponent<NPC>();
-                }
-
-                npc.transform.position = npcData.position;
-                npc.transform.rotation = Quaternion.Euler(npcData.rotation);
-                npc.gameObject.SetActive(npcData.isActive);
-
-                // Champs IA (compatibles avec les anciennes saves : on
-                // n'ecrase pas si les champs serialises sont vides).
-                if (!string.IsNullOrEmpty(npcData.npcName)) npc.npcName = npcData.npcName;
-                if (!string.IsNullOrEmpty(npcData.npcRole)) npc.npcRole = npcData.npcRole;
-                if (!string.IsNullOrEmpty(npcData.npcDescription)) npc.npcDescription = npcData.npcDescription;
-                if (npcData.npcColorRGB != Vector3.zero)
-                    npc.npcColor = new Color(npcData.npcColorRGB.x, npcData.npcColorRGB.y, npcData.npcColorRGB.z);
-
-                // Catalogue Shop : restaure les items pour eviter la
-                // regeneration IA au prochain Play.
-                if (npcData.shopCatalog != null && npcData.shopCatalog.Count > 0)
-                {
-                    var shop = npc.GetComponent<Shop>();
-                    if (shop != null)
-                    {
-                        shop.catalog.Clear();
-                        foreach (var it in npcData.shopCatalog)
-                        {
-                            shop.catalog.Add(new ShopItem
-                            {
-                                itemName = it.itemName,
-                                price = it.price,
-                                description = it.description
-                            });
-                        }
-                    }
-                }
-            }
+            ApplyNPCSaveData(data.npcData);
         }
-        
+
+        // Marchands itinerants (apres les PNJ, retrouves par nom). Anciennes
+        // saves : merchantData absent -> TravellingMerchantManager en spawnera.
+        if (data.merchantData != null)
+        {
+            TravellingMerchantManager.ApplySaveData(data.merchantData);
+        }
+
+        // Shelves restored from a save made before equipment existed get it now
+        // (idempotent for recent saves).
+        EquipmentStock.StockAll();
+
         // Inventory
         if (data.inventoryData != null && PlayerInventory.Instance != null)
         {
@@ -778,6 +760,24 @@ public class SaveGameManager : MonoBehaviour
             PlayerWallet.Instance.LoadCredits(data.walletData != null ? data.walletData.credits : 0);
         }
 
+        // Equipment (old saves: null -> nothing owned)
+        if (PlayerEquipment.Instance != null)
+        {
+            PlayerEquipment.Instance.LoadSaveData(data.equipmentData);
+        }
+
+        // Survival (old saves: null -> full health and needs, no camp, no bag)
+        if (PlayerVitals.Instance != null)
+        {
+            PlayerVitals.Instance.LoadSaveData(data.vitalsData);
+        }
+
+        // Weapon in hand, after the equipment (old saves: null -> hands free; the knife is granted)
+        if (PlayerWeapon.Instance != null)
+        {
+            PlayerWeapon.Instance.LoadSaveData(data.weaponData);
+        }
+
         // Conversations IA
         if (AIDialogueManager.Instance != null && data.conversationsData != null)
         {
@@ -790,10 +790,11 @@ public class SaveGameManager : MonoBehaviour
             GameClock.Instance.LoadSaveData(data.clockData);
         }
 
-        // Lore
-        if (LoreLibrary.Instance != null && data.loreData != null)
+        // Lore — the library does not exist yet on a fresh launch (it is created
+        // on the first pickup): create it, or the picked notes are lost.
+        if (data.loreData != null)
         {
-            LoreLibrary.Instance.LoadSaveData(data.loreData);
+            LoreLibrary.GetOrCreate().LoadSaveData(data.loreData);
         }
 
         // Rumeurs
@@ -807,6 +808,27 @@ public class SaveGameManager : MonoBehaviour
         {
             WorldLore.Instance.LoadSaveData(data.worldLoreData);
         }
+
+        // Lieux découverts (null pour les anciennes sauvegardes : aucun)
+        PlaceDiscovery.LoadSaveData(data.discoveryData);
+
+        // Brouillard de guerre (vide pour les anciennes sauvegardes : revele autour du joueur)
+        MapExploration.LoadSaveData(data.explorationData);
+
+        // Ecosysteme (null pour les anciennes sauvegardes : population generee au chargement)
+        EcosystemManager.ApplySaveData(data.ecosystemData);
+
+        // Carnet de faune (null pour les anciennes sauvegardes : carnet vide)
+        FaunaNotebook.ApplySaveData(data.faunaNotebookData);
+
+        // Reserves des hameaux (null pour les anciennes sauvegardes : niveaux de nouvelle partie)
+        HamletStoresSaveData.Apply(data.hamletStoresData);
+
+        // Chasses en cours a la sauvegarde : resolues et livrees une fois le monde revenu (null pour les anciennes saves)
+        HamletHunts.ApplySaveData(data.huntsData);
+
+        // Rayons des boutiques (null pour les anciennes sauvegardes : premier reassort a l'ouverture)
+        ShopStockSaveData.Apply(data.shopStockData);
     }
     
     /// <summary>
@@ -854,6 +876,24 @@ public class SaveGameManager : MonoBehaviour
     /// <summary>
     /// Coroutine to recreate quest objects after load
     /// </summary>
+    bool questRecreationRunning;
+
+    IEnumerator RunQuestRecreation(List<QuestSaveInfo> questInfos)
+    {
+        questRecreationRunning = true;
+        try { yield return RecreateQuestObjectsAfterLoad(questInfos); }
+        finally { questRecreationRunning = false; }
+    }
+
+    // Closes the silent restoration once the quests are rebuilt (a few frames after the load).
+    IEnumerator EndRestoreWhenSettled()
+    {
+        yield return null;
+        float deadline = Time.realtimeSinceStartup + 15f;
+        while (questRecreationRunning && Time.realtimeSinceStartup < deadline) yield return null;
+        RestoreScope.End();
+    }
+
     IEnumerator RecreateQuestObjectsAfterLoad(List<QuestSaveInfo> questInfos)
     {
         // Wait a frame to ensure everything is initialized
@@ -890,8 +930,9 @@ public class SaveGameManager : MonoBehaviour
                     QuestZone[] allZones = FindObjectsByType<QuestZone>(FindObjectsSortMode.None);
                     foreach (var zone in allZones)
                     {
-                        if (zone.zoneName == questInfo.zoneName)
+                        if (zone.MatchesId(questInfo.zoneName))
                         {
+                            token.zoneName = zone.zoneName; // canonical id (the save may hold another spelling)
                             token.zoneType = zone.zoneType;
                             Debug.Log($"[SaveGame] Found matching zone: {zone.zoneName} of type {zone.zoneType}");
                             break;
@@ -987,6 +1028,9 @@ public class SaveGameManager : MonoBehaviour
                             activeQuest.spawnedObjects.RemoveRange(activeObjects.Count,
                                 activeQuest.spawnedObjects.Count - activeObjects.Count);
                         }
+
+                        // TREASURE: the HUD target follows the restored dig spot.
+                        QuestManager.Instance.AnchorTreasureZoneOnDigSpot(activeQuest);
                     }
                 }
                 else
@@ -1013,6 +1057,40 @@ public class SaveGameManager : MonoBehaviour
         }
     }
     
+    /// <summary>
+    /// Read-only peek at a save file (slot lists, loading screen): the parsed
+    /// data, or null if missing / unreadable. Applies nothing.
+    /// </summary>
+    public SaveData ReadSaveData(string saveName)
+    {
+        string fullPath = Path.Combine(savePath, saveName + ".json");
+        if (!File.Exists(fullPath)) return null;
+        try { return JsonUtility.FromJson<SaveData>(File.ReadAllText(fullPath)); }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Sets the player-given name of an existing save (empty = back to the slot
+    /// name). Only that field changes: the file is read, patched and written back.
+    /// </summary>
+    public bool RenameSave(string saveName, string displayName)
+    {
+        string fullPath = Path.Combine(savePath, saveName + ".json");
+        SaveData data = ReadSaveData(saveName);
+        if (data == null) return false;
+        data.displayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
+        try
+        {
+            File.WriteAllText(fullPath, JsonUtility.ToJson(data, true));
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[SaveGame] Failed to rename save '{saveName}': {e.Message}");
+            return false;
+        }
+    }
+
     /// <summary>
     /// Get the save date/time for a specific save
     /// </summary>
@@ -1048,12 +1126,139 @@ public class SaveGameManager : MonoBehaviour
         
         return System.DateTime.MinValue;
     }
+
+    // ───────────────────────── NPC population (shared) ─────────────────────────
+    // Used by the save and by the editor-only DevPopulationCache.
+
+    /// <summary>
+    /// Captures every NPC in the scene: AI identity (role, description, colour),
+    /// transform, home and shop catalogue.
+    /// </summary>
+    public static List<NPCSaveData> CaptureNPCSaveData()
+    {
+        var result = new List<NPCSaveData>();
+        NPC[] allNPCs = FindObjectsByType<NPC>(FindObjectsSortMode.None);
+        foreach (NPC npc in allNPCs)
+        {
+            var shop = npc.GetComponent<Shop>();
+            var catalog = new List<NPCShopItemSaveData>();
+            if (shop != null && shop.catalog != null)
+            {
+                foreach (var it in shop.catalog)
+                {
+                    catalog.Add(new NPCShopItemSaveData
+                    {
+                        itemName = it.itemName,
+                        price = it.price,
+                        description = it.description
+                    });
+                }
+            }
+            result.Add(new NPCSaveData
+            {
+                npcName = npc.npcName,
+                position = npc.transform.position,
+                rotation = npc.transform.rotation.eulerAngles,
+                isActive = npc.gameObject.activeSelf,
+                npcRole = npc.npcRole,
+                npcDescription = npc.npcDescription,
+                npcColorRGB = new Vector3(npc.npcColor.r, npc.npcColor.g, npc.npcColor.b),
+                shopCatalog = catalog,
+                hasHome = NPCRoutine.TryGetHome(npc.gameObject, out Vector3 npcHome),
+                homePosition = npcHome,
+                hasHouse = NPCRoutine.TryGetHouse(npc.gameObject, out Vector3 houseDoor),
+                houseDoor = houseDoor,
+                hasNeeds = NPCNeeds.TryCapture(npc.gameObject, out NeedsState npcNeeds),
+                needs = npcNeeds,
+                life = NPCLifeSave.Capture(npc.gameObject)
+            });
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Restores the NPCs found in the scene (by name) and recreates the others
+    /// from the NPC_Template prefab (procedural NPCs).
+    /// </summary>
+    public static void ApplyNPCSaveData(List<NPCSaveData> npcDataList)
+    {
+        if (npcDataList == null) return;
+
+        NPC[] allNPCs = FindObjectsByType<NPC>(FindObjectsSortMode.None);
+        GameObject npcPrefab = Resources.Load<GameObject>("NPC_Template");
+        Transform npcParent = GameObject.Find("NPC")?.transform;
+
+        foreach (var npcData in npcDataList)
+        {
+            NPC npc = System.Array.Find(allNPCs, n => n.npcName == npcData.npcName);
+
+            // PNJ introuvable : recree via le prefab Resources.
+            if (npc == null)
+            {
+                if (npcPrefab == null)
+                {
+                    Debug.LogWarning($"[SaveGame] NPC '{npcData.npcName}' absent et prefab NPC_Template introuvable — skip.");
+                    continue;
+                }
+                var go = Instantiate(npcPrefab, npcData.position, Quaternion.Euler(npcData.rotation));
+                if (npcParent != null) go.transform.SetParent(npcParent, true);
+                go.name = npcData.npcName;
+                npc = go.GetComponent<NPC>();
+            }
+
+            npc.transform.position = npcData.position;
+            npc.transform.rotation = Quaternion.Euler(npcData.rotation);
+            npc.gameObject.SetActive(npcData.isActive);
+
+            // Champs IA (compatibles avec les anciennes saves : on
+            // n'ecrase pas si les champs serialises sont vides).
+            if (!string.IsNullOrEmpty(npcData.npcName)) npc.npcName = npcData.npcName;
+            if (!string.IsNullOrEmpty(npcData.npcRole)) npc.npcRole = npcData.npcRole;
+            if (!string.IsNullOrEmpty(npcData.npcDescription)) npc.npcDescription = npcData.npcDescription;
+            if (npcData.npcColorRGB != Vector3.zero)
+                npc.npcColor = new Color(npcData.npcColorRGB.x, npcData.npcColorRGB.y, npcData.npcColorRGB.z);
+            // Domicile (saves recentes) : un PNJ sauve en chemin ne demenage pas.
+            if (npcData.hasHome) NPCRoutine.RestoreHome(npc.gameObject, npcData.homePosition);
+            // Maison et besoins (lot 2 PNJ ; absents des anciennes saves : maison a l'apparition, besoins tires 60-100).
+            if (npcData.hasHouse) NPCRoutine.RestoreHouse(npc.gameObject, npcData.houseDoor);
+            if (npcData.hasNeeds) NPCNeeds.Restore(npc.gameObject, npcData.needs);
+
+            // Catalogue Shop : restaure les items pour eviter la
+            // regeneration IA au prochain Play.
+            if (npcData.shopCatalog != null && npcData.shopCatalog.Count > 0)
+            {
+                var shop = npc.GetComponent<Shop>();
+                if (shop != null)
+                {
+                    shop.catalog.Clear();
+                    foreach (var it in npcData.shopCatalog)
+                    {
+                        // Renamed equipment ids (lanterne_a_plasma -> lanterne_a_huile...):
+                        // the item takes the new id and the catalogue's current text.
+                        string itemId = EquipmentCatalog.ResolveId(it.itemName);
+                        EquipmentDefinition renamed = itemId != it.itemName ? EquipmentCatalog.Get(itemId) : null;
+                        shop.catalog.Add(new ShopItem
+                        {
+                            itemName = itemId,
+                            price = it.price,
+                            description = renamed != null ? renamed.description : it.description
+                        });
+                    }
+                }
+            }
+        }
+
+        // Day logs, news and acquaintances (lot 3 PNJ) once every NPC exists; absent from older saves.
+        NPCLifeSave.RestoreAll(npcDataList);
+    }
 }
 
 // Save data structures
 [System.Serializable]
 public class SaveData
 {
+    /// <summary>Name given by the player in the save menu (null = slot name).</summary>
+    public string displayName;
     public string saveTime;
     public float playTime;
     public PlayerSaveData playerData;
@@ -1064,11 +1269,22 @@ public class SaveData
     public GameSettingsSaveData gameSettings;
     public AdventureJournalUI.JournalSaveData journalData;
     public WalletSaveData walletData;
+    public EquipmentSaveData equipmentData;
     public ConversationsSaveData conversationsData;
     public GameClockSaveData clockData;
     public LoreSaveData loreData;
     public RumorSaveData rumorData;
     public WorldLoreSaveData worldLoreData;
+    public PlaceDiscoverySaveData discoveryData;
+    public MapExplorationSaveData explorationData;
+    public TravellingMerchantSaveData merchantData;
+    public EcosystemSaveData ecosystemData;
+    public FaunaNotebookSaveData faunaNotebookData;
+    public HamletStoresSaveData hamletStoresData;
+    public HuntSaveData huntsData;
+    public ShopStockSaveData shopStockData;
+    public PlayerVitalsSaveData vitalsData;
+    public WeaponSaveData weaponData;
 }
 
 [System.Serializable]
@@ -1146,6 +1362,16 @@ public class NPCSaveData
     public string npcDescription;
     public Vector3 npcColorRGB; // Color RGB
     public List<NPCShopItemSaveData> shopCatalog;
+    // Domicile de NPCRoutine (absent des anciennes saves : hasHome false = point de chargement).
+    public bool hasHome;
+    public Vector3 homePosition;
+    // Maison (porte de la NPCHome) et besoins (lot 2 PNJ ; false dans les anciennes saves).
+    public bool hasHouse;
+    public Vector3 houseDoor;
+    public bool hasNeeds;
+    public NeedsState needs;
+    // Journal du jour, nouvelles connues, connaissances (lot 3 PNJ ; vide dans les anciennes saves).
+    public NPCLifeSaveData life;
 }
 
 [System.Serializable]

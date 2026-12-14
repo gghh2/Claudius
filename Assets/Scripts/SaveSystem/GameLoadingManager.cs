@@ -8,6 +8,12 @@ using System.Collections;
 public class GameLoadingManager : MonoBehaviour
 {
     [SerializeField] private float initDelay = 0.2f;
+
+    /// <summary>
+    /// True from Awake until the save requested by the main menu is restored.
+    /// WorldNPCPopulator waits meanwhile instead of generating the world.
+    /// </summary>
+    public static bool IsLoadingSave { get; private set; }
     
     void Awake()
     {
@@ -16,6 +22,7 @@ public class GameLoadingManager : MonoBehaviour
         
         // Check if we're loading a save from MainMenu
         string saveToLoad = PlayerPrefs.GetString("LoadOnStart", "");
+        IsLoadingSave = !string.IsNullOrEmpty(saveToLoad);
         
         if (!string.IsNullOrEmpty(saveToLoad))
         {
@@ -98,6 +105,7 @@ public class GameLoadingManager : MonoBehaviour
         }
         
         // Load the save
+        LoadingScreenUI.SetProgress(0.96f, "Restauration de la partie...");
         if (SaveGameManager.Instance.SaveExists(saveName))
         {
             SaveGameManager.Instance.LoadGame(saveName);
@@ -127,8 +135,10 @@ public class GameLoadingManager : MonoBehaviour
     
     void HideLoadingScreen()
     {
+        IsLoadingSave = false;
         // CRITICAL: Ensure Time.timeScale is restored
         Time.timeScale = 1f;
+        LoadingScreenUI.Hide(); // themed loading screen shown by the main menu
         
         // Try to find and hide the loading screen (might not exist in Game scene)
         GameObject loadingScreen = GameObject.Find("LoadingScreen");
@@ -163,6 +173,7 @@ public class GameLoadingManager : MonoBehaviour
     {
         // For new game starts, just ensure basic state without closing panels
         Time.timeScale = 1f;
+        LoadingScreenUI.Hide();
         
         // Hide loading screen if present
         GameObject loadingScreen = GameObject.Find("LoadingScreen");

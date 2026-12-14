@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d994157e0f5906b4e8062a2dae2111fb, type: 3}
+  m_Name: NPCAppearanceConfig
+  m_EditorClassIdentifier: Assembly-CSharp::NPCAppearanceConfig
+  modularCharacterPrefab: {fileID: 354350443408783854, guid: 094cd1418e634464ebab9c4a1fdcbde4, type: 3}
+  animatorController: {fileID: 9100000, guid: e786fe1a8f7628147bbe6e38e8fa1557, type: 2}
+  helmetChance: 0.2
+  guardHelmetChance: 0.8
+  guardRoleKeywords:
+  - garde
+  - securite
+  - soldat
+  - milic
+  - mercenaire
+  - sentinelle
+  - chasseur
+  - gardien
+  - patrouill
+  facialHairChance: 0.4
+  baldChance: 0.1
+  mixedColourChance: 0.25
+  bodyScale: 1.04
+  scaleRange: {x: 0.93, y: 1.07}
+  colliderRadius: 0.3
+  nameMarginAboveHead: 0.45
+  talkLookAtWeight: 0.9
+  glanceDistance: 4

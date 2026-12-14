@@ -28,6 +28,8 @@ public class NPC : MonoBehaviour
     
     private Transform player;
     private bool playerInRange = false;
+    private bool promptShown = false;
+    private bool promptFirstPerson; // view the prompt was last shown for
     private Renderer npcRenderer;
 
     void Awake()
@@ -39,6 +41,36 @@ public class NPC : MonoBehaviour
         // ShowInteractionPrompt) et l'IA ne croit pas etre un marchand.
         if (GetComponent<Shop>() == null)
             gameObject.AddComponent<Shop>();
+
+        // Faune : les creatures chasseuses poursuivent les PNJ (sans effet),
+        // qui les fuient. Deja sur NPC_Template ; ajoutes ici pour les PNJ
+        // poses a la main dans les scenes. Fuir suppose un NPCMovement.
+        if (GetComponent<NPCMovement>() != null && GetComponent<NPCThreatResponse>() == null)
+            gameObject.AddComponent<NPCThreatResponse>();
+        if (GetComponent<NPCHuntTarget>() == null)
+            gameObject.AddComponent<NPCHuntTarget>();
+
+        // Humanoid body (replaces the placeholder cube), seeded by npcName.
+        if (GetComponent<NPCAppearance>() == null)
+            gameObject.AddComponent<NPCAppearance>();
+
+        // Daily life (idle, stroll, visits, chats, night rest).
+        if (GetComponent<NPCMovement>() != null && GetComponent<NPCRoutine>() == null)
+            gameObject.AddComponent<NPCRoutine>();
+        // Hunger, thirst, fatigue (SPEC_survie §1.5), lived through the routine.
+        if (GetComponent<NPCNeeds>() == null)
+            gameObject.AddComponent<NPCNeeds>();
+    }
+
+    void OnDisable()
+    {
+        NPCInteractionFocus.SetInRange(this, false);
+        if (promptShown)
+        {
+            promptShown = false;
+            ShowInteractionPrompt(false);
+        }
+        playerInRange = false;
     }
 
     void Start()
@@ -67,21 +99,34 @@ public class NPC : MonoBehaviour
     
     void CheckPlayerDistance()
     {
-        float distance = Vector3.Distance(transform.position, player.position);
-        
-        if (distance <= interactionRange && !playerInRange)
+        if (player == null) return;
+
+        // Horizontal distance: the NPC pivot is at its feet, the player's is not.
+        Vector3 delta = player.position - transform.position;
+        delta.y = 0f;
+        bool inRange = delta.magnitude <= interactionRange;
+        if (inRange != playerInRange)
         {
-            playerInRange = true;
-            ShowInteractionPrompt(true);
+            playerInRange = inRange;
+            NPCInteractionFocus.SetInRange(this, inRange);
         }
-        else if (distance > interactionRange && playerInRange)
+
+        // First person: the NPC under the reticle is the target (InteractionAim shows its prompt).
+        bool firstPerson = InteractionAim.FirstPerson;
+        if (playerInRange && firstPerson) InteractionAim.Offer(this, BuildPromptLine());
+
+        // Only the focused NPC (closest in range, or aimed in first person) shows the prompt and takes E.
+        bool focused = playerInRange && NPCInteractionFocus.Current == this;
+        if (focused != promptShown || firstPerson != promptFirstPerson)
         {
-            playerInRange = false;
-            ShowInteractionPrompt(false);
+            promptShown = focused;
+            promptFirstPerson = firstPerson;
+            // The overhead « [E] Parler » would sit in the face in first person: the line under the reticle replaces it.
+            ShowInteractionPrompt(focused && !firstPerson);
         }
-        
+
         // Interaction avec E - SEULEMENT si aucun dialogue n'est ouvert
-        if (playerInRange && Input.GetKeyDown(KeyCode.E))
+        if (focused && Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField())
         {
             if (DialogueUI.Instance != null && !DialogueUI.Instance.IsDialogueOpen())
             {
@@ -89,7 +134,17 @@ public class NPC : MonoBehaviour
             }
         }
     }
-    
+
+    // First-person prompt line, under the reticle.
+    string BuildPromptLine()
+    {
+        var shopComp = GetComponent<Shop>();
+        bool hasShop = shopComp != null && shopComp.catalog != null && shopComp.catalog.Count > 0;
+        var qo = GetComponent<QuestObject>();
+        string verb = qo != null && qo.isDeliveryTarget ? "Livrer à " : "Parler à ";
+        return verb + TextFormatter.FormatName(npcName) + " (E)" + (hasShop ? "   ·   Boutique (B)" : "");
+    }
+
     void ShowInteractionPrompt(bool show)
     {
         NPCNameDisplay nameDisplay = GetComponent<NPCNameDisplay>();
@@ -97,28 +152,23 @@ public class NPC : MonoBehaviour
         if (show)
         {
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
-                Debug.Log($"Appuyez sur E pour parler à {npcName} ({npcRole})");
+                Debug.Log($"[NPC] Appuyez sur E pour parler à {npcName} ({npcRole})");
 
-            // Si ce NPC a une boutique AVEC au moins un article, on ajoute
-            // le suffixe [B]. Un Shop component sans catalogue (en attente
-            // de generation, ou intentionnellement vide) ne propose pas
-            // d'interaction.
+            // [B] only when the shop has at least one item (an empty Shop
+            // component is still waiting for its AI catalogue).
             var shopComp = GetComponent<Shop>();
             bool hasShop = shopComp != null && shopComp.catalog != null && shopComp.catalog.Count > 0;
-            string suffix = hasShop ? "\n[B] Boutique" : "";
+            string suffix = hasShop ? "   [B] Boutique" : "";
 
-            // Si ce NPC est destinataire d'une livraison (QuestObject avec
-            // isDeliveryTarget), on prefixe le tag pour fusionner avec ce
-            // que QuestObject afficherait sinon — evite le double prompt.
+            // Delivery target: merge the tag here to avoid a double prompt
+            // with QuestObject.
             var qo = GetComponent<QuestObject>();
             bool isDeliveryTarget = qo != null && qo.isDeliveryTarget;
             string prefix = isDeliveryTarget ? "[DELIVER TO] " : "";
 
             if (nameDisplay != null)
             {
-                string formattedName = TextFormatter.FormatName(npcName);
-                nameDisplay.SetDisplayName($"{prefix}{formattedName}\n[E] Parler{suffix}");
-                nameDisplay.SetNameColor(Color.white);
+                nameDisplay.SetPrompt($"{prefix}[E] Parler{suffix}");
             }
             else
             {
@@ -130,7 +180,7 @@ public class NPC : MonoBehaviour
         {
             if (nameDisplay != null)
             {
-                nameDisplay.RefreshDisplayName();
+                nameDisplay.SetPrompt(null);
             }
             else
             {
@@ -138,7 +188,7 @@ public class NPC : MonoBehaviour
             }
         }
     }
-    
+
     void StartDialogue()
     {
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
@@ -245,12 +295,8 @@ public class NPC : MonoBehaviour
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
                 Debug.Log($"[FETCH] Objet recherché: {objectName} x{fetchQuest.maxProgress}");
             
-            // Vérifie si le joueur a tous les objets nécessaires
-            bool hasAllItems = PlayerInventory.Instance.HasItemsForQuest(
-                objectName, 
-                fetchQuest.maxProgress, 
-                fetchQuest.questId
-            );
+            // Vérifie si le joueur a tous les objets nécessaires (une quête de viande prend aussi la viande chassée)
+            bool hasAllItems = FetchItems.Has(objectName, fetchQuest.maxProgress, fetchQuest.questId);
             
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
                 Debug.Log($"[FETCH] Joueur a tous les objets: {hasAllItems}");

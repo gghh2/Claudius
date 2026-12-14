@@ -47,7 +47,7 @@ public class NPCQuestTurnIn : MonoBehaviour
         CheckPlayerDistance();
         
         // Interaction avec F pour rendre la quête
-        if (playerInRange && hasCompletableQuest && Input.GetKeyDown(turnInKey))
+        if (playerInRange && hasCompletableQuest && Input.GetKeyDown(turnInKey) && !UIInputUtils.IsTypingInInputField())
         {
             TryTurnInQuest();
         }
@@ -114,6 +114,7 @@ public class NPCQuestTurnIn : MonoBehaviour
                 case QuestType.EXPLORE:
                 case QuestType.TALK:
                 case QuestType.INTERACT:
+                case QuestType.OBSERVE:
                     // Ces quêtes sont complétées automatiquement lors de l'action
                     // Vérifier la progression
                     canTurnIn = npcQuest.currentProgress >= npcQuest.maxProgress;
@@ -257,6 +258,7 @@ public class NPCQuestTurnIn : MonoBehaviour
             case QuestType.EXPLORE:
             case QuestType.TALK:
             case QuestType.INTERACT:
+            case QuestType.OBSERVE:
                 // Ces quêtes n'ont pas d'objets à retirer
                 success = true;
                 
@@ -329,6 +331,8 @@ public class NPCQuestTurnIn : MonoBehaviour
     {
         // NOUVEAU: Formate les noms pour l'affichage
         string formattedNPCName = TextFormatter.FormatName(npcScript.npcName);
+        if (quest.questType == QuestType.OBSERVE)
+            return ObserveQuestRules.CompletionMessage(formattedNPCName, quest.objectName);
         string objectName = ExtractObjectNameFromDescription(quest.description);
         string formattedObjectName = TextFormatter.FormatName(objectName);
         
@@ -341,13 +345,14 @@ public class NPCQuestTurnIn : MonoBehaviour
             
             case "scientifique":
                 return $"{formattedNPCName}: Excellent travail ! Ces spécimens de {formattedObjectName} " +
-                       $"vont révolutionner mes recherches. La science vous remercie ! " +
+                       $"vont enrichir mes recherches sur cette planète. Merci, voyageur ! " +
                        $"Vos efforts contribuent à l'avancement de nos connaissances.";
             
-            case "garde impérial":
+            case "garde":
+            case "garde impérial": // legacy role of older saves
                 return $"{formattedNPCName}: Mission accomplie avec brio, voyageur ! " +
                        $"Vous avez récupéré les {formattedObjectName} comme demandé. " +
-                       $"L'Empire reconnaît votre efficacité et votre dévouement.";
+                       $"La colonie n'oubliera pas votre aide.";
             
             default:
                 return $"{formattedNPCName}: Merci infiniment ! Vous avez accompli exactement ce que je demandais. " +

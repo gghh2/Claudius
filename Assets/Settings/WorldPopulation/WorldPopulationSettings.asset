@@ -1,0 +1,186 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dde3a3b0fd69be04b9e3ff45a9189b1c, type: 3}
+  m_Name: WorldPopulationSettings
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Claudius.EditorTools.WorldPopulation.WorldPopulationSettings
+  seed: 4242
+  rootName: WorldPopulation
+  villageCount: {x: 4, y: 6}
+  villageMinSpacing: 450
+  villageMinDistanceFromContent: 300
+  outerTilesOnly: 1
+  maxVillageSlope: 8
+  minHeightAboveWater: 1
+  maxVillageAltitude: 150
+  candidateStep: 25
+  buildingsPerVillage: {x: 5, y: 12}
+  plazaRadius: 12
+  buildingSpacing: 18
+  flattenBlendWidth: 35
+  plazaTerrainLayer: Grass_Soil_TerrainLayer
+  pathWidth: 3
+  villageNames:
+  - Brumeval
+  - Ombrelac
+  - Solmerie
+  - Vervandis
+  - Azuria
+  - Nerys
+  - Hautcendre
+  - Orvalis
+  - Cendrebois
+  - Ystrel
+  - Valombre
+  - Silea
+  - Korrhan
+  - Pierrelune
+  - Lysandre
+  - Kael-Thar
+  zoneTypes: 060000000200000006000000070000000200000006000000
+  buildings:
+  - prefab: {fileID: 919132149155446097, guid: 60ce9aa15b059f649b01fb48313eb4e1, type: 3}
+    role: 0
+    material: {fileID: 2100000, guid: 17107415dbe60da43880d779d47dbca4, type: 2}
+    scaleRange: {x: 5, y: 6}
+    yawOffset: 0
+    weight: 3
+    maxPerVillage: 7
+  - prefab: {fileID: 7645938847018706317, guid: 7c1b2b05ad0fdda40af82073cff9f24d, type: 3}
+    role: 0
+    material: {fileID: 0}
+    scaleRange: {x: 1, y: 1.05}
+    yawOffset: 0
+    weight: 2
+    maxPerVillage: 4
+  - prefab: {fileID: 1901167171185819126, guid: 57679b0242dcde148803a539a188f773, type: 3}
+    role: 1
+    material: {fileID: 0}
+    scaleRange: {x: 0.95, y: 1.05}
+    yawOffset: 0
+    weight: 1
+    maxPerVillage: 2
+  - prefab: {fileID: 6676356069345829357, guid: 50248d2349f3b9744aa64ec198be4e58, type: 3}
+    role: 1
+    material: {fileID: 0}
+    scaleRange: {x: 1, y: 1}
+    yawOffset: 0
+    weight: 1
+    maxPerVillage: 2
+  - prefab: {fileID: 6686895501321495352, guid: 39edce2e1bba77a4ebc97d4999080b55, type: 3}
+    role: 1
+    material: {fileID: 0}
+    scaleRange: {x: 1, y: 1}
+    yawOffset: 0
+    weight: 0.7
+    maxPerVillage: 1
+  - prefab: {fileID: 525090087908469064, guid: 5393cc6ad2e3eb34387bd65f763da220, type: 3}
+    role: 1
+    material: {fileID: 0}
+    scaleRange: {x: 0.9, y: 1}
+    yawOffset: 0
+    weight: 0.6
+    maxPerVillage: 1
+  - prefab: {fileID: 3620288926239275376, guid: 69a7f8204eba8c2459af15bcda85bd38, type: 3}
+    role: 2
+    material: {fileID: 0}
+    scaleRange: {x: 1, y: 1.3}
+    yawOffset: 0
+    weight: 1
+    maxPerVillage: 1
+  villageCampfire: 1
+  campfirePrefab: {fileID: 0}
+  props:
+  - prefab: {fileID: 7234007395482010120, guid: 6be9af5e15dabe04f852f17f4d144426, type: 3}
+    placement: 2
+    material: {fileID: 0}
+    scaleRange: {x: 1, y: 1}
+    countRange: {x: 2, y: 4}
+    yawOffset: 0
+  - prefab: {fileID: 128315526977830847, guid: 5195165b760883f40b96ffde46331eb0, type: 3}
+    placement: 0
+    material: {fileID: 0}
+    scaleRange: {x: 0.95, y: 1.05}
+    countRange: {x: 1, y: 1}
+    yawOffset: 0
+  - prefab: {fileID: 6115268168499424534, guid: 0aee394343c744f4595bdc4bbdb073bc, type: 3}
+    placement: 0
+    material: {fileID: 0}
+    scaleRange: {x: 0.9, y: 1.1}
+    countRange: {x: 0, y: 1}
+    yawOffset: 0
+  - prefab: {fileID: 2455139026258750306, guid: fcb147e9783f9e545a53c761773e053c, type: 3}
+    placement: 0
+    material: {fileID: 0}
+    scaleRange: {x: 0.8, y: 1}
+    countRange: {x: 2, y: 3}
+    yawOffset: 0
+  - prefab: {fileID: 7408736793381020904, guid: 0ae5c1a05aeec5347885071ed61f092d, type: 3}
+    placement: 1
+    material: {fileID: 0}
+    scaleRange: {x: 0.9, y: 1.1}
+    countRange: {x: 2, y: 5}
+    yawOffset: 0
+  - prefab: {fileID: 3054509235335988001, guid: 620a6adaf9386454aa8512b0624f1287, type: 3}
+    placement: 1
+    material: {fileID: 0}
+    scaleRange: {x: 0.9, y: 1.1}
+    countRange: {x: 0, y: 2}
+    yawOffset: 0
+  velociraptorPrefab: {fileID: 8513468480936146230, guid: e2f71fd4c70c1c6488680ef2bf4d19f5, type: 3}
+  trexPrefab: {fileID: 3207673801229905655, guid: ecd93e565057e24498c2cadb0570d0b7, type: 3}
+  brachiosaurusPrefab: {fileID: 3933355675526175189, guid: a5f54fc754e9dab4985bcf82633530ad, type: 3}
+  reuseExistingCreatures: 1
+  raptorPacks: 4
+  raptorPackSize: {x: 2, y: 4}
+  trexCount: 2
+  brachioHerds: 3
+  brachioHerdSize: {x: 1, y: 3}
+  hunterMinDistanceFromVillages: 300
+  hunterMinDistanceFromContent: 300
+  hunterGroupSpacing: 250
+  grazerMinDistanceFromBuildings: 60
+  grazerMinDistanceFromContent: 150
+  grazerMaxDistanceToWater: 80
+  grazerGroupSpacing: 250
+  maxCreatureSlope: 25
+  anyGroupSpacing: 150
+  raptorPackSpread: 7
+  brachioHerdSpread: 14
+  raptorRoamRadius: 30
+  trexRoamRadius: 50
+  brachioRoamRadius: 35
+  buildPaths: 1
+  pathLinkIslandZones: 1
+  pathExtraPointNames:
+  - ShuttleWreck
+  pathClusterRadius: 60
+  pathExtraLoops: 2
+  pathLoopMinRatio: 1.6
+  pathGridCell: 8
+  pathGradeWeight: 40
+  pathMaxGradeDegrees: 25
+  pathSteepPenalty: 20
+  pathWaterPenalty: 30
+  pathAltitudeWeight: 0.15
+  pathRoadReuse: 0.5
+  pathWidthMeters: 3.5
+  pathControlSpacing: 20
+  pathSampleSpacing: 2
+  pathTerrainLayer: Grass_Soil_TerrainLayer
+  pathLayerOverride: {fileID: 0}
+  pathOpacity: 0.9
+  pathEdgeSoftness: 0.8
+  pathEdgeNoise: 0.7
+  pathFlattenStrength: 0.8
+  pathFlattenBlend: 3
+  pathMaxHeightChange: 1
+  pathClearMargin: 1.5

@@ -20,7 +20,7 @@ public class AIDialogueManager : MonoBehaviour
     
     [Header("Context")]
     [TextArea(3, 6)]
-    public string gameContext = "Vous êtes dans un univers de space opera. Le joueur explore une station spatiale et rencontre différents personnages. Répondez en français et gardez vos réponses courtes (1-3 phrases maximum).";
+    public string gameContext = WorldLore.DefaultGameContext; // scene value migrated by Tools/Claudius/Dev/De-sci-fi
     
     [Header("API Status")]
     [SerializeField] private bool apiKeyLoaded = false;
@@ -30,9 +30,50 @@ public class AIDialogueManager : MonoBehaviour
     private Dictionary<string, ConversationHistory> conversationHistories = new Dictionary<string, ConversationHistory>();
     private List<OpenAIMessage> currentConversation;
 
-    // Une conversation persistante (messages IA) par PNJ : ré-aborder un PNJ
-    // reprend sa conversation au lieu de la réinitialiser → il se souvient.
+    // SESSION cache only (not saved): the message list of the last
+    // conversation with each NPC, used to reuse a welcome without an AI call.
+    // What persists across sessions is the bounded NPCMemoryStore.
     private Dictionary<string, List<OpenAIMessage>> conversationsByNpc = new Dictionary<string, List<OpenAIMessage>>();
+
+    // Cross-session NPC memory (rolling summary, facts, last exchanges) — bounded.
+    private readonly NPCMemoryStore memory = new NPCMemoryStore();
+
+    /// <summary>Cross-session NPC memory (also fed by the NPC life systems: NPCDayLogFeeder, NPCFactSeeder).</summary>
+    public NPCMemoryStore Memory => memory;
+    // Number of leading context messages (system prompt + injections) of each
+    // session list; the turns after it are windowed to SessionWindowMessages.
+    private readonly Dictionary<string, int> prefixCountByNpc = new Dictionary<string, int>();
+    private readonly Dictionary<string, string> npcRoles = new Dictionary<string, string>();
+    private readonly Queue<string> summaryQueue = new Queue<string>();
+    private bool summaryRunning;
+    private string activeNpcName;
+    private bool dialogueWasOpen;
+
+    /// <summary>Max player/NPC messages sent to the chat call (older ones live in the summary).</summary>
+    const int SessionWindowMessages = 12;
+    /// <summary>Rough French chars-per-token ratio, for the prompt size log only.</summary>
+    const float CharsPerToken = 3.5f;
+
+    // Danger line of the current session per NPC: toned down once the NPC has warned.
+    private readonly Dictionary<string, OpenAIMessage> dangerMessageByNpc = new Dictionary<string, OpenAIMessage>();
+    private readonly Dictionary<string, List<CreatureSpeciesId>> dangerSpeciesByNpc = new Dictionary<string, List<CreatureSpeciesId>>();
+
+    // Quest analysis prompt example (object name). Small models copy examples
+    // verbatim: a token naming one of these is rejected unless the
+    // conversation really talks about it (RejectUngroundedExampleObjects).
+    const string AnalysisExampleWords = "filtres à eau";
+    const string AnalysisExampleObject = "filtres_a_eau";
+    static readonly string[] AnalysisExampleObjects =
+    {
+        AnalysisExampleObject,
+        // Rustic examples of the lore (de-sci-fi pass)...
+        "pieces_de_charrette", "racine_de_braise", "colis_de_vivres", "plante_medicinale",
+        // ...and former ones, still in the model's habits / old prompts.
+        "pieces_de_vaisseau", "cristal_energie"
+    };
+
+    const string WelcomeFirstTime = "Le joueur s'approche de vous. Saluez-le de manière naturelle selon votre personnalité.";
+    const string WelcomeAgain = "Le joueur revient vous parler. Accueillez-le comme une connaissance, en vous souvenant de vos échanges précédents.";
 
 
     public static AIDialogueManager Instance { get; private set; }
@@ -51,11 +92,25 @@ public class AIDialogueManager : MonoBehaviour
             // planète). On force la table rase ici.
             conversationHistories.Clear();
             conversationsByNpc.Clear();
+            memory.Clear();
         }
         else
         {
             Destroy(gameObject);
         }
+    }
+
+    void Update()
+    {
+        // ESC closes the panel without DialogueUI.CloseDialogue: watch the
+        // panel itself to know when a conversation ends (summary trigger).
+        bool open = DialogueUI.Instance != null && DialogueUI.Instance.IsDialogueOpen();
+        if (dialogueWasOpen && !open && activeNpcName != null)
+        {
+            OnConversationClosed(activeNpcName);
+            activeNpcName = null;
+        }
+        dialogueWasOpen = open;
     }
     
     void Start()
@@ -100,69 +155,44 @@ public class AIDialogueManager : MonoBehaviour
     
     public void StartAIConversation(NPCData npcData)
     {
-        // Reprise : si une conversation existe déjà avec ce PNJ, on la continue
-        // au lieu de la réinitialiser — le PNJ se souvient des échanges passés.
+        // Talking to someone else without the panel closing in between: the
+        // previous conversation is over (summary trigger).
+        if (activeNpcName != null && activeNpcName != npcData.name)
+            OnConversationClosed(activeNpcName);
+        activeNpcName = npcData.name;
+        npcRoles[npcData.name] = npcData.role;
+
+        // Économie de tokens : si le joueur a quitté SANS répondre (dernier
+        // message = assistant) dans CETTE session, on réutilise tel quel ce
+        // message au lieu de re-générer. Exceptions :
+        //   1. Le message faisait référence au moment de la journée et
+        //      ce moment a changé (« bonsoir » à 14h serait bizarre).
+        //   2. Un fait nouveau attend le PNJ (note en attente, ex. turn-in
+        //      de quête, ou injection en direct) — la cache est STALE.
+        //   3. Le PNJ vient de vivre un incident avec une créature.
+        //   4. Le joueur a une quête en cours avec ce PNJ : le message en cache
+        //      date souvent d'AVANT (proposition de la mission) et ignore la
+        //      progression — il faut un accueil qui en tienne compte.
         if (conversationsByNpc.TryGetValue(npcData.name, out var existing) && existing.Count > 0)
         {
-            currentConversation = existing;
-
-            // Économie de tokens : si le joueur a quitté SANS répondre (dernier
-            // message = assistant), on réutilise tel quel ce message au lieu
-            // de re-générer. Exceptions :
-            //   1. Le message faisait référence au moment de la journée et
-            //      ce moment a changé (« bonsoir » à 14h serait bizarre).
-            //   2. Un fait a ete injecte dans le contexte depuis ce dernier
-            //      assistant (typiquement InjectGiverCompletionMemory au
-            //      turn-in d'une quete) — la cache est STALE, le PNJ redirait
-            //      sa demande alors qu'elle est accomplie.
             var last = existing[existing.Count - 1];
             bool canReuse = last.role == "assistant"
                 && !TimeOfDayChangedSinceCachedWelcome(npcData.name, last.content)
-                && !HasInjectionsSinceLastAssistant(existing);
+                && !HasInjectionsSinceLastAssistant(existing)
+                && !memory.HasPendingNotes(npcData.name)
+                && !NPCCreatureMemory.HasFreshFor(npcData.name)
+                && (QuestJournal.Instance == null || QuestJournal.Instance.GetActiveQuestFrom(npcData.name) == null);
             if (canReuse)
             {
+                currentConversation = existing;
                 if (DialogueUI.Instance != null)
                     DialogueUI.Instance.StartAIDialogue(npcData, $"{npcData.name}: {last.content}");
                 return; // Pas d'appel IA, pas de nouvelles injections.
             }
-
-            InjectTimeContext();
-            InjectLoreContext(npcData.name);
-            InjectRumorContext(npcData.name);
-            InjectWorldLoreContext();
-            InjectInventoryContext();
-            InjectShopCatalogContext(npcData);
-            currentConversation.Add(new OpenAIMessage("user",
-                "Le joueur revient vous parler. Accueillez-le comme une connaissance, en vous souvenant de vos échanges précédents."));
         }
-        else
-        {
-            currentConversation = new List<OpenAIMessage>();
-            conversationsByNpc[npcData.name] = currentConversation;
 
-            currentConversation.Add(new OpenAIMessage("system", BuildSystemPrompt(npcData)));
-            InjectTimeContext();
-            InjectLoreContext(npcData.name);
-            InjectRumorContext(npcData.name);
-            InjectWorldLoreContext();
-            InjectInventoryContext();
-            InjectShopCatalogContext(npcData);
+        BuildConversation(npcData);
 
-            string initialUserMessage = "Le joueur s'approche de vous. Saluez-le de manière naturelle selon votre personnalité.";
-            if (QuestJournal.Instance != null)
-            {
-                var npcActiveQuest = QuestJournal.Instance.GetActiveQuests()
-                                                .FirstOrDefault(q => q.giverNPCName == npcData.name);
-                if (npcActiveQuest != null)
-                {
-                    string questDetails = $"quête '{npcActiveQuest.description}' (Progression : {npcActiveQuest.GetProgressText()})";
-                    initialUserMessage = $"Le joueur, qui a votre {questDetails}, s'approche de vous. Demandez-lui où il en est et encouragez-le selon sa progression.";
-                    currentConversation.Add(new OpenAIMessage("system", $"RAPPEL : le joueur a une quête active avec vous : {questDetails}. Parlez-en en premier."));
-                }
-            }
-            currentConversation.Add(new OpenAIMessage("user", initialUserMessage));
-        }
-        
         if (IsConfigured())
         {
             StartCoroutine(GetAIResponse(npcData, true));
@@ -173,6 +203,199 @@ public class AIDialogueManager : MonoBehaviour
         }
     }
     
+    /// <summary>
+    /// Assembles a FRESH, bounded message list for this conversation:
+    /// system prompt, world + memory blocks, one-shot injections, then the
+    /// last stored exchanges. Never replays the full history (small local
+    /// models: bounded context, prefix kept stable for Ollama's KV cache).
+    /// </summary>
+    void BuildConversation(NPCData npcData)
+    {
+        string npc = npcData.name;
+        float now = NowGameMinutes;
+        var entry = memory.Get(npc);
+        bool metBefore = (entry != null && (entry.encounters > 0 || entry.turns.Count > 0)) || HasSpokenToNPC(npc);
+
+        currentConversation = new List<OpenAIMessage>();
+        conversationsByNpc[npc] = currentConversation;
+        currentConversation.Add(new OpenAIMessage("system", BuildSystemPrompt(npcData)));
+
+        // Monde (heure, brume, danger proche, d'où vient le voyageur).
+        GameObject npcObject = QuestManagerHelper.FindExistingNPCByName(npc);
+        Vector3? npcPosition = npcObject != null ? npcObject.transform.position : (Vector3?)null;
+        string recentPlace = RecentPlaceFor(npcPosition);
+        AddSystemMessage(NPCWorldContext.Build(npcPosition, recentPlace, npcObject)); // + its day, hamlet, news (Lot 3)
+        AddDangerMessage(npc, npcPosition);
+        AddSystemMessage(NPCRoutine.DescribeActivity(npcObject)); // ou il va, ce qu'il fait
+
+        // Souvenirs (à construire AVANT de compter cette rencontre).
+        AddSystemMessage(memory.BuildMemoryBlock(npc, now));
+        memory.MarkEncounter(npc, now);
+        if (!string.IsNullOrEmpty(recentPlace) && GameClock.Instance != null)
+            memory.AddFact(npc, $"Jour {GameClock.Instance.Day} : le voyageur revenait de {recentPlace}.");
+
+        foreach (string note in memory.ConsumePendingNotes(npc))
+            AddSystemMessage($"Information complémentaire (nouveau depuis votre dernière rencontre) : {note}");
+
+        InjectLoreContext(npc);
+        InjectRumorContext(npc);
+        InjectWorldLoreContext();
+        InjectInventoryContext();
+        InjectShopCatalogContext(npcData);
+        InjectCreatureMemoryContext(npc);
+        InjectNPCComponentContext(npc);
+
+        string initialUserMessage = metBefore ? WelcomeAgain : WelcomeFirstTime;
+        if (QuestJournal.Instance != null)
+        {
+            var npcActiveQuest = QuestJournal.Instance.GetActiveQuestFrom(npc);
+            if (npcActiveQuest != null)
+            {
+                string questDetails = $"quête '{npcActiveQuest.description}' (état : {npcActiveQuest.GetStatusForAI()})";
+                initialUserMessage = npcActiveQuest.AreObjectivesComplete
+                    ? $"Le joueur, qui a accompli votre {questDetails}, revient vers vous. Accueillez-le, constatez qu'il rapporte ce que vous attendiez et invitez-le à vous le remettre. Ne lui proposez AUCUNE nouvelle mission."
+                    : $"Le joueur, qui a votre {questDetails}, s'approche de vous. Demandez-lui où il en est et encouragez-le selon sa progression.";
+                AddSystemMessage($"RAPPEL : le joueur a une quête active avec vous : {questDetails}. Parlez-en en premier. Ne la reproposez pas comme si elle était nouvelle.");
+            }
+        }
+
+        prefixCountByNpc[npc] = currentConversation.Count;
+        currentConversation.AddRange(memory.RecentTurns(npc));
+        currentConversation.Add(new OpenAIMessage("user", initialUserMessage));
+    }
+
+    void AddSystemMessage(string content)
+    {
+        if (!string.IsNullOrWhiteSpace(content))
+            currentConversation.Add(new OpenAIMessage("system", content));
+    }
+
+    static float NowGameMinutes => GameClock.Instance != null ? GameClock.Instance.TotalMinutes : Time.time / 60f;
+
+    /// <summary>Wild place the player just came from, unless the NPC stands in it.</summary>
+    static string RecentPlaceFor(Vector3? npcPosition)
+    {
+        string place = PlayerWhereabouts.RecentWildPlace(NPCWorldContext.WhereaboutsMaxAgeMinutes, out string placeId);
+        if (place == null) return null;
+        if (npcPosition.HasValue)
+        {
+            QuestZone npcZone = QuestManagerHelper.FindClosestZoneTo(npcPosition.Value);
+            if (npcZone != null && npcZone.zoneName == placeId) return null;
+        }
+        return place;
+    }
+
+    /// <summary>
+    /// Messages actually sent to the chat call: the context prefix, then only
+    /// the last <see cref="SessionWindowMessages"/> messages of the session.
+    /// </summary>
+    List<OpenAIMessage> BuildChatRequestMessages(string npcName)
+    {
+        int prefix = prefixCountByNpc.TryGetValue(npcName, out int p) ? Mathf.Min(p, currentConversation.Count) : 0;
+        int tailStart = Mathf.Max(prefix, currentConversation.Count - SessionWindowMessages);
+        var messages = new List<OpenAIMessage>(currentConversation.GetRange(0, prefix));
+        messages.AddRange(currentConversation.GetRange(tailStart, currentConversation.Count - tailStart));
+
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
+        {
+            int chars = messages.Sum(m => m.content != null ? m.content.Length : 0);
+            Debug.Log($"[AI] Prompt de chat ({npcName}) : {messages.Count} messages, {chars} caractères " +
+                      $"(~{Mathf.RoundToInt(chars / CharsPerToken)} tokens)");
+        }
+        return messages;
+    }
+
+    /// <summary>End of a conversation: fold old exchanges into the NPC's summary (background).</summary>
+    void OnConversationClosed(string npcName)
+    {
+        if (string.IsNullOrEmpty(npcName) || !memory.NeedsSummary(npcName)) return;
+        if (!summaryQueue.Contains(npcName)) summaryQueue.Enqueue(npcName);
+        if (!summaryRunning) StartCoroutine(ProcessSummaryQueue());
+    }
+
+    /// <summary>One summary in flight at a time (Ollama serves requests one by one).</summary>
+    IEnumerator ProcessSummaryQueue()
+    {
+        summaryRunning = true;
+        while (summaryQueue.Count > 0)
+        {
+            string npc = summaryQueue.Dequeue();
+            var entry = memory.Get(npc);
+            if (entry == null) continue;
+            npcRoles.TryGetValue(npc, out string role);
+            yield return StartCoroutine(NPCMemorySummarizer.Summarize(entry, role, null));
+        }
+        summaryRunning = false;
+    }
+
+    /// <summary>Predators near the NPC, as a separate message that can be toned down later.</summary>
+    void AddDangerMessage(string npc, Vector3? npcPosition)
+    {
+        dangerMessageByNpc.Remove(npc);
+        dangerSpeciesByNpc.Remove(npc);
+        if (!npcPosition.HasValue) return;
+        var species = new List<CreatureSpeciesId>();
+        string line = NPCWorldContext.BuildDangerLine(npcPosition.Value, species);
+        if (string.IsNullOrEmpty(line)) return;
+        var message = new OpenAIMessage("system", line);
+        currentConversation.Add(message);
+        dangerMessageByNpc[npc] = message;
+        dangerSpeciesByNpc[npc] = species;
+    }
+
+    /// <summary>
+    /// Once the NPC has named the nearby predator, its danger line becomes
+    /// « already warned, don't repeat » (small models otherwise repeat it in
+    /// every reply). Session only: a new conversation warns again, once.
+    /// </summary>
+    void ToneDownDangerIfTold(string npc, string reply)
+    {
+        if (!dangerMessageByNpc.TryGetValue(npc, out var message)) return;
+        dangerSpeciesByNpc.TryGetValue(npc, out var species);
+        if (!NPCWorldContext.MentionsAny(reply, species)) return;
+        message.content = NPCWorldContext.DangerAlreadyToldLine;
+        dangerMessageByNpc.Remove(npc);
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
+            Debug.Log($"[AI] {npc} a mis en garde contre le danger : consigne atténuée pour la suite.");
+    }
+
+    /// <summary>
+    /// The analysis sometimes copies the object of the prompt example. Such a
+    /// token is turned into NONE unless the conversation really mentions it.
+    /// </summary>
+    string RejectUngroundedExampleObjects(string raw, string chatReply, string playerMessage)
+    {
+        var token = System.Text.RegularExpressions.Regex.Match(raw ?? string.Empty, @"\[QUEST:[A-Z]+:([^:\]]+)");
+        if (!token.Success) return raw;
+        string objectName = token.Groups[1].Value.Trim().ToLowerInvariant();
+        if (System.Array.IndexOf(AnalysisExampleObjects, objectName) < 0) return raw;
+
+        var transcript = new StringBuilder(chatReply).Append('\n').Append(playerMessage);
+        if (currentConversation != null)
+            foreach (var m in currentConversation)
+                if (m.role == "user" || m.role == "assistant") transcript.Append('\n').Append(m.content);
+        if (NormalizeForMatch(transcript.ToString()).Contains(NormalizeForMatch(objectName))) return raw;
+
+        Debug.Log($"[QuestAnalysis] Token rejeté : « {objectName} » recopié de l'exemple du prompt, absent de la conversation.");
+        return "NONE";
+    }
+
+    /// <summary>Lowercase, no accents, '_' and punctuation as spaces, single spaces.</summary>
+    static string NormalizeForMatch(string text)
+    {
+        string decomposed = text.ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+        bool space = false;
+        foreach (char c in decomposed)
+        {
+            var category = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+            if (category == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            if (char.IsLetterOrDigit(c)) { sb.Append(c); space = false; }
+            else if (!space) { sb.Append(' '); space = true; }
+        }
+        return sb.ToString().Trim();
+    }
+
     public void ContinueAIConversation(NPCData npcData, string playerMessage)
     {
         if (currentConversation == null)
@@ -182,7 +405,8 @@ public class AIDialogueManager : MonoBehaviour
         }
         
         currentConversation.Add(new OpenAIMessage("user", playerMessage));
-        
+        memory.RecordTurn(npcData.name, "user", playerMessage);
+
         if (IsConfigured())
         {
             StartCoroutine(GetAIResponse(npcData, false));
@@ -207,7 +431,7 @@ public class AIDialogueManager : MonoBehaviour
                 return scientifiquePromptConfig;
                 
             case "garde":
-            case "garde impérial":
+            case "garde impérial": // legacy role of older saves
             case "guard":
             case "security":
                 return gardePromptConfig;
@@ -226,15 +450,20 @@ public class AIDialogueManager : MonoBehaviour
         
         if (QuestJournal.Instance != null)
         {
-            var activeQuests = QuestJournal.Instance.GetActiveQuests();
-            var npcActiveQuest = activeQuests.FirstOrDefault(q => q.giverNPCName == npcData.name);
+            var npcActiveQuest = QuestJournal.Instance.GetActiveQuestFrom(npcData.name);
             
             if (npcActiveQuest != null)
             {
-                if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI)) Debug.Log($"[AI] 🎯 QUÊTE ACTIVE DÉTECTÉE: {npcActiveQuest.description} - Progression: {npcActiveQuest.GetProgressText()}");
-                activeQuestInfo = $@"
+                if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI)) Debug.Log($"[AI] 🎯 QUÊTE ACTIVE DÉTECTÉE: {npcActiveQuest.description} - État: {npcActiveQuest.GetStatusForAI()}");
+                activeQuestInfo = npcActiveQuest.AreObjectivesComplete
+                    ? $@"
 QUÊTE EN COURS avec ce voyageur : {npcActiveQuest.description}
-Progression : {npcActiveQuest.GetProgressText()}
+État : {npcActiveQuest.GetStatusForAI()}
+Il a fait ce que vous lui avez demandé : réjouissez-vous et invitez-le à vous le remettre. Ne lui reproposez pas cette mission et n'en proposez pas de nouvelle.
+"
+                    : $@"
+QUÊTE EN COURS avec ce voyageur : {npcActiveQuest.description}
+État : {npcActiveQuest.GetStatusForAI()}
 Demandez-lui où il en est et encouragez-le. Ne proposez pas de nouvelle quête.
 ";
             }
@@ -250,7 +479,8 @@ JAMAIS un mot, une phrase, un caractere ou un commentaire dans une autre
 langue (pas de chinois, anglais, espagnol). JAMAIS de meta-commentaire sur
 ce que tu fais. Tu ECRIS DIRECTEMENT la replique du personnage, point.
 
-Vous incarnez un personnage d'un jeu d'aventure spatiale. Restez dans votre rôle, répondez en français, en 1 à 3 phrases.
+Vous incarnez un personnage d'un jeu d'aventure. Restez dans votre rôle, répondez en français, en 1 à 3 phrases.
+{WorldLore.Setting}
 {activeQuestInfo}
 {gameContext}
 
@@ -263,7 +493,10 @@ INSTRUCTIONS :
 - Incarnez ce personnage de manière cohérente, sans jamais sortir de votre rôle.
 - Soyez naturel et engageant ; adaptez votre ton à votre rôle.
 - Vous pouvez évoquer naturellement vos soucis, vos besoins ou vos problèmes au fil de la conversation.
-- Vous n'attribuez JAMAIS de mission formelle et vous n'écrivez JAMAIS rien entre crochets (ni code, ni didascalie comme « [je souris] »). Contentez-vous de jouer votre personnage et de discuter.
+- Vous ne fixez JAMAIS vous-même de mission formelle (ni récompense chiffrée, ni conditions) et vous n'écrivez JAMAIS rien entre crochets (ni code, ni didascalie comme « [je souris] »).
+- Si le voyageur demande du travail, comment se rendre utile ou gagner des crédits, ne refusez JAMAIS : répondez en personnage en évoquant UN besoin concret qui vous tient à cœur (quelque chose à rapporter, un lieu à explorer, quelqu'un à prévenir, un colis à livrer). Le jeu en fera lui-même une mission.
+- Répondez UNIQUEMENT par les paroles de votre personnage : ni narration, ni didascalie (« je le regarde… »), ni guillemets autour de la réplique.
+- Faites avancer la conversation : ne répétez JAMAIS une idée, une formule ou une mise en garde déjà dite. Si le voyageur répond juste « ok », proposez une suite concrète ou posez-lui une question.
 
 RÈGLE ABSOLUE — ANTI-HALLUCINATION : si le joueur prétend posséder ou montrer
 un objet, vous n'avez le DROIT de réagir QUE si cet objet figure explicitement
@@ -275,6 +508,9 @@ ou les propriétés d'un objet absent de l'inventaire. N'utilisez aucune
 formule toute faite : variez vos refus, formulez-les comme votre personnage
 les dirait naturellement. Cette règle l'emporte sur toute consigne d'être
 engageant ou de rebondir.
+
+{FaunaLore.BuildPromptBlock(QuestManagerHelper.FindExistingNPCByName(npcData.name))}
+{BuildWildPlacesBlock(false)}
 {BuildShopInstructions(npcData)}";
         }
 
@@ -285,7 +521,8 @@ langue (pas de chinois, anglais, espagnol). JAMAIS de meta-commentaire sur
 ce que tu fais (pas de 'I'll switch back to character', pas de 'OK, je
 reponds maintenant'). Tu ECRIS DIRECTEMENT la replique du personnage, point.
 
-Vous incarnez un personnage d'un jeu d'aventure spatiale. Restez dans votre rôle, répondez en français, en 1 à 3 phrases.
+Vous incarnez un personnage d'un jeu d'aventure. Restez dans votre rôle, répondez en français, en 1 à 3 phrases.
+{WorldLore.Setting}
 {activeQuestInfo}
 {configToUse.npcPersonality}
 
@@ -295,12 +532,22 @@ VOTRE PERSONNAGE :
 - Description : {npcData.description}
 
 {configToUse.globalInstructions}
+{BuildRoleExamplesBlock(configToUse)}
 
 Vous discutez librement avec le voyageur. Vous pouvez évoquer naturellement vos
-soucis, vos besoins ou vos problèmes au fil de la conversation — mais vous
-n'attribuez JAMAIS de mission formelle et vous n'écrivez JAMAIS rien entre
-crochets (ni code, ni didascalie comme « [je souris] »). Contentez-vous de
-jouer votre personnage et de discuter.
+soucis, vos besoins ou vos problèmes au fil de la conversation. Vous ne fixez
+JAMAIS vous-même de mission formelle (ni récompense chiffrée, ni conditions) et
+vous n'écrivez JAMAIS rien entre crochets (ni code, ni didascalie comme
+« [je souris] »).
+Si le voyageur demande du travail, comment se rendre utile ou gagner des
+crédits, ne refusez JAMAIS : répondez en personnage en évoquant UN besoin
+concret qui vous tient à cœur (quelque chose à rapporter, un lieu à explorer,
+quelqu'un à prévenir, un colis à livrer). Le jeu en fera lui-même une mission.
+Répondez UNIQUEMENT par les paroles de votre personnage : ni narration, ni
+didascalie (« je le regarde… »), ni guillemets autour de la réplique.
+Faites avancer la conversation : ne répétez JAMAIS une idée, une formule ou une
+mise en garde déjà dite. Si le voyageur répond juste « ok », proposez une suite
+concrète ou posez-lui une question.
 
 RÈGLE ABSOLUE — ANTI-HALLUCINATION : si le joueur prétend posséder ou montrer
 un objet, vous n'avez le DROIT de réagir QUE si cet objet figure explicitement
@@ -312,7 +559,59 @@ ou les propriétés d'un objet absent de l'inventaire. N'utilisez aucune
 formule toute faite : variez vos refus, formulez-les comme votre personnage
 les dirait naturellement. Cette règle l'emporte sur toute consigne d'être
 engageant ou de rebondir.
+
+{FaunaLore.BuildPromptBlock(QuestManagerHelper.FindExistingNPCByName(npcData.name))}
+{BuildWildPlacesBlock(false)}
 {BuildShopInstructions(npcData)}";
+    }
+
+    /// <summary>
+    /// Tone examples of the role (AIPromptConfig.roleSpecificExamples), for
+    /// the chat prompt. Skipped if empty or if it still holds a quest token
+    /// (architecture B2: the chat never writes [QUEST:...]).
+    /// </summary>
+    static string BuildRoleExamplesBlock(AIPromptConfig config)
+    {
+        string examples = config != null ? config.roleSpecificExamples : null;
+        if (string.IsNullOrWhiteSpace(examples)) return string.Empty;
+        if (examples.IndexOf("[QUEST", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            Debug.LogWarning($"[AI] {config.name}.roleSpecificExamples contient un token [QUEST:...] : exemples ignorés (architecture B2).");
+            return string.Empty;
+        }
+        return "\n" + examples.Trim() + "\n";
+    }
+
+    /// <summary>
+    /// Natural landmarks (wild QuestZones) for the prompts. Chat: display names
+    /// and descriptions, so NPCs can cite them. Quest analysis: the exact
+    /// snake_case identifiers usable as a token zone. Empty if there is none.
+    /// </summary>
+    static string BuildWildPlacesBlock(bool forQuestAnalysis)
+    {
+        if (QuestZoneManager.Instance == null) return string.Empty;
+        List<QuestZone> wild = QuestZoneManager.Instance.GetWildZones();
+        if (wild.Count == 0) return string.Empty;
+
+        var sb = new StringBuilder();
+        if (forQuestAnalysis)
+        {
+            sb.Append("\nLIEUX NATURELS — identifiants EXACTS utilisables comme zone pour EXPLORE, FETCH ou INTERACT ")
+              .Append("(jamais pour TALK ou DELIVERY : personne n'y vit) : ")
+              .Append(string.Join(", ", wild.Select(z => z.zoneName)))
+              .Append(". Si le PNJ a cité l'un de ces lieux, utilise son identifiant exact.");
+            return sb.ToString();
+        }
+
+        sb.AppendLine("LIEUX NATURELS DE LA PLANÈTE (inhabités ; vous les connaissez de réputation) :");
+        foreach (QuestZone z in wild)
+        {
+            sb.Append("- ").Append(z.DisplayName);
+            if (!string.IsNullOrWhiteSpace(z.description)) sb.Append(" : ").Append(z.description.Trim());
+            sb.AppendLine();
+        }
+        sb.Append("Vous pouvez les évoquer naturellement (conseil, rumeur, souvenir, danger) — sans en parler à chaque réplique.");
+        return sb.ToString();
     }
 
     /// <summary>
@@ -440,7 +739,7 @@ plutot que de vendre a un joueur sans credit).";
         // Passe par l'abstraction IA (AIService) au lieu d'appeler OpenAI en dur.
         // Le modèle n'est pas imposé : le provider actif applique le sien.
         var request = new AIRequest(
-            new List<OpenAIMessage>(currentConversation),
+            BuildChatRequestMessages(npcData.name),
             aiConfig.temperature, aiConfig.maxTokens);
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI)) Debug.Log($"[AI] Envoi requête IA pour {npcData.name}");
@@ -505,11 +804,21 @@ plutot que de vendre a un joueur sans credit).";
             // il l'inclut via ce token. On le capture et on le retire avant
             // affichage. La regex tolere tout token mal forme.
             aiResponse = ExtractAndStripPlanetToken(aiResponse);
+            LockPlanetNameWithoutToken(aiResponse, npcData.name);
+
+            // Petits modeles : didascalie (« Je le regarde... ») + guillemets autour
+            // de la replique. Nettoyage deterministe, prudent (ChatReplyCleaner).
+            string cleaned = ChatReplyCleaner.Clean(aiResponse);
+            if (cleaned != aiResponse && GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
+                Debug.Log($"[AI] Réplique nettoyée ({npcData.name}) : « {aiResponse} » -> « {cleaned} »");
+            aiResponse = cleaned;
 
 
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI)) Debug.Log($"[AI] 🤖 Réponse de chat ({npcData.name}) en {responseSeconds:N1} s : {aiResponse}");
 
             currentConversation.Add(new OpenAIMessage("assistant", aiResponse));
+            memory.RecordTurn(npcData.name, "assistant", aiResponse);
+            ToneDownDangerIfTold(npcData.name, aiResponse);
 
             string formattedResponse = $"{npcData.name}: {aiResponse}";
             SaveMessageToHistory(npcData.name, formattedResponse, false);
@@ -554,7 +863,7 @@ plutot que de vendre a un joueur sans credit).";
     // cherche une mission et, le cas échéant, produire UN token. Aucun roleplay.
     string BuildQuestAnalysisPrompt(NPCData npcData)
     {
-        return $@"Tu es un analyseur de quêtes pour un jeu d'aventure spatiale. On te donne la conversation entre un voyageur (le joueur) et un PNJ.
+        return $@"Tu es un analyseur de quêtes pour un jeu d'aventure ({WorldLore.ShortSetting}). On te donne la conversation entre un voyageur (le joueur) et un PNJ.
 
 LE PNJ :
 - Nom : {npcData.name}
@@ -564,37 +873,91 @@ TA TÂCHE : déterminer si, dans son DERNIER message, le joueur cherche une miss
 
 - Si OUI : génère UNE quête cohérente avec la conversation, sous la forme d'UN SEUL token.
 - Si NON : réponds exactement NONE.
+- Exception, DON DE NOURRITURE : si le joueur demande simplement à manger à {npcData.name} (« tu as à manger ? », « j'ai faim »), sans chercher de mission, réponds [GIVE:provisions_de_route:1]. Le jeu décide s'il peut donner.
 - Dans le doute : NONE. Un simple bavardage, une question, une politesse, une remarque ne sont PAS une demande de mission.
 - Ta réponse entière doit être SOIT un token, SOIT le mot NONE. Aucun autre texte.
 
-FORMATS DE TOKEN :
-[QUEST:FETCH:objet:zone:quantité]        — rapporter des objets ordinaires
-[QUEST:DELIVERY:objet:destinataire:zone] — livrer quelque chose à quelqu'un
-[QUEST:EXPLORE:zone]                     — explorer une zone
-[QUEST:TALK:personnage:zone]             — aller parler à quelqu'un
-[QUEST:INTERACT:objet:zone]              — interagir avec un objet
-[QUEST:TREASURE:nom_du_tresor]           — DÉTERRER un trésor à un endroit aléatoire de la carte (PAS DE ZONE — le jeu place le trésor)
+FORMATS DE TOKEN (les mots en MAJUSCULES sont à REMPLACER) :
+[QUEST:FETCH:NOM_OBJET:ZONE:QUANTITÉ]        — rapporter des objets ordinaires
+[QUEST:DELIVERY:NOM_OBJET:DESTINATAIRE:ZONE] — livrer quelque chose à quelqu'un
+[QUEST:EXPLORE:ZONE]                         — explorer une zone
+[QUEST:TALK:PERSONNAGE:ZONE]                 — aller parler à quelqu'un
+[QUEST:INTERACT:NOM_OBJET:ZONE]              — interagir avec un objet
+[QUEST:TREASURE:NOM_DU_TRESOR]               — DÉTERRER un trésor à un endroit aléatoire de la carte (PAS DE ZONE — le jeu place le trésor)
+[GIVE:provisions_de_route:1]                  — le PNJ donne à manger (voir DON DE NOURRITURE ; ce n'est pas une quête)
+Forme complète : [QUEST:FETCH:<objet_en_snake_case>:<zone>:<quantité>] — chaque <…> est remplacé par une valeur tirée de la conversation.
+NOM_OBJET = le nom CONCRET, en snake_case, de la chose DONT LE PNJ A PARLÉ : reprends ses mots (« des {AnalysisExampleWords} » → {AnalysisExampleObject}). JAMAIS « objet », « chose », « truc », « item » : un tel token est REJETÉ et le joueur n'aura pas de mission. FETCH a TOUJOURS 4 champs après QUEST (la quantité est obligatoire).
 
-ZONES VALIDES pour les types AVEC zone (utilise UNIQUEMENT celles-ci) : laboratory, hangar, market, security, residential, engineering, medical, storage, ruins
-(TREASURE n'a pas de zone — son emplacement est tiré au hasard sur la carte.)
+ZONES VALIDES pour les types AVEC zone (utilise UNIQUEMENT celles-ci) : grange, forge, poste_de_garde, herboristerie, guerisseur, grenier, market, residential, ruins, wilderness (lieu naturel) — ou un identifiant EXACT de zone donné plus bas dans ces instructions, s'il y en a.{BuildWildPlacesBlock(true)}
+(TREASURE n'a pas de zone — son emplacement est tiré au hasard sur la carte.){ObserveQuestRules.BuildAnalysisPromptBlock()}
 
 CHOIX DU TYPE :
-- TRIGGER TREASURE : si la conversation contient les mots « trésor », « enfoui »,
-  « caché », « oublié », « ancien », « déterrer », « creuser », « relique »,
-  « fragment », « fouille », « jadis » → tu DOIS répondre avec
-  [QUEST:TREASURE:nom_invente]. Même si le PNJ n'a pas d'objet précis en
-  tête : invente un nom de trésor évocateur (« relique_oubliee »,
-  « fragment_stellaire », « medaille_des_anciens »...). Le joueur EXPRIME
-  son envie de chercher un trésor → c'est suffisant.
+- TRIGGER TREASURE : UNIQUEMENT si le joueur, dans son DERNIER message, demande
+  du travail ou accepte de chercher / déterrer quelque chose, ET que la
+  conversation parle d'un trésor, d'une relique, d'un objet enfoui ou perdu
+  (« trésor », « enfoui », « déterrer », « creuser », « relique », « fouille »...).
+  Alors réponds [QUEST:TREASURE:nom_du_tresor] : un seul identifiant
+  snake_case, sans zone et sans deux-points.
+- Le joueur qui regarde un étalage, demande à voir la boutique, ou un marchand
+  qui énumère ses marchandises (même des « reliques ») → NONE.
 - Si le sujet est un objet quelconque qu'on récupère dans une zone connue
   (outils, échantillons, marchandises, paquets) → FETCH.
-- En cas d'hésitation entre FETCH 'trésor' et TREASURE : choisis TOUJOURS TREASURE.
+- En cas d'hésitation entre FETCH 'trésor' et TREASURE : choisis TREASURE.
+  En cas d'hésitation entre une mission et NONE : choisis NONE.{HamletNeedsAnalysis.BuildPromptBlock(npcData.name)}
 
 RÈGLES :
 - La quête doit découler d'un sujet CONCRET de la conversation : un objet, un lieu, un problème ou un besoin réellement évoqué. Si le joueur exprime de l'intérêt mais qu'aucun sujet concret n'a été abordé, réponds NONE.
 - FETCH : si le joueur parle d'UN seul objet, la quantité est 1.
-- Le destinataire d'une DELIVERY et la cible d'un TALK sont des personnages avec un nom propre inventé. RÈGLE STRICTE : invente un prénom (et éventuellement un nom/épithète). EXEMPLES VALIDES : « Maître Orin », « Dame Sevra », « Korvyn », « Yliss l'Errante », « Capitaine Brann ». INTERDIT : « le garde », « l'apothicaire », « un marchand », « le frère », « le destinataire », « contact », « informateur » — tout terme générique est REFUSÉ. INTERDIT : un nom de zone (hangar, market, etc.) en position destinataire/cible.
-- INTERDIT : une quête TALK ou DELIVERY ne doit JAMAIS cibler {npcData.name} (le PNJ courant). On n'envoie pas le joueur parler à la personne avec qui il discute déjà — la cible est forcément un AUTRE personnage.";
+- Le destinataire d'une DELIVERY et la cible d'un TALK sont des personnages avec un nom propre inventé. RÈGLE STRICTE : invente un prénom (et éventuellement un nom/épithète). EXEMPLES VALIDES : « Maître Orin », « Dame Sevra », « Korvyn », « Yliss l'Errante », « Capitaine Brann ». INTERDIT : « le garde », « l'apothicaire », « un marchand », « le frère », « le destinataire », « contact », « informateur » — tout terme générique est REFUSÉ. INTERDIT : un nom de zone (grange, market, etc.) en position destinataire/cible.
+- INTERDIT : une quête TALK ou DELIVERY ne doit JAMAIS cibler {npcData.name} (le PNJ courant). On n'envoie pas le joueur parler à la personne avec qui il discute déjà — la cible est forcément un AUTRE personnage.{BuildActiveQuestsAnalysisContext()}{BuildNPCQuestAnalysisContext(npcData.name)}";
+    }
+
+    /// <summary>
+    /// Composants <see cref="INPCDialogueContext"/> du PNJ (ex. marchand
+    /// itinerant), retrouve par son nom exact. Vide si aucun.
+    /// </summary>
+    static INPCDialogueContext[] FindNPCContextSources(string npcName)
+    {
+        if (string.IsNullOrEmpty(npcName)) return new INPCDialogueContext[0];
+        foreach (var npc in FindObjectsByType<NPC>(FindObjectsSortMode.None))
+            if (npc.npcName == npcName)
+                return npc.GetComponents<INPCDialogueContext>();
+        return new INPCDialogueContext[0];
+    }
+
+    /// <summary>Appel de chat : faits propres au PNJ (route, nouvelles...).</summary>
+    void InjectNPCComponentContext(string npcName)
+    {
+        foreach (var source in FindNPCContextSources(npcName))
+        {
+            string block = source.BuildChatContext();
+            if (!string.IsNullOrWhiteSpace(block))
+                currentConversation.Add(new OpenAIMessage("system", block));
+        }
+    }
+
+    /// <summary>
+    /// Appel d'analyse de quete : missions deja en cours du joueur (tous PNJ
+    /// confondus), pour que l'IA ne repropose pas une quete equivalente.
+    /// </summary>
+    static string BuildActiveQuestsAnalysisContext()
+    {
+        return QuestManager.Instance != null
+            ? QuestEquivalence.BuildAnalysisPromptBlock(QuestManager.Instance.activeQuests)
+            : "";
+    }
+
+    /// <summary>Appel d'analyse de quete : consignes propres au PNJ (zones de son circuit...).</summary>
+    static string BuildNPCQuestAnalysisContext(string npcName)
+    {
+        var sb = new StringBuilder();
+        foreach (var source in FindNPCContextSources(npcName))
+        {
+            string block = source.BuildQuestAnalysisContext();
+            if (!string.IsNullOrWhiteSpace(block))
+                sb.Append("\n\n").Append(block);
+        }
+        return sb.ToString();
     }
 
     // Appel 2 — lancé après la réponse de chat. Analyse la conversation et
@@ -610,9 +973,11 @@ RÈGLES :
                 yield break;
         }
 
-        // Transcript de la conversation, fourni comme un seul bloc à analyser.
+        // Transcript de la conversation (dernières répliques seulement, borné),
+        // fourni comme un seul bloc à analyser.
         var sb = new StringBuilder();
-        foreach (var m in currentConversation)
+        var exchanges = currentConversation.Where(m => m.role == "user" || m.role == "assistant").ToList();
+        foreach (var m in exchanges.Skip(Mathf.Max(0, exchanges.Count - SessionWindowMessages)))
         {
             if (m.role == "user")
                 sb.AppendLine($"Joueur : {m.content}");
@@ -690,10 +1055,19 @@ RÈGLES :
     void ProcessQuestAnalysis(string analysisOutput, NPCData npcData, string playerMessage, string chatReply, double seconds)
     {
         string raw = (analysisOutput ?? string.Empty).Trim();
+        raw = RejectUngroundedExampleObjects(raw, chatReply, playerMessage);
         // Log inconditionnel : sortie d'analyse visible en build pour le diagnostic
         // (sans ça, impossible de savoir pourquoi un type de quête n'est jamais
         // émis — NONE silencieux versus token réel mais rejeté par validation).
         Debug.Log($"[QuestAnalysis] Sortie ({seconds:N1} s) : {raw}");
+
+        // « Tu as à manger ? » : a gift, never a quest (NPCFoodGift, SPEC_survie §1.7).
+        if (NPCFoodGift.IsGiveToken(raw))
+        {
+            HandleFoodGift(npcData);
+            MissionProposalLogger.Log(npcData.name, npcData.role, playerMessage, chatReply, raw, null, seconds);
+            return;
+        }
 
         List<QuestToken> detectedQuests = null;
         if (QuestTokenDetector.Instance != null)
@@ -707,6 +1081,21 @@ RÈGLES :
                 raw, giverPos, chatReply + "\n" + playerMessage);
         }
 
+        // Garde-fou deterministe : une quete equivalente a une quete deja en
+        // cours (meme si un AUTRE PNJ l'a donnee) n'est jamais proposee — le
+        // prompt le demande deja, mais un petit modele peut l'ignorer.
+        if (detectedQuests != null && QuestManager.Instance != null)
+        {
+            detectedQuests = detectedQuests.Where(token =>
+            {
+                ActiveQuest duplicate = QuestManager.Instance.FindEquivalentActiveQuest(token, npcData.name);
+                if (duplicate == null) return true;
+                Debug.Log($"[QuestAnalysis] Proposition écartée (doublon) : « {token.description} » " +
+                          $"≡ quête en cours « {duplicate.questData.description} » de {duplicate.giverNPCName}");
+                return false;
+            }).ToList();
+        }
+
         MissionProposalLogger.Log(npcData.name, npcData.role, playerMessage,
                                   chatReply, raw, detectedQuests, seconds);
 
@@ -716,6 +1105,26 @@ RÈGLES :
             if (DialogueUI.Instance != null)
                 DialogueUI.Instance.SetPendingQuests(detectedQuests, npcData.name);
         }
+    }
+
+    /// <summary>
+    /// Applies a [GIVE:...] answer: one portion a day from the hamlet's food, else the shop. The NPC
+    /// is told what happened (system note for its next reply), the player gets a toast.
+    /// </summary>
+    void HandleFoodGift(NPCData npcData)
+    {
+        NPCFoodGift.Outcome outcome = NPCFoodGift.TryGive(npcData.name, out string npcNote, out string toast);
+        Debug.Log($"[QuestAnalysis] Don de nourriture ({npcData.name}) : {outcome}");
+        if (!string.IsNullOrEmpty(npcNote) && conversationsByNpc.TryGetValue(npcData.name, out var conversation))
+            conversation.Add(new OpenAIMessage("system", npcNote));
+        if (NotificationManager.Instance != null)
+        {
+            if (!string.IsNullOrEmpty(toast)) NotificationManager.Instance.ShowSuccess(toast);
+            else if (outcome == NPCFoodGift.Outcome.StoreLow)
+                NotificationManager.Instance.ShowInfo($"{npcData.name} n'a rien à partager : le hameau manque de vivres.");
+        }
+        if (outcome == NPCFoodGift.Outcome.StoreLow && npcData.hasShop)
+            StartCoroutine(OpenShopForDelayed(npcData.name, 0.8f));
     }
 
     void UseFallback(NPCData npcData, bool isWelcome, string playerMessage)
@@ -744,8 +1153,9 @@ RÈGLES :
                 return $"[Fallback] Salutations ! Je suis {npcData.name}. Mes marchandises n'attendent que vous !";
             case "scientifique":
                 return $"[Fallback] Fascinant ! {npcData.name} ici. Mes recherches progressent bien.";
-            case "garde impérial":
-                return $"[Fallback] {npcData.name}, sécurité impériale. Vos papiers, s'il vous plaît.";
+            case "garde":
+            case "garde impérial": // legacy role of older saves
+                return $"[Fallback] {npcData.name}, de la garde. Restez sur les sentiers, voyageur.";
             default:
                 return $"[Fallback] Bonjour, je suis {npcData.name}. Comment puis-je vous aider ?";
         }
@@ -774,8 +1184,9 @@ RÈGLES :
                 case "marchand":
                     return "[Fallback] Intéressant... Voulez-vous voir mes dernières acquisitions ?";
                 case "scientifique":
-                    return "[Fallback] Hmm, cela me rappelle mes recherches sur les anomalies spatiales.";
-                case "garde impérial":
+                    return "[Fallback] Hmm, cela me rappelle mes observations sur la faune de cette planète.";
+                case "garde":
+                case "garde impérial": // legacy role of older saves
                     return "[Fallback] Je note votre demande. Respectez les protocoles.";
                 default:
                     return "[Fallback] C'est une perspective intéressante. Continuez...";
@@ -825,23 +1236,6 @@ RÈGLES :
     }
 
     /// <summary>
-    /// Ajoute un message système rappelant l'heure in-game et le moment de la
-    /// journée à la conversation en cours. Appelé à chaque démarrage de
-    /// dialogue pour que le PNJ puisse réagir au temps qui passe.
-    /// </summary>
-    void InjectTimeContext()
-    {
-        if (GameClock.Instance == null) return;
-        string moment = GameClock.Instance.TimeOfDayLabel();
-        string now = GameClock.Instance.FormatNow();
-        currentConversation.Add(new OpenAIMessage("system",
-            $"Contexte temporel : nous sommes au {now} ({moment}). " +
-            "Vous êtes conscient de l'heure et du moment de la journée. Adaptez " +
-            "votre ton et vos références si pertinent (sans le rabâcher). " +
-            "Ne JAMAIS donner une heure différente de celle-ci si on vous demande l'heure."));
-    }
-
-    /// <summary>
     /// Cohérence du monde : si un nom de planète a déjà été établi par un PNJ
     /// précédent, on l'injecte. Sinon on demande au PNJ d'en inventer un et
     /// de le mentionner naturellement — le post-traitement de la réponse
@@ -860,17 +1254,38 @@ RÈGLES :
             @"\[PLANET:([^\]]+)\]",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         var m = rx.Match(aiResponse);
-        if (m.Success && WorldLore.Instance != null && !WorldLore.Instance.HasPlanetName)
+        string candidate = m.Success ? m.Groups[1].Value.Trim() : null;
+        bool validName = !string.IsNullOrEmpty(candidate) && candidate.Length >= 3 && candidate.Length <= 30;
+        if (validName && WorldLore.Instance != null && !WorldLore.Instance.HasPlanetName)
         {
-            string candidate = m.Groups[1].Value.Trim();
-            if (!string.IsNullOrEmpty(candidate) && candidate.Length >= 3 && candidate.Length <= 30)
-            {
-                WorldLore.Instance.SetPlanetName(candidate);
-            }
+            WorldLore.Instance.SetPlanetName(candidate);
         }
-        // Strip toujours, meme si on n'a rien capture (cache un eventuel
-        // token mal forme et evite que le joueur le voie).
+
+        // Les petits modeles ecrivent souvent le token A LA PLACE du nom
+        // (« Bienvenue sur [PLANET:Zorathis]. ») : le retirer laissait
+        // « Bienvenue sur . ». Si le nom n'apparait pas ailleurs dans la
+        // phrase, on remplace donc le token par le nom ; sinon on le retire.
+        if (validName && aiResponse.IndexOf(candidate, System.StringComparison.OrdinalIgnoreCase) == m.Groups[1].Index)
+        {
+            string inlined = aiResponse.Substring(0, m.Index) + candidate + aiResponse.Substring(m.Index + m.Length);
+            return rx.Replace(inlined, "").Trim();
+        }
+        // Strip (token mal forme ou nom deja present dans la phrase).
         return rx.Replace(aiResponse, "").Trim();
+    }
+
+    /// <summary>
+    /// The first NPC may name the planet in plain text and forget the token:
+    /// the name is then found by <see cref="PlanetNameHeuristic"/> and locked,
+    /// so the next NPCs do not invent another one. No-op once a name is set.
+    /// </summary>
+    void LockPlanetNameWithoutToken(string reply, string npcName)
+    {
+        if (WorldLore.Instance == null || WorldLore.Instance.HasPlanetName) return;
+        string guess = PlanetNameHeuristic.Find(reply);
+        if (string.IsNullOrEmpty(guess)) return;
+        WorldLore.Instance.SetPlanetName(guess);
+        Debug.Log($"[AI] Nom de planete sans token, repere dans la replique de {npcName} : {guess}");
     }
 
     /// <summary>
@@ -935,8 +1350,9 @@ RÈGLES :
         if (WorldLore.Instance.HasPlanetName)
         {
             currentConversation.Add(new OpenAIMessage("system",
-                $"Lore monde : nous sommes sur la planète {WorldLore.Instance.PlanetName}. " +
-                "Si vous évoquez ce monde, utilisez ce nom — ne réinventez surtout pas. " +
+                $"Lore monde : les colons appellent cette planète {WorldLore.Instance.PlanetName}, un nom " +
+                "jamais bien fixé : vous pouvez hésiter, employer un surnom ou plaisanter sur ce nom, mais " +
+                "c'est celui-là qu'on entend le plus ; n'en inventez pas un tout autre. " +
                 "N'utilisez PAS le token [PLANET:...] : le nom est deja fixe."));
         }
         else
@@ -944,8 +1360,8 @@ RÈGLES :
             currentConversation.Add(new OpenAIMessage("system",
                 "Lore monde : la planète sur laquelle vous vivez n'a pas encore été " +
                 "nommée. Quand vous l'evoquez pour la PREMIERE fois (entree en matiere, " +
-                "remarque naturelle), inventez un nom court (1-3 syllabes, consonance " +
-                "space-opera) et collez UN SEUL token [PLANET:NomChoisi] a la fin de votre " +
+                "remarque naturelle), inventez un nom court (1-3 syllabes, sonorite " +
+                "exotique) et collez UN SEUL token [PLANET:NomChoisi] a la fin de votre " +
                 "phrase — le token est SILENCIEUX pour le joueur (retire avant affichage) " +
                 "mais verrouille le nom pour TOUS les futurs dialogues. Sans ce token, le " +
                 "nom inventé sera perdu et un autre PNJ en proposera un different. " +
@@ -986,6 +1402,18 @@ RÈGLES :
             $"Rumeur entendue récemment : « {rumor.text} » Vous pouvez l'évoquer " +
             "naturellement si la conversation s'y prête, comme un on-dit, sans en " +
             "faire toute une affaire."));
+    }
+
+    /// <summary>
+    /// Souvenirs de creatures pas encore racontes (fuite, poursuite, morsure
+    /// ratee, joueur croque sous ses yeux) : voir <see cref="NPCCreatureMemory"/>.
+    /// Appel de chat uniquement — l'analyse de quete ne les voit pas.
+    /// </summary>
+    void InjectCreatureMemoryContext(string npcName)
+    {
+        string block = NPCCreatureMemory.ConsumeFreshPromptBlock(npcName);
+        if (block != null)
+            currentConversation.Add(new OpenAIMessage("system", block));
     }
 
     /// <summary>
@@ -1041,12 +1469,20 @@ RÈGLES :
     {
         if (string.IsNullOrWhiteSpace(npcName) || string.IsNullOrWhiteSpace(fact)) return;
 
-        if (!conversationsByNpc.TryGetValue(npcName, out var ctx))
+        // Conversation open with this very NPC (e.g. FETCH turn-in from the
+        // dialogue): the NPC learns it right away. Otherwise it waits (saved)
+        // for the next conversation. Either way the summary folds it in later.
+        bool live = npcName == activeNpcName && currentConversation != null
+                    && DialogueUI.Instance != null && DialogueUI.Instance.IsDialogueOpen();
+        if (live)
         {
-            ctx = new List<OpenAIMessage>();
-            conversationsByNpc[npcName] = ctx;
+            currentConversation.Add(new OpenAIMessage("system", $"Information complémentaire : {fact}"));
+            memory.AddSeenNote(npcName, fact);
         }
-        ctx.Add(new OpenAIMessage("system", $"[Information complémentaire à la prochaine reprise] {fact}"));
+        else
+        {
+            memory.AddPendingNote(npcName, fact);
+        }
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
             Debug.Log($"[AI] Contexte injecté pour {npcName} : {fact}");
@@ -1066,6 +1502,13 @@ RÈGLES :
     {
         conversationHistories.Clear();
         conversationsByNpc.Clear();
+        prefixCountByNpc.Clear();
+        dangerMessageByNpc.Clear();
+        dangerSpeciesByNpc.Clear();
+        memory.Clear();
+        summaryQueue.Clear();
+        activeNpcName = null;
+        NPCCreatureMemory.Clear();
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI)) Debug.Log("[AI] Historique des conversations effacé");
     }
 
@@ -1077,10 +1520,9 @@ RÈGLES :
         {
             data.histories.Add(kvp.Value);
         }
-        foreach (var kvp in conversationsByNpc)
-        {
-            data.contexts.Add(new ConversationContextEntry { npcName = kvp.Key, messages = new List<OpenAIMessage>(kvp.Value) });
-        }
+        // Bounded NPC memory only; the session message lists (contexts) are
+        // rebuilt at each conversation and are no longer saved.
+        data.memories = memory.GetSaveData();
         return data;
     }
 
@@ -1089,7 +1531,14 @@ RÈGLES :
     {
         conversationHistories.Clear();
         conversationsByNpc.Clear();
+        prefixCountByNpc.Clear();
+        summaryQueue.Clear();
+        activeNpcName = null;
+        memory.Clear();
+        NPCCreatureMemory.Clear(); // souvenirs de session : ceux deja racontes vivent dans le resume / les repliques
         if (data == null) return;
+
+        memory.LoadSaveData(data.memories);
 
         if (data.histories != null)
         {
@@ -1099,15 +1548,17 @@ RÈGLES :
                     conversationHistories[h.npcName] = h;
             }
         }
+        // Old saves: full message lists -> bounded memory (skipped when the
+        // NPC already has a memory entry).
         if (data.contexts != null)
         {
             foreach (var c in data.contexts)
-            {
-                if (c != null && !string.IsNullOrEmpty(c.npcName) && c.messages != null)
-                    conversationsByNpc[c.npcName] = c.messages;
-            }
+                memory.MigrateLegacy(c);
         }
     }
+
+    /// <summary>Debug / tests: the NPC's memory entry (null if none).</summary>
+    public NPCMemoryEntry GetMemoryFor(string npcName) => memory.Get(npcName);
     
     [ContextMenu("Reload API Key")]
     public void ReloadAPIKey()

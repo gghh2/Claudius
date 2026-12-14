@@ -51,13 +51,7 @@ public class LoreNote : MonoBehaviour
     {
         // Si la note est déjà connue (ramassée + persistée via save), on se
         // supprime à l'init pour éviter le respawn au scene-reload.
-        if (LoreLibrary.Instance != null
-            && !string.IsNullOrEmpty(noteId)
-            && LoreLibrary.Instance.HasNote(noteId))
-        {
-            Destroy(gameObject);
-            return;
-        }
+        if (DespawnIfAlreadyFound()) return;
 
         // Contenu aléatoire : remplace titre + contenu par une entrée
         // piochée dans le catalogue commun (non répétante par session).
@@ -80,6 +74,21 @@ public class LoreNote : MonoBehaviour
 
         // Beam lumineux pour identifier la note de loin.
         if (showBeam) CreateBeam();
+    }
+
+    /// <summary>
+    /// Removes this note from the world if the player already picked it up
+    /// (known to the <see cref="LoreLibrary"/>). Called at Start and again
+    /// when a save is restored: loading from the menu runs Start BEFORE the
+    /// save is applied, when the library is still empty.
+    /// </summary>
+    public bool DespawnIfAlreadyFound()
+    {
+        if (LoreLibrary.Instance == null || string.IsNullOrEmpty(noteId)
+            || !LoreLibrary.Instance.HasNote(noteId))
+            return false;
+        Destroy(gameObject);
+        return true;
     }
 
     void CreateBeam()
@@ -147,7 +156,17 @@ public class LoreNote : MonoBehaviour
 
     void Update()
     {
-        if (playerInRange && Input.GetKeyDown(pickupKey))
+        // First person: only the aimed note takes E, with its line under the reticle
+        // instead of the floating label.
+        bool firstPerson = InteractionAim.FirstPerson;
+        if (playerInRange && firstPerson) InteractionAim.Offer(this, $"Ramasser : {title} (E)");
+        if (promptObj != null)
+        {
+            bool showLabel = playerInRange && !firstPerson;
+            if (promptObj.activeSelf != showLabel) promptObj.SetActive(showLabel);
+        }
+
+        if (playerInRange && Input.GetKeyDown(pickupKey) && !UIInputUtils.IsTypingInInputField() && InteractionAim.IsTarget(this))
         {
             Pickup();
         }
@@ -220,12 +239,7 @@ public class LoreNote : MonoBehaviour
 
     void Pickup()
     {
-        if (LoreLibrary.Instance == null)
-        {
-            var go = new GameObject("LoreLibrary");
-            go.AddComponent<LoreLibrary>();
-        }
-        LoreLibrary.Instance.RegisterNote(noteId, title, content);
+        LoreLibrary.GetOrCreate().RegisterNote(noteId, title, content);
 
         // L'objet va dans l'inventaire — il reste lisible via le panel Reader.
         if (PlayerInventory.Instance != null)

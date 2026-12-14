@@ -49,6 +49,23 @@ public class ShopCatalogGenerator : MonoBehaviour
     {
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
+        askedNpcs.Clear();
+    }
+
+    // NPCs whose catalogue the AI has already answered this session, VIDE
+    // included: a later pass does not ask again. Restored from the dev cache
+    // so a Play stopped mid-pass resumes where it was (see DevPopulationCache).
+    static readonly HashSet<string> askedNpcs = new HashSet<string>();
+
+    /// <summary>Names of the NPCs whose catalogue was already asked.</summary>
+    public static List<string> AskedNpcNames() { return new List<string>(askedNpcs); }
+
+    /// <summary>Marks these NPCs as already asked (dev cache restore).</summary>
+    public static void MarkAsked(IEnumerable<string> npcNames)
+    {
+        if (npcNames == null) return;
+        foreach (string n in npcNames)
+            if (!string.IsNullOrEmpty(n)) askedNpcs.Add(n);
     }
 
     void Start()
@@ -67,10 +84,36 @@ public class ShopCatalogGenerator : MonoBehaviour
     /// </summary>
     public void TriggerNow()
     {
+        // Une passe deja en cours ne voit pas les PNJ apparus depuis (ex.
+        // marchands itinerants) : on la relance a sa fin plutot que d'en
+        // lancer une 2e en parallele (catalogues remplis deux fois).
+        if (isRunning) { rerunRequested = true; return; }
         StartCoroutine(GenerateAllCatalogs(initialDelay: 0f));
     }
 
+    bool isRunning;
+    bool rerunRequested;
+
     IEnumerator GenerateAllCatalogs(float initialDelay)
+    {
+        isRunning = true;
+        do
+        {
+            rerunRequested = false;
+            yield return StartCoroutine(GenerateAllCatalogsPass(initialDelay));
+            initialDelay = 0f;
+        }
+        while (rerunRequested);
+        // Functional equipment is placed by code, not by the LLM (exact ids
+        // matter); also upgrades catalogues restored from older saves.
+        EquipmentStock.StockAll();
+        // Editor only: keep this generated world for the next Play (no-op in a build).
+        if (WorldNPCPopulator.PopulationIsDevCacheable)
+            DevPopulationCache.Write();
+        isRunning = false;
+    }
+
+    IEnumerator GenerateAllCatalogsPass(float initialDelay)
     {
         if (initialDelay > 0f) yield return new WaitForSecondsRealtime(initialDelay);
 
@@ -94,9 +137,15 @@ public class ShopCatalogGenerator : MonoBehaviour
             var shop = npc.GetComponent<Shop>();
             if (shop == null) continue;
             if (shop.catalog != null && shop.catalog.Count > 0) continue; // deja rempli (manuellement ou save)
+            if (askedNpcs.Contains(npc.npcName)) continue; // already answered VIDE
 
             yield return StartCoroutine(GenerateFor(npc, shop));
+            EquipmentStock.Stock(npc, shop); // shelf ready as soon as the catalogue is
             generated++;
+            // Editor only: a Play stopped before the end of the pass keeps
+            // the catalogues already generated (no-op in a build).
+            if (WorldNPCPopulator.PopulationIsDevCacheable)
+                DevPopulationCache.Write();
             yield return new WaitForSecondsRealtime(interGenDelay);
         }
 
@@ -137,26 +186,30 @@ public class ShopCatalogGenerator : MonoBehaviour
             : "Ce PNJ N'EST PAS un marchand explicite. Decide si son metier lui permet de " +
               "vendre PLAUSIBLEMENT quelque chose en marge de son activite principale.\n" +
               "  PEUVENT vendre : druide (herbes/talismans), archeologue (trouvailles), " +
-              "mecanicien (pieces de rechange), apothicaire/alchimiste/herboriste (potions), " +
+              "forgeron/charron (outils, pieces de charrette), apothicaire/herboriste (remedes), " +
               "ferrailleur (debris), explorateur retraite (souvenirs), sage (textes), " +
-              "scientifique (echantillons), artisan (objets fabriques).\n" +
-              "  NE VENDENT PAS : garde en service, pilote actif, soldat, capitaine en mission, " +
+              "naturaliste (echantillons), artisan (objets fabriques).\n" +
+              "  NE VENDENT PAS : garde en service, guetteur, soldat, capitaine en mission, " +
               "fonctionnaire, gardien austere, philosophe pur, ermite recluse.\n" +
               "Si OUI : genere 1 a 3 articles. Si NON : reponds STRICTEMENT par : VIDE";
 
         var messages = new List<OpenAIMessage>
         {
             new OpenAIMessage("system",
-                "Tu generes le catalogue de boutique d'un PNJ d'un jeu d'aventure " +
-                "spatiale. Format STRICT, une ligne par article, separateur '|' :\n" +
+                "Tu generes le catalogue de boutique d'un PNJ d'un jeu d'aventure. " +
+                WorldLore.Setting + "\n" +
+                "Format STRICT, une ligne par article, separateur '|' :\n" +
                 "nom_item_en_snake_case | prix_credits | description_courte\n\n" +
                 modeInstructions + "\n\n" +
                 "REGLES (si tu generes) :\n" +
-                "- Articles COHERENTS avec le metier, la personnalite, le lore space-opera. " +
+                "- Articles COHERENTS avec le metier, la personnalite et le lore : pour l'instant, " +
+                "des objets rustiques (aucune technologie avancee, aucune arme a energie). " +
                 "Pas de doublons, pas de mots trop modernes.\n" +
-                "- Noms en snake_case (herbe_de_lune, lasergun_leger, fragment_de_relique).\n" +
+                "- Noms en snake_case (herbe_de_lune, couteau_de_chasse, fragment_de_relique).\n" +
                 "- Prix entre 10 et 500 credits, proportionnel a la rarete.\n" +
                 "- Description courte (5-15 mots), en francais, sans guillemets.\n" +
+                "- PAS d'equipement fonctionnel (jumelles, lanterne a huile, tenue de nage, guide du " +
+                "naturaliste, ceinture de portage, pelle de fouille) : il est ajoute automatiquement par le jeu.\n" +
                 "- Aucun preambule ni postambule. Juste les lignes (ou VIDE)."),
             new OpenAIMessage("user",
                 $"PNJ :\n- Nom : {npc.npcName}\n- Role : {npc.npcRole}\n- Description : {npc.npcDescription}\n\nGenere son catalogue :")
@@ -174,6 +227,7 @@ public class ShopCatalogGenerator : MonoBehaviour
             }
             string raw = (response.text ?? "").Trim();
             ParseAndApply(npc, shop, raw);
+            askedNpcs.Add(npc.npcName);
             Debug.Log($"[ShopCatalog] {npc.npcName} ({sw.Elapsed.TotalSeconds:N1}s) -> {shop.catalog.Count} item(s)");
         }));
     }

@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b66f983dd8634bf4cbc1da14d6906b7e, type: 3}
+  m_Name: NPCChoreLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::NPCChoreLibrary
+  field: {fileID: 7400000, guid: 4e413c725b466f142bee896525c1bf85, type: 2}
+  hides: {fileID: 7400000, guid: 2c63df5bb88363d4c808fbeeed1e1625, type: 2}
+  chopWood: {fileID: 7400000, guid: e7937971002e10547a161cd769898b1e, type: 2}
+  gather: {fileID: 7400000, guid: 32b8435ab5a7a2d4092c4c55812b035e, type: 2}

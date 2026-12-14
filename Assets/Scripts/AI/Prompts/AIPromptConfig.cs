@@ -15,10 +15,12 @@ public class AIPromptConfig : ScriptableObject
 - Gardez vos réponses courtes (1-3 phrases maximum)";
     
     [Header("🎯 Système de Quêtes")]
+    [Tooltip("NON UTILISÉ (architecture B2) : les quêtes sont décidées par l'appel d'analyse de AIDialogueManager, jamais par le PNJ.")]
     [TextArea(10, 20)]
     public string questInstructions = "...";
     
     [Header("💬 Dialogues et Exemples Spécifiques")]  // ← Plus clair !
+    [Tooltip("Envoyé au modèle dans le prompt de chat (exemples de ton du rôle). Jamais de token [QUEST:...] : s'il y en a un, le bloc est ignoré.")]
     [TextArea(10, 20)]
     public string roleSpecificExamples = "Exemples de dialogues pour CE rôle particulier";
 }

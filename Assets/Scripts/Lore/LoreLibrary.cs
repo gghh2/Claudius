@@ -31,6 +31,16 @@ public class LoreLibrary : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
+    /// <summary>
+    /// The library is not placed in the scene: it is created on the first
+    /// pickup, or when a save holding notes is restored.
+    /// </summary>
+    public static LoreLibrary GetOrCreate()
+    {
+        if (Instance == null) new GameObject("LoreLibrary").AddComponent<LoreLibrary>();
+        return Instance;
+    }
+
     public void RegisterNote(string id, string title, string content)
     {
         if (entries.Exists(e => e.id == id)) return;
@@ -68,6 +78,11 @@ public class LoreLibrary : MonoBehaviour
         if (data == null) return;
         if (data.entries != null) entries.AddRange(data.entries);
         if (data.injectedIds != null) foreach (var id in data.injectedIds) injectedIds.Add(id);
+
+        // Notes already placed in the world (scene loaded before the save was
+        // applied) that the save says were picked up: remove them.
+        foreach (var note in FindObjectsByType<LoreNote>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            note.DespawnIfAlreadyFound();
     }
 }
 

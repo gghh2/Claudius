@@ -1,0 +1,116 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// What a chore produces for the hamlet stores, per game hour actually worked (bouts only, the
+/// pauses between bouts produce nothing), plus the dead wood every villager brings home.
+/// Balance (measured in Play, 29 NPCs in 10 hamlets, 1 to 6 each, about a third on chores):
+///   - a 9 h working day at a ~0.78 bout duty is ~7 h worked;
+///   - Field 1.6 food/h ≈ 11 meals, Gather 1.0 food/h ≈ 7 meals (+3.5 herbs) a day; a herb trade's
+///     gathering 1.2 herbs/h ≈ 8.4 herbs (+2 food) a day, the shops' herbs come from there;
+///   - firewood: Woodcut 1.2/h ≈ 8.4, Woodpile 1.0/h ≈ 7 a day, and <see cref="DeadwoodPerDay"/> per
+///     villager; the fire burns <see cref="HamletStoresKeeper.FireBurnPerHour"/> (grows with the
+///     hamlet): a hamlet of 4+ breaks even on dead wood alone, a smaller one slowly runs short
+///     unless someone splits or cuts wood.
+/// Tuning lives here only.
+/// </summary>
+public static class ChoreYield
+{
+    /// <summary>Share of the chore hours spent in bouts (bout 50-120 s, pause 12-35 s): used by the time-skip catch-up.</summary>
+    public const float BoutDuty = 0.78f;
+
+    /// <summary>Share of the days an NPC without trade nor workplace takes a chore (NPCRoutine.PickUntypedChore).</summary>
+    public const float UntypedChoreChance = 0.7f;
+
+    /// <summary>Chores drawn by an NPC without trade, weighted (beds 3, racks 2, piles 2, bushes 1).</summary>
+    public static readonly KeyValuePair<ChoreKind, int>[] UntypedMix =
+    {
+        new KeyValuePair<ChoreKind, int>(ChoreKind.Field, 3), new KeyValuePair<ChoreKind, int>(ChoreKind.Hides, 2),
+        new KeyValuePair<ChoreKind, int>(ChoreKind.Woodpile, 2), new KeyValuePair<ChoreKind, int>(ChoreKind.Gather, 1),
+    };
+
+    /// <summary>Dead wood each villager brings home a day, whatever its work (an armful on the way back).</summary>
+    public const float DeadwoodPerDay = 0.75f;
+    public const string DeadwoodSource = "bois mort ramassé";
+
+    /// <summary>Healers and foragers gather herbs until this hour, then go to their workplace (<see cref="NPCWorkplaces.GathersMorningOnly"/>).</summary>
+    public const float MorningChoreEndHour = 12f;
+
+    /// <summary>Longest bout credited at once (game minutes): a bout cut by a pause of the game never pays more.</summary>
+    public const float MaxBoutMinutes = 180f;
+
+    public struct Output
+    {
+        public HamletResource resource;
+        public float perHour;
+        public Output(HamletResource resource, float perHour) { this.resource = resource; this.perHour = perHour; }
+    }
+
+    static readonly Output[] None = new Output[0];
+    static readonly Output[] Field = { new Output(HamletResource.Food, 1.6f) };
+    static readonly Output[] Gather = { new Output(HamletResource.Food, 1.0f), new Output(HamletResource.Herbs, 0.5f) };
+    /// <summary>Gather by a herb trade (herboriste, guérisseur, cueilleur, fouilleur: <see cref="NPCWorkplaces.IsHerbGatherer"/>): herbs first.</summary>
+    static readonly Output[] HerbGather = { new Output(HamletResource.Herbs, 1.2f), new Output(HamletResource.Food, 0.3f) };
+    /// <summary>A herb trade whose hamlet has herbs enough (<see cref="HerbsPlentyLevel"/>) picks berries instead.</summary>
+    static readonly Output[] BerryGather = { new Output(HamletResource.Food, 1.0f) };
+    /// <summary>Herb level of the stores from which herb gatherers stop picking herbs (demand-driven, no herb pile-up).</summary>
+    public const float HerbsPlentyLevel = 0.7f;
+    static readonly Output[] Woodcut = { new Output(HamletResource.Firewood, 1.2f) };
+    static readonly Output[] Woodpile = { new Output(HamletResource.Firewood, 1.0f) };
+    static readonly Output[] Hides = { new Output(HamletResource.Hides, 0.3f) };
+
+    /// <summary>Outputs of <paramref name="kind"/>; a herb trade's gathering (<paramref name="herbFocus"/>) yields mostly herbs.</summary>
+    public static Output[] For(ChoreKind kind, bool herbFocus)
+    {
+        return herbFocus && kind == ChoreKind.Gather ? HerbGather : For(kind);
+    }
+
+    public static Output[] For(ChoreKind kind)
+    {
+        switch (kind)
+        {
+            case ChoreKind.Field: return Field;
+            case ChoreKind.Gather: return Gather;
+            case ChoreKind.Woodcut: return Woodcut;
+            case ChoreKind.Woodpile: return Woodpile;
+            case ChoreKind.Hides: return Hides;
+            default: return None;
+        }
+    }
+
+    /// <summary>Credits <paramref name="workedHours"/> of <paramref name="kind"/> to <paramref name="store"/> (fractions accumulate there).</summary>
+    public static void Credit(HamletStores store, ChoreKind kind, float workedHours, string source, bool herbFocus = false)
+    {
+        if (store == null || workedHours <= 0f) return;
+        Output[] outputs = herbFocus && kind == ChoreKind.Gather && store.Level01(HamletResource.Herbs) >= HerbsPlentyLevel
+            ? BerryGather : For(kind, herbFocus);
+        foreach (Output o in outputs) store.Add(o.resource, o.perHour * workedHours, source);
+    }
+
+    /// <summary>
+    /// Expected production of an NPC without trade over <paramref name="hours"/> of its working
+    /// window, when its chore of that day is not drawn yet (time-skip catch-up).
+    /// </summary>
+    public static void CreditUntypedExpectation(HamletStores store, float hours)
+    {
+        if (store == null || hours <= 0f) return;
+        int total = 0;
+        foreach (var kv in UntypedMix) total += kv.Value;
+        foreach (var kv in UntypedMix)
+            Credit(store, kv.Key, hours * UntypedChoreChance * kv.Value / total, SourceOf(kv.Key));
+    }
+
+    /// <summary>Source reason of a chore production (day log, fact exchange).</summary>
+    public static string SourceOf(ChoreKind kind)
+    {
+        switch (kind)
+        {
+            case ChoreKind.Field: return "corvée : potager";
+            case ChoreKind.Gather: return "corvée : cueillette";
+            case ChoreKind.Woodcut: return "corvée : abattage";
+            case ChoreKind.Woodpile: return "corvée : bûches";
+            case ChoreKind.Hides: return "corvée : peaux";
+            default: return "corvée";
+        }
+    }
+}

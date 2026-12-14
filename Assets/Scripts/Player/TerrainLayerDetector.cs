@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 
 /// <summary>
-/// Detects terrain layers for footstep surface detection
+/// Footstep surface of a terrain point: the dominant TerrainLayer at that point, on the terrain
+/// tile actually hit (the world has several tiles), named by keywords of the layer name
+/// (grass / heather -> grass, path / earth / soil -> dirt, rock -> stone, sand -> sand).
+/// The per-index mappings are only a fallback for layers whose name says nothing.
+/// Shared by the player's FootstepSystem and the creatures' CharacterFootsteps.
 /// </summary>
 [RequireComponent(typeof(FootstepSystem))]
 public class TerrainLayerDetector : MonoBehaviour
@@ -11,179 +15,157 @@ public class TerrainLayerDetector : MonoBehaviour
     [Header("Terrain Layer Detection")]
     [Tooltip("Enable terrain layer detection")]
     public bool enableTerrainDetection = true;
-    
-    [Header("Terrain Layer Mappings")]
-    [Tooltip("Map terrain layer indices to surface names")]
-    public TerrainLayerMapping[] terrainLayerMappings = new TerrainLayerMapping[]
-    {
-        new TerrainLayerMapping(0, "grass", "Grass/Herbe"),
-        new TerrainLayerMapping(1, "dirt", "Dirt/Terre"),
-        new TerrainLayerMapping(2, "stone", "Stone/Pierre"),
-        new TerrainLayerMapping(3, "sand", "Sand/Sable")
-    };
-    
+
+    [Header("Fallback Index Mappings")]
+    [Tooltip("Only for layers whose NAME has no known keyword: layer index -> surface name. "
+             + "Indices differ between layer sets, so prefer naming the TerrainLayer assets.")]
+    public TerrainLayerMapping[] terrainLayerMappings = new TerrainLayerMapping[0];
+
     [Header("Blend Settings")]
     [Tooltip("Minimum blend value to consider a layer (0-1)")]
     [Range(0.1f, 0.9f)]
     public float blendThreshold = 0.3f;
-    
+
     [Tooltip("Use only the dominant layer")]
     public bool useDominantLayerOnly = true;
-    
-    // Private
-    private Terrain currentTerrain;
-    private TerrainData terrainData;
-    private Dictionary<int, string> layerIndexToSurface;
-    private int alphamapWidth;
-    private int alphamapHeight;
-    
-    void Start()
+
+    // Keyword -> surface, tested in this order on the lower-case layer name ("Grass_Soil" is grass,
+    // "PathEarth" is dirt).
+    static readonly string[][] NameKeywords =
+    {
+        new[] { "path", "dirt" }, new[] { "earth", "dirt" }, new[] { "mud", "dirt" }, new[] { "terre", "dirt" },
+        new[] { "grass", "grass" }, new[] { "herbe", "grass" }, new[] { "heather", "grass" }, new[] { "moss", "grass" },
+        new[] { "soil", "dirt" }, new[] { "gravel", "stone" },
+        new[] { "rock", "stone" }, new[] { "stone", "stone" }, new[] { "pierre", "stone" }, new[] { "cliff", "stone" },
+        new[] { "sand", "sand" }, new[] { "sable", "sand" },
+        new[] { "metal", "metal" }, new[] { "wood", "wood" }, new[] { "bois", "wood" },
+    };
+
+    Dictionary<int, string> layerIndexToSurface;
+    readonly Dictionary<TerrainLayer, string> surfaceByLayer = new Dictionary<TerrainLayer, string>();
+
+    void Awake()
     {
         BuildLayerDictionary();
-        FindTerrain();
     }
-    
+
     void BuildLayerDictionary()
     {
         layerIndexToSurface = new Dictionary<int, string>();
-        
+        if (terrainLayerMappings == null) return;
         foreach (var mapping in terrainLayerMappings)
         {
-            if (!string.IsNullOrEmpty(mapping.surfaceName))
-            {
+            if (mapping != null && !string.IsNullOrEmpty(mapping.surfaceName))
                 layerIndexToSurface[mapping.layerIndex] = mapping.surfaceName;
-            }
         }
     }
-    
-    void FindTerrain()
-    {
-        currentTerrain = Terrain.activeTerrain;
-        
-        if (currentTerrain != null)
-        {
-            terrainData = currentTerrain.terrainData;
-            alphamapWidth = terrainData.alphamapWidth;
-            alphamapHeight = terrainData.alphamapHeight;
-        }
-    }
-    
+
+    /// <summary>Surface at a world point, on the terrain tile containing it ("" if none).</summary>
     public string GetCurrentTerrainSurface(Vector3 worldPosition)
     {
-        if (!enableTerrainDetection || currentTerrain == null || terrainData == null)
-            return "";
-        
-        // Convert world position to terrain coordinates
-        Vector3 terrainPosition = worldPosition - currentTerrain.transform.position;
-        Vector3 normalizedPos = new Vector3(
-            terrainPosition.x / terrainData.size.x,
-            0,
-            terrainPosition.z / terrainData.size.z
-        );
-        
-        // Check bounds
-        if (normalizedPos.x < 0 || normalizedPos.x > 1 || normalizedPos.z < 0 || normalizedPos.z > 1)
-            return "";
-        
-        // Convert to alphamap coordinates
-        int alphamapX = Mathf.FloorToInt(normalizedPos.x * (alphamapWidth - 1));
-        int alphamapZ = Mathf.FloorToInt(normalizedPos.z * (alphamapHeight - 1));
-        
-        // Get alphamap values at position
-        float[,,] alphamaps = terrainData.GetAlphamaps(alphamapX, alphamapZ, 1, 1);
-        
+        return GetCurrentTerrainSurface(worldPosition, null);
+    }
+
+    /// <summary>
+    /// Surface at a world point of <paramref name="terrain"/> (the tile the footstep ray hit).
+    /// Null terrain: the active tile containing the point. "" when nothing is recognised.
+    /// </summary>
+    public string GetCurrentTerrainSurface(Vector3 worldPosition, Terrain terrain)
+    {
+        if (!enableTerrainDetection) return "";
+        if (terrain == null) terrain = TerrainAt(worldPosition);
+        if (terrain == null || terrain.terrainData == null) return "";
+        if (layerIndexToSurface == null) BuildLayerDictionary();
+
+        TerrainData data = terrain.terrainData;
+        TerrainLayer[] layers = data.terrainLayers;
+        if (layers == null || layers.Length == 0) return "";
+
+        Vector3 local = worldPosition - terrain.transform.position;
+        float nx = local.x / data.size.x, nz = local.z / data.size.z;
+        if (nx < 0f || nx > 1f || nz < 0f || nz > 1f) return "";
+
+        int ax = Mathf.Clamp(Mathf.FloorToInt(nx * (data.alphamapWidth - 1)), 0, data.alphamapWidth - 1);
+        int az = Mathf.Clamp(Mathf.FloorToInt(nz * (data.alphamapHeight - 1)), 0, data.alphamapHeight - 1);
+        float[,,] alphamaps = data.GetAlphamaps(ax, az, 1, 1);
+        int layerCount = Mathf.Min(layers.Length, alphamaps.GetLength(2));
+
         if (useDominantLayerOnly)
         {
-            // Find dominant layer
-            int dominantLayer = -1;
+            int dominant = -1;
             float maxBlend = 0f;
-            
-            for (int layer = 0; layer < terrainData.terrainLayers.Length; layer++)
+            for (int layer = 0; layer < layerCount; layer++)
             {
                 float blend = alphamaps[0, 0, layer];
-                if (blend > maxBlend)
-                {
-                    maxBlend = blend;
-                    dominantLayer = layer;
-                }
+                if (blend > maxBlend) { maxBlend = blend; dominant = layer; }
             }
-            
-            if (dominantLayer >= 0 && maxBlend >= blendThreshold)
-            {
-                return GetSurfaceNameForLayer(dominantLayer);
-            }
+            return dominant >= 0 && maxBlend >= blendThreshold ? SurfaceOf(layers, dominant) : "";
         }
-        else
+
+        var surfaceBlends = new Dictionary<string, float>();
+        for (int layer = 0; layer < layerCount; layer++)
         {
-            // Use blended layers
-            Dictionary<string, float> surfaceBlends = new Dictionary<string, float>();
-            
-            for (int layer = 0; layer < terrainData.terrainLayers.Length; layer++)
-            {
-                float blend = alphamaps[0, 0, layer];
-                if (blend >= blendThreshold)
-                {
-                    string surfaceName = GetSurfaceNameForLayer(layer);
-                    if (!string.IsNullOrEmpty(surfaceName))
-                    {
-                        if (surfaceBlends.ContainsKey(surfaceName))
-                            surfaceBlends[surfaceName] += blend;
-                        else
-                            surfaceBlends[surfaceName] = blend;
-                    }
-                }
-            }
-            
-            // Return surface with highest blend
-            if (surfaceBlends.Count > 0)
-            {
-                var dominant = surfaceBlends.OrderByDescending(kvp => kvp.Value).First();
-                return dominant.Key;
-            }
+            float blend = alphamaps[0, 0, layer];
+            if (blend < blendThreshold) continue;
+            string surface = SurfaceOf(layers, layer);
+            if (string.IsNullOrEmpty(surface)) continue;
+            float sum;
+            surfaceBlends.TryGetValue(surface, out sum);
+            surfaceBlends[surface] = sum + blend;
         }
-        
-        return "";
+        return surfaceBlends.Count > 0 ? surfaceBlends.OrderByDescending(kvp => kvp.Value).First().Key : "";
     }
-    
-    string GetSurfaceNameForLayer(int layerIndex)
+
+    /// <summary>Surface of a layer: name keywords first (cached per TerrainLayer), then the index fallback.</summary>
+    string SurfaceOf(TerrainLayer[] layers, int index)
     {
-        // Check configured mapping
-        if (layerIndexToSurface.TryGetValue(layerIndex, out string mappedName))
+        TerrainLayer layer = layers[index];
+        if (layer != null)
         {
-            return mappedName;
+            string cached;
+            if (!surfaceByLayer.TryGetValue(layer, out cached))
+            {
+                cached = SurfaceFromName(layer.name);
+                surfaceByLayer[layer] = cached;
+            }
+            if (!string.IsNullOrEmpty(cached)) return cached;
         }
-        
-        // Try to deduce from TerrainLayer name
-        if (layerIndex < terrainData.terrainLayers.Length && 
-            terrainData.terrainLayers[layerIndex] != null)
-        {
-            string layerName = terrainData.terrainLayers[layerIndex].name.ToLower();
-            
-            // Keyword search
-            if (layerName.Contains("grass") || layerName.Contains("herbe")) return "grass";
-            if (layerName.Contains("dirt") || layerName.Contains("terre")) return "dirt";
-            if (layerName.Contains("stone") || layerName.Contains("pierre")) return "stone";
-            if (layerName.Contains("sand") || layerName.Contains("sable")) return "sand";
-            if (layerName.Contains("rock") || layerName.Contains("rocher")) return "stone";
-            if (layerName.Contains("metal")) return "metal";
-            if (layerName.Contains("wood") || layerName.Contains("bois")) return "wood";
-        }
-        
+        string mapped;
+        return layerIndexToSurface.TryGetValue(index, out mapped) ? mapped : "";
+    }
+
+    static string SurfaceFromName(string layerName)
+    {
+        if (string.IsNullOrEmpty(layerName)) return "";
+        string lower = layerName.ToLowerInvariant();
+        foreach (string[] pair in NameKeywords)
+            if (lower.Contains(pair[0])) return pair[1];
         return "";
     }
-    
+
+    static Terrain TerrainAt(Vector3 p)
+    {
+        foreach (Terrain t in Terrain.activeTerrains)
+        {
+            if (t == null || t.terrainData == null) continue;
+            Vector3 o = t.transform.position, size = t.terrainData.size;
+            if (p.x >= o.x && p.x <= o.x + size.x && p.z >= o.z && p.z <= o.z + size.z) return t;
+        }
+        return null;
+    }
+
     [System.Serializable]
     public class TerrainLayerMapping
     {
         [Tooltip("Terrain layer index (0, 1, 2, etc.)")]
         public int layerIndex;
-        
+
         [Tooltip("Surface name (grass, dirt, stone, etc.)")]
         public string surfaceName;
-        
+
         [Tooltip("Description")]
         public string description;
-        
+
         public TerrainLayerMapping(int index, string surface, string desc = "")
         {
             layerIndex = index;

@@ -53,8 +53,43 @@ public class GameClock : MonoBehaviour
     public int Day => 1 + Mathf.FloorToInt(totalMinutes / (24 * 60));
     public int Hour => Mathf.FloorToInt((totalMinutes % (24 * 60)) / 60);
     public int Minute => Mathf.FloorToInt(totalMinutes % 60);
+    /// <summary>Continuous hour of the day (0..24) including the minute fraction: use it for anything animated (sun, moon, light) so it moves every frame instead of stepping each game minute.</summary>
+    public float HourOfDay => (totalMinutes % (24 * 60)) / 60f;
 
     public event Action<int /*Day*/, int /*Hour*/, int /*Minute*/> OnMinuteChanged;
+
+    // ── Time skip (TimeSkipDirector, SPEC_survie §1.1) ──
+    /// <summary>
+    /// A time-lapse is running: the hour shown moves (sky, sun) but no simulation must
+    /// integrate it; the skipped time is handed in one block to the ITimeSkipListeners.
+    /// </summary>
+    public bool IsSkipping { get; private set; }
+
+    /// <summary>Game minutes elapsed this frame for the simulations (0 while paused or skipping).</summary>
+    public float SimulationDeltaMinutes { get; private set; }
+
+    /// <summary>Starts a time-lapse: the clock stops advancing by itself.</summary>
+    public void BeginSkip()
+    {
+        IsSkipping = true;
+        SimulationDeltaMinutes = 0f;
+    }
+
+    /// <summary>Hour shown during the lapse (never backwards).</summary>
+    public void SetVisualMinutes(float minutes)
+    {
+        if (!IsSkipping) return;
+        totalMinutes = Mathf.Max(totalMinutes, minutes);
+        if (Minute != lastMinute) { lastMinute = Minute; UpdateHud(); }
+    }
+
+    /// <summary>Jumps to <paramref name="minutes"/> and ends the lapse (the director then publishes the skip).</summary>
+    public void EndSkip(float minutes)
+    {
+        totalMinutes = Mathf.Max(totalMinutes, minutes);
+        IsSkipping = false;
+        lastMinute = -1; // next Update: HUD + OnMinuteChanged once
+    }
 
     int lastMinute = -1;
     GameObject autoHudRoot;
@@ -104,12 +139,19 @@ public class GameClock : MonoBehaviour
 
     void Update()
     {
+        // The clock HUD sits in a screen corner the bottom dialogue panel and the
+        // full-screen panels cover: hidden while any of them is open.
+        if (hudText != null) hudText.enabled = !UnifiedUIManager.HudShouldHide(keepDuringDialogue: false);
+
+        SimulationDeltaMinutes = 0f;
+        if (IsSkipping) return; // driven by TimeSkipDirector.SetVisualMinutes
         if (minutesPerRealSecond <= 0f) return;
         if (isPaused) return; // ECHAP / menu Pause arrête volontairement le temps.
         // unscaledDeltaTime : le temps in-game continue de défiler pendant les
         // dialogues (où Time.timeScale = 0). Le menu Pause appelle Pause()
         // explicitement pour figer la clock.
-        totalMinutes += Time.unscaledDeltaTime * minutesPerRealSecond;
+        SimulationDeltaMinutes = Time.unscaledDeltaTime * minutesPerRealSecond;
+        totalMinutes += SimulationDeltaMinutes;
 
         if (Minute != lastMinute)
         {
@@ -143,15 +185,8 @@ public class GameClock : MonoBehaviour
     void BuildAutoHud()
     {
         // Trouve un Canvas existant ; sinon en crée un dédié.
-        Canvas canvas = null;
-        foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
-        {
-            if (c.renderMode != RenderMode.WorldSpace && c.isActiveAndEnabled)
-            {
-                canvas = c;
-                break;
-            }
-        }
+        // Shared HUD canvas only: never a widget's own canvas (credits HUD, shop...).
+        Canvas canvas = DedicatedCanvas.FindSharedOverlayCanvas();
         if (canvas == null)
         {
             var cgo = new GameObject("GameClockCanvas");

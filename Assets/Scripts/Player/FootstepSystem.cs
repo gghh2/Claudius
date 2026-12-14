@@ -90,6 +90,17 @@ public class FootstepSystem : MonoBehaviour
     private Behaviour motionBehaviour;
     private FootstepSurfaceResolver surfaceResolver;
 
+    /// <summary>No step at all while true (set by PlayerSwimEffects while swimming).</summary>
+    public bool Muted { get; set; }
+    /// <summary>Volume multiplier set by gameplay (e.g. 0.35 in stealth mode). 1 = normal.</summary>
+    public float VolumeMultiplier { get; set; } = 1f;
+    /// <summary>Surface forced on every step when set, e.g. "water" while wading (null = detected).</summary>
+    public string SurfaceOverride { get; set; }
+    /// <summary>True while the player walks (steps are being counted).</summary>
+    public bool IsWalking => isMoving;
+    /// <summary>Raised on every footstep played.</summary>
+    public event System.Action Stepped;
+
     // Cache
     private RaycastHit groundHit;
 
@@ -100,7 +111,9 @@ public class FootstepSystem : MonoBehaviour
         SetupParticleSystem();
 
         // Find model for foot position
-        modelTransform = transform.Find("space_man_model");
+        modelTransform = transform.Find("Model");
+        if (modelTransform == null)
+            modelTransform = transform.Find("space_man_model");
         if (modelTransform == null)
             modelTransform = transform;
 
@@ -151,6 +164,7 @@ public class FootstepSystem : MonoBehaviour
     void EmitParticles(int count)
     {
         if (surfaceResolver == null) return;
+        if (!FootstepSurfaceResolver.RaisesDust(currentSurface)) return;
         Color color = adaptParticleColor ? surfaceResolver.GetColor(currentSurface) : Color.white;
         FootstepDust.Emit(footstepParticles, count, color);
     }
@@ -191,7 +205,7 @@ public class FootstepSystem : MonoBehaviour
 
     void UpdateFootsteps()
     {
-        if (!isMoving)
+        if (!isMoving || Muted)
         {
             stepTimer = 0f;
             return;
@@ -214,13 +228,16 @@ public class FootstepSystem : MonoBehaviour
 
     void PlayFootstep()
     {
+        if (Muted) return;
+        Stepped?.Invoke();
+
         // Get sound
         AudioClip stepSound = GetSurfaceAudioClip(currentSurface);
         if (stepSound == null) return;
 
         // Calculate volume
         float finalVolume = footstepVolume + Random.Range(-volumeVariation, volumeVariation);
-        finalVolume = Mathf.Clamp01(finalVolume);
+        finalVolume = Mathf.Clamp01(finalVolume) * VolumeMultiplier;
 
         // Apply camera distance multiplier
         if (AudioDistanceManager.Instance != null)
@@ -256,7 +273,9 @@ public class FootstepSystem : MonoBehaviour
 
     void DetectSurface(RaycastHit hit)
     {
-        string detectedSurface = surfaceResolver.Resolve(hit, terrainDetector);
+        string detectedSurface = string.IsNullOrEmpty(SurfaceOverride)
+            ? surfaceResolver.Resolve(hit, terrainDetector)
+            : SurfaceOverride;
 
         // Only update if surface changed
         if (currentSurface != detectedSurface)

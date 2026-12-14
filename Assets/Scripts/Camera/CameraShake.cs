@@ -23,14 +23,9 @@ public class CameraShake : MonoBehaviour
     [Tooltip("Vitesse a laquelle le tremblement s'eteint (intensite par seconde).")]
     [SerializeField] float decay = 2.5f;
 
-    /// <summary>
-    /// Coupe les impulsions venues du sol (pas de creatures...) : ex. pendant le
-    /// pilotage de la navette, le joueur n'est plus au sol.
-    /// </summary>
-    public static bool GroundImpulsesMuted { get; set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { GroundImpulsesMuted = false; instance = null; player = null; }
+    static void ResetStatics() { instance = null; player = null; }
 
     static CameraShake instance;
     static Transform player;
@@ -49,7 +44,6 @@ public class CameraShake : MonoBehaviour
     /// </summary>
     public static void GroundImpulse(Vector3 source, float strength, float radius)
     {
-        if (GroundImpulsesMuted) return;
         Impulse(source, strength, radius);
     }
 

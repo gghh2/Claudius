@@ -62,7 +62,7 @@ public class CompanionSpeedSync : MonoBehaviour
             if (playerController.IsSprinting())
             {
                 // Calcule le ratio de sprint du joueur
-                float playerSprintRatio = playerController.sprintSpeed / playerController.moveSpeed;
+                float playerSprintRatio = playerController.sprintSpeed / playerController.runSpeed;
                 targetSpeed = baseSpeed * companion.speedMultiplier * playerSprintRatio * sprintRatioMultiplier;
                 
                 // Applique une transition fluide
@@ -87,16 +87,16 @@ public class CompanionSpeedSync : MonoBehaviour
         if (playerController != null && companion != null)
         {
             // Synchronise avec la vitesse de base du joueur
-            baseSpeed = playerController.moveSpeed;
+            baseSpeed = playerController.runSpeed; // the player's default pace
             companion.moveSpeed = baseSpeed * companion.speedMultiplier;
             
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Companion))
             {
-                Debug.Log($"[Companion] Vitesse synchronisée — joueur={playerController.moveSpeed} m/s, " +
+                Debug.Log($"[Companion] Vitesse synchronisée — joueur={playerController.runSpeed} m/s, " +
                     $"mult={companion.speedMultiplier}x, compagnon={companion.moveSpeed} m/s");
                 if (followPlayerSprint)
                 {
-                    float maxSpeed = baseSpeed * companion.speedMultiplier * (playerController.sprintSpeed / playerController.moveSpeed) * sprintRatioMultiplier;
+                    float maxSpeed = baseSpeed * companion.speedMultiplier * (playerController.sprintSpeed / playerController.runSpeed) * sprintRatioMultiplier;
                     Debug.Log($"[Companion] Sprint suivi — vitesse max: {maxSpeed:F1} m/s");
                 }
             }
@@ -131,7 +131,7 @@ public class CompanionSpeedSync : MonoBehaviour
         
         if (playerController != null && companion != null)
         {
-            GUILayout.Label($"Joueur: {playerController.moveSpeed} m/s");
+            GUILayout.Label($"Joueur: {playerController.runSpeed} m/s");
             GUILayout.Label($"Compagnon: {companion.moveSpeed:F1} m/s");
             
             if (playerController.IsSprinting())

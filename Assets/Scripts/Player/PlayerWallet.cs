@@ -16,6 +16,9 @@ public class PlayerWallet : MonoBehaviour
     /// <summary>Émis quand le solde change. Paramètre : nouveau solde.</summary>
     public event Action<int> OnCreditsChanged;
 
+    /// <summary>True while OnCreditsChanged is raised by LoadCredits (lets the HUD skip its gain/loss feedback).</summary>
+    public bool LastChangeWasLoad { get; private set; }
+
     void Awake()
     {
         if (Instance == null)
@@ -30,16 +33,18 @@ public class PlayerWallet : MonoBehaviour
         }
     }
 
-    public void AddCredits(int amount)
+    /// <param name="notify">False: the caller shows the gain in its own toast (no « +N crédits » toast here).</param>
+    public void AddCredits(int amount, bool notify = true)
     {
         if (amount <= 0) return;
         credits += amount;
+        LastChangeWasLoad = false;
         OnCreditsChanged?.Invoke(credits);
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
             Debug.Log($"[Wallet] +{amount} crédits (total: {credits})");
 
-        if (NotificationManager.Instance != null)
+        if (notify && NotificationManager.Instance != null)
             NotificationManager.Instance.ShowSuccess($"+{amount} crédits");
     }
 
@@ -49,6 +54,7 @@ public class PlayerWallet : MonoBehaviour
         if (credits < amount) return false;
 
         credits -= amount;
+        LastChangeWasLoad = false;
         OnCreditsChanged?.Invoke(credits);
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
@@ -61,6 +67,8 @@ public class PlayerWallet : MonoBehaviour
     public void LoadCredits(int amount)
     {
         credits = Mathf.Max(0, amount);
+        LastChangeWasLoad = true;
         OnCreditsChanged?.Invoke(credits);
+        LastChangeWasLoad = false;
     }
 }

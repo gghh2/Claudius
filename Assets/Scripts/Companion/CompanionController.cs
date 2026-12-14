@@ -39,6 +39,9 @@ public class CompanionController : MonoBehaviour
     
     [Tooltip("Offset par rapport au sol")]
     public float groundOffset = 0f;
+
+    [Tooltip("Uniform scale of the spawned model (the chicken prefab is 0.81 m tall; 0.62 puts it about knee high)")]
+    [Min(0.05f)] public float modelScale = 0.62f;
     
     [Header("== Following Behavior ==")]
     [Tooltip("Distance minimale avant de commencer à suivre")]
@@ -102,14 +105,33 @@ public class CompanionController : MonoBehaviour
     [Range(0f, 1f)] public float footstepVolume = 0.15f;
     [Range(0.1f, 3f)] public float footstepPitch = 1.6f;
     
+    [Header("== Water ==")]
+    [Tooltip("Le compagnon ne s'avance pas dans une eau plus profonde (m) : il attend sur la rive.")]
+    public float maxWaterDepth = 0.35f;
+
     [Header("== References ==")]
     [Tooltip("Référence au joueur (auto-détecté si vide)")]
     public Transform player;
     
     // Debug est maintenant géré par GlobalDebugManager
     
+    // Ground following (kinematic body: no physics impulses, see InitializeCompanion)
+    const float MaxStepUp = 0.6f;          // higher ground ahead = a wall, the step is refused
+    const float FallSpeed = 6f;            // m/s down to lower ground
+    const float BodyRadius = 0.2f;         // obstacle probe
+    const float BodyProbeHeight = 0.35f;
+    const float CatchUpDistance = 8f;      // farther than this: full catch-up speed
+    const float MinFollowSpeed = 2.5f;     // m/s, when the player walks slowly
+    const float FollowSpeedMargin = 1.15f; // follows at the player's pace + 15 %
+    const int GroundMask = (1 << 0) | (1 << 6); // Default (terrain, floors) + Obstacles
+    static readonly RaycastHit[] hitBuffer = new RaycastHit[16];
+
     // Components
     private Rigidbody rb;
+    private CompanionSpeedSync speedSync;
+    private Collider[] playerColliders = new Collider[0];
+    private bool happyRunning;
+    private float currentHop; // height of the hop arc above the ground
     private Animator animator;
     private Animation legacyAnimation;
     private AudioSource audioSource;
@@ -143,8 +165,18 @@ public class CompanionController : MonoBehaviour
         // Spawn le compagnon si un prefab est assigné
         if (companionPrefab != null && spawnedCompanion == null)
         {
-            spawnedCompanion = Instantiate(companionPrefab, transform);
-            spawnedCompanion.transform.localPosition = Vector3.up * groundOffset;
+            // Scaled pivot: the model's own clips animate its root scale, so the
+            // size is applied one level up.
+            var pivot = new GameObject("ModelScale").transform;
+            pivot.SetParent(transform, false);
+            pivot.localPosition = Vector3.up * groundOffset;
+            pivot.localScale = Vector3.one * modelScale;
+            spawnedCompanion = Instantiate(companionPrefab, pivot);
+            spawnedCompanion.transform.localPosition = Vector3.zero;
+            // The model's clips carry root position curves: with root motion the
+            // clone (and its collider) drifts away from the body and sinks into the ground.
+            Animator modelAnimator = spawnedCompanion.GetComponentInChildren<Animator>();
+            if (modelAnimator != null) modelAnimator.applyRootMotion = false;
             
             // Propage le tag du parent au clone spawné
             string parentTag = gameObject.tag;
@@ -176,6 +208,13 @@ public class CompanionController : MonoBehaviour
         rb.linearDamping = 5f;
         rb.angularDamping = 10f;
         rb.freezeRotation = true;
+        // Kinematic: the body is moved and grounded by code (TryStep / SnapToGround). A dynamic
+        // body moved with MovePosition into a slope or into the player's CharacterController was
+        // depenetrated by the physics: giant bounces, pushes, slipping under the player.
+        rb.isKinematic = true;
+        rb.useGravity = false;
+        rb.interpolation = RigidbodyInterpolation.None;
+        speedSync = GetComponent<CompanionSpeedSync>();
         
         // Configure Audio
         audioSource = GetComponent<AudioSource>();
@@ -220,6 +259,8 @@ public class CompanionController : MonoBehaviour
             }
         }
         
+        IgnorePlayerCollisions();
+
         // Initialise les sons
         nextSoundInterval = Random.Range(sounds.minSoundInterval, sounds.maxSoundInterval);
         lastSoundTime = Time.time;
@@ -229,7 +270,8 @@ public class CompanionController : MonoBehaviour
     {
         if (player == null) return;
         
-        float distanceToPlayer = Vector3.Distance(transform.position, player.position);
+        float distanceToPlayer = FlatDistance(transform.position, player.position);
+        if (!isMoving && !happyRunning) SnapToGround();
         
         // Détermine l'état
         UpdateState(distanceToPlayer);
@@ -291,15 +333,32 @@ public class CompanionController : MonoBehaviour
     {
         if (distanceToPlayer > stoppingDistance)
         {
+            if (WaterBlocksPath(player.position))
+            {
+                // Le joueur nage : on l'attend sur la rive.
+                if (movementType == MovementType.Continuous) isMoving = false;
+                return;
+            }
+
+            Vector3 goal = FollowPoint();
             if ((movementType == MovementType.Hopping || movementType == MovementType.AnimationDriven) && !isMoving)
             {
-                StartCoroutine(HopTowards(player.position));
+                StartCoroutine(HopTowards(goal));
             }
             else if (movementType == MovementType.Continuous)
             {
-                MoveTowards(player.position);
+                MoveTowards(goal);
             }
         }
+    }
+
+    /// <summary>Point at stoppingDistance from the player on the companion's side: it never aims at the player's feet.</summary>
+    Vector3 FollowPoint()
+    {
+        Vector3 away = transform.position - player.position;
+        away.y = 0f;
+        if (away.sqrMagnitude < 0.0001f) away = -player.forward;
+        return player.position + away.normalized * stoppingDistance;
     }
     
     void HandleIdle()
@@ -324,7 +383,12 @@ public class CompanionController : MonoBehaviour
     {
         float distanceToTarget = Vector3.Distance(transform.position, wanderTarget);
         
-        if (distanceToTarget > 0.5f)
+        if (distanceToTarget > 0.5f && WaterBlocksPath(wanderTarget))
+        {
+            currentState = CompanionState.Idle;
+            idleTimer = 0f;
+        }
+        else if (distanceToTarget > 0.5f)
         {
             if ((movementType == MovementType.Hopping || movementType == MovementType.AnimationDriven) && !isMoving)
             {
@@ -344,10 +408,39 @@ public class CompanionController : MonoBehaviour
     
     void HandleHappy()
     {
-        // État temporaire pour les animations de joie
-        StartCoroutine(HappyAnimation());
+        // État temporaire pour les animations de joie. Once: started every frame, dozens
+        // of stacked jump coroutines lifted the companion into giant bounces.
+        if (!happyRunning) StartCoroutine(HappyAnimation());
     }
     
+    /// <summary>
+    /// Vrai si avancer vers la cible ferait entrer le compagnon dans une eau trop
+    /// profonde. Deja en eau profonde (pousse, sauvegarde...) : jamais bloque,
+    /// il marche au fond comme avant pour ressortir.
+    /// </summary>
+    bool WaterBlocksPath(Vector3 target)
+    {
+        if (!WaterLevel.IsAvailable) return false;
+        Vector3 direction = target - transform.position;
+        direction.y = 0f;
+        if (direction.sqrMagnitude < 0.0001f) return false;
+        direction.Normalize();
+
+        // Deja en eau profonde (place la, pousse...) : jamais bloque, sinon il
+        // resterait coince sur un fond plat ; il ressort en suivant le joueur.
+        float depthHere = WaterLevel.DepthAt(transform.position, Physics.DefaultRaycastLayers, transform);
+        if (depthHere > maxWaterDepth) return false;
+
+        foreach (float probe in WaterProbeDistances)
+        {
+            float depthAhead = WaterLevel.DepthAt(transform.position + direction * probe, Physics.DefaultRaycastLayers, transform);
+            if (depthAhead > maxWaterDepth) return true;
+        }
+        return false;
+    }
+
+    static readonly float[] WaterProbeDistances = { 0.5f, 1.2f };
+
     void SetNewWanderTarget()
     {
         Vector2 randomDirection = Random.insideUnitCircle * wanderRadius;
@@ -362,13 +455,14 @@ public class CompanionController : MonoBehaviour
     
     void MoveTowards(Vector3 targetPosition)
     {
-        Vector3 direction = (targetPosition - transform.position).normalized;
+        Vector3 direction = targetPosition - transform.position;
         direction.y = 0; // Reste sur le plan horizontal
+        float remaining = direction.magnitude;
+        direction = remaining > 0.0001f ? direction / remaining : Vector3.zero;
         
-        // Déplacement avec vitesse effective
-        float currentSpeed = GetEffectiveSpeed();
-        Vector3 newPosition = transform.position + direction * currentSpeed * Time.deltaTime;
-        rb.MovePosition(newPosition);
+        // Déplacement avec vitesse effective, sans dépasser la cible
+        float step = Mathf.Min(FollowSpeed(remaining) * Time.deltaTime, remaining);
+        TryStep(direction * step, 0f);
         
         // Rotation
         if (direction != Vector3.zero)
@@ -407,8 +501,10 @@ public class CompanionController : MonoBehaviour
         isMoving = true;
         
         Vector3 startPos = transform.position;
-        Vector3 direction = (targetPosition - startPos).normalized;
+        Vector3 direction = targetPosition - startPos;
         direction.y = 0;
+        float remaining = direction.magnitude;
+        direction = remaining > 0.0001f ? direction / remaining : Vector3.zero;
         
         // Rotation vers la cible
         if (direction != Vector3.zero)
@@ -431,15 +527,15 @@ public class CompanionController : MonoBehaviour
             float moveDuration = hopDuration;
             float elapsed = 0f;
             
-            while (elapsed < moveDuration)
+            while (elapsed < moveDuration && remaining > 0.01f)
             {
                 elapsed += Time.deltaTime;
                 
-                // Déplacement horizontal seulement avec vitesse effective
-                float currentSpeed = GetEffectiveSpeed();
-                Vector3 newPos = transform.position + direction * currentSpeed * Time.deltaTime;
-                newPos.y = transform.position.y; // Garde la hauteur actuelle
-                rb.MovePosition(newPos);
+                // Horizontal move at the follow pace, never past the target (no overshoot
+                // through the player), on the ground (slopes followed, walls refused).
+                float step = Mathf.Min(FollowSpeed(remaining) * Time.deltaTime, remaining);
+                if (!TryStep(direction * step, 0f)) break;
+                remaining -= step;
                 
                 // Continue la rotation
                 if (direction != Vector3.zero)
@@ -453,28 +549,23 @@ public class CompanionController : MonoBehaviour
         }
         else
         {
-            // Ancien système de saut par code
-            float currentSpeed = GetEffectiveSpeed();
-            float hopDistance = Mathf.Min(currentSpeed * hopDuration, Vector3.Distance(startPos, targetPosition));
-            Vector3 endPos = startPos + direction * hopDistance;
+            // Ancien système de saut par code (arc au-dessus du sol, pas de la hauteur de départ)
+            float hopDistance = Mathf.Min(FollowSpeed(remaining) * hopDuration, remaining);
+            float travelled = 0f;
             
             float elapsed = 0f;
             while (elapsed < hopDuration)
             {
                 elapsed += Time.deltaTime;
-                float t = elapsed / hopDuration;
+                float t = Mathf.Clamp01(elapsed / hopDuration);
                 
-                // Position horizontale
-                Vector3 currentPos = Vector3.Lerp(startPos, endPos, t);
-                
-                // Hauteur parabolique
-                float height = Mathf.Sin(t * Mathf.PI) * hopHeight;
-                currentPos.y = startPos.y + height;
-                
-                rb.MovePosition(currentPos);
+                float wanted = hopDistance * t;
+                if (!TryStep(direction * (wanted - travelled), Mathf.Sin(t * Mathf.PI) * hopHeight)) break;
+                travelled = wanted;
                 
                 yield return null;
             }
+            SnapToGround();
         }
         
         // Son d'atterrissage
@@ -576,6 +667,7 @@ public class CompanionController : MonoBehaviour
     
     IEnumerator HappyAnimation()
     {
+        happyRunning = true;
         currentState = CompanionState.Happy;
         
         PlayAnimation(animations.happyAnimation);
@@ -609,6 +701,7 @@ public class CompanionController : MonoBehaviour
         yield return new WaitForSeconds(1f);
         
         currentState = CompanionState.Idle;
+        happyRunning = false;
     }
     
     // Méthodes de synchronisation de vitesse
@@ -617,7 +710,7 @@ public class CompanionController : MonoBehaviour
         if (playerController != null)
         {
             // Synchronise la vitesse de base avec celle du joueur
-            float playerBaseSpeed = playerController.moveSpeed;
+            float playerBaseSpeed = playerController.runSpeed; // the player's default pace
             moveSpeed = playerBaseSpeed * speedMultiplier;
             
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Companion))
@@ -633,14 +726,113 @@ public class CompanionController : MonoBehaviour
     // Obtient la vitesse effective (utile pour le sprint)
     float GetEffectiveSpeed()
     {
+        // CompanionSpeedSync already puts the sprint ratio into moveSpeed: applying it
+        // again here doubled it (x2.56 at a sprint: ~25 m/s dashes through the player).
+        if (speedSync != null && speedSync.isActiveAndEnabled) return moveSpeed;
         if (playerController != null && playerController.IsSprinting())
         {
             // Si le joueur sprinte, le compagnon accélère aussi
-            return moveSpeed * (playerController.sprintSpeed / playerController.moveSpeed);
+            return moveSpeed * (playerController.sprintSpeed / playerController.runSpeed);
         }
         return moveSpeed;
     }
     
+    /// <summary>
+    /// Pace toward a target <paramref name="remaining"/> m away: the player's own pace (+15 %)
+    /// near it, the full effective speed only to catch up from afar.
+    /// </summary>
+    float FollowSpeed(float remaining)
+    {
+        float full = GetEffectiveSpeed();
+        if (playerController == null || remaining > CatchUpDistance) return full;
+        float pace = Mathf.Max(MinFollowSpeed, playerController.GetHorizontalSpeed() * FollowSpeedMargin);
+        return Mathf.Min(full, pace);
+    }
+
+    /// <summary>
+    /// Moves by <paramref name="horizontal"/> on the ground, <paramref name="hopAbove"/> m above it
+    /// (hop arc, 0 = walking). False when blocked: an obstacle ahead, or ground higher than a step.
+    /// </summary>
+    bool TryStep(Vector3 horizontal, float hopAbove)
+    {
+        Vector3 pos = transform.position;
+        float baseY = pos.y - currentHop; // feet level, without the current hop arc
+        Vector3 next = pos + horizontal;
+        float dist = horizontal.magnitude;
+        if (dist > 0.0001f && BlockedAhead(pos, horizontal / dist, dist)) return false;
+        float ground = GroundY(next, baseY);
+        if (dist > 0.0001f && ground - baseY > MaxStepUp) return false;
+
+        next.y = hopAbove > 0f ? ground + hopAbove
+               : ground >= baseY ? ground : Mathf.Max(ground, baseY - FallSpeed * Time.deltaTime);
+        currentHop = Mathf.Max(0f, hopAbove);
+        transform.position = next;
+        return true;
+    }
+
+    /// <summary>Settles on the ground (falls at FallSpeed, climbs small steps at once).</summary>
+    void SnapToGround()
+    {
+        currentHop = 0f;
+        Vector3 pos = transform.position;
+        float ground = GroundY(pos, pos.y);
+        if (Mathf.Abs(ground - pos.y) < 0.001f) return;
+        pos.y = ground > pos.y ? ground : Mathf.Max(ground, pos.y - FallSpeed * Time.deltaTime);
+        transform.position = pos;
+    }
+
+    /// <summary>Walkable surface under (x, z) near <paramref name="aroundY"/>, ignoring the companion and the player.</summary>
+    float GroundY(Vector3 at, float aroundY)
+    {
+        Vector3 origin = new Vector3(at.x, aroundY + MaxStepUp + 0.5f, at.z);
+        int n = Physics.RaycastNonAlloc(origin, Vector3.down, hitBuffer, 30f, GroundMask, QueryTriggerInteraction.Ignore);
+        float best = float.NegativeInfinity;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < n; i++)
+        {
+            if (IsSelfOrPlayer(hitBuffer[i].collider)) continue;
+            if (hitBuffer[i].distance < bestDistance) { bestDistance = hitBuffer[i].distance; best = hitBuffer[i].point.y; }
+        }
+        return bestDistance < float.MaxValue ? best : WorldRouteGraph.GroundHeight(at, aroundY);
+    }
+
+    bool BlockedAhead(Vector3 pos, Vector3 direction, float distance)
+    {
+        Vector3 origin = pos + Vector3.up * BodyProbeHeight;
+        int n = Physics.SphereCastNonAlloc(origin, BodyRadius, direction, hitBuffer, distance + 0.05f, GroundMask,
+                                           QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            RaycastHit h = hitBuffer[i];
+            if (IsSelfOrPlayer(h.collider) || h.collider is TerrainCollider) continue;
+            if (h.normal.y > 0.6f) continue; // walkable slope or floor edge
+            return true;
+        }
+        return false;
+    }
+
+    bool IsSelfOrPlayer(Collider c)
+    {
+        Transform t = c.transform;
+        return t.IsChildOf(transform) || (player != null && t.IsChildOf(player));
+    }
+
+    /// <summary>The companion and the player never collide: no pushing, no slipping under him.</summary>
+    void IgnorePlayerCollisions()
+    {
+        if (player == null) return;
+        playerColliders = player.GetComponentsInChildren<Collider>(true);
+        foreach (Collider mine in GetComponentsInChildren<Collider>(true))
+            foreach (Collider theirs in playerColliders)
+                if (mine != null && theirs != null) Physics.IgnoreCollision(mine, theirs, true);
+    }
+
+    static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x, dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+
     // Interaction avec le joueur
     public void OnPlayerInteract()
     {

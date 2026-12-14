@@ -19,6 +19,7 @@ quêtes générées dynamiquement par analyse LLM.
 | `.claude-docs/BACKLOG.md` | Que reste-t-il à faire ? | Lire avant de planifier ; mettre à jour quand une tâche entre/sort |
 | `.claude-docs/FEATURES.md` | Qu'est-ce qui est **déjà livré** ? | Consulter pour savoir ce qui existe ; ajouter chaque feature finie |
 | `.claude-docs/journal/AAAA-MM-JJ.md` | Que s'est-il passé, session par session ? | Un fichier par session de travail |
+| `.claude-docs/BUGS.md` + `bugs/` | Quels bugs l'utilisateur a-t-il signalés en jeu ? | Rempli par **F7** en Play (`BugReporter` : capture `.png` non versionnée + contexte `.md`). Sur « corrige les bugs » : traiter « À corriger », puis déplacer chaque entrée dans « Corrigés » avec date et note du correctif |
 
 `STATE.md` est importé automatiquement ci-dessous (toujours pertinent). Les autres
 se lisent à la demande, selon le tableau.

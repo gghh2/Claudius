@@ -239,3 +239,20 @@ Scripts/
 - Les références GameObject ne survivent pas aux changements de scène
 - MainMenu est une scène "stateless" (pas d'historique de navigation)
 - Game maintient l'état de navigation avec la pile
+
+## Thème partagé (UITheme) et panels de scène
+
+- `UITheme` (`Resources/UI/UITheme.asset`) : couleurs, tailles, boutons, voile (`veilColor`) et assombrissement (`dimmerColor`).
+- `UIThemeApplier` (statique) : restyle **au runtime** des widgets venus de la scène
+  (panel, carte, texte, bouton, champ de saisie avec ligne de focus, scrollbar), en
+  plus des helpers de mise en page (`Place`, `Stretch`, `CreateScrollList`). Idempotent.
+- `UIScreenFit` : taille de design en unités de référence + échelle uniforme
+  (fraction max de l'écran, plafonnée à l'échelle du thème). Indispensable pour les
+  panels du Canvas de Game.unity, qui est en *Constant Pixel Size*.
+- Appliqués à : dialogue PNJ + historique (`DialogueUI.ApplyTheme`), journal de quêtes
+  (`QuestJournalUI`, reconstruit au runtime dans `QuestJournalPanel`, ancien contenu
+  masqué), carnet de faune (livre à ~76 % de la hauteur, voile léger ; pages manuscrites conservées).
+- Sauvegarde / chargement : `SaveSystemUI` (même composant dans Game et MainMenu, carte reconstruite
+  au runtime, résumé des emplacements via `SaveSlotInfo`), confirmations `UIConfirmPrompt`
+  (autonome : `ConfirmationDialogManager` n'existe pas dans MainMenu.unity), écran de chargement
+  persistant `LoadingScreenUI` (affiché par `MainMenuManager.LoadGameScene`, masqué par `GameLoadingManager`).

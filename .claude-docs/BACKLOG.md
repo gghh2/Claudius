@@ -7,6 +7,29 @@
 
 ## Bugs
 
+- 🟢 *(2026-12-13)* **BoxCollider à taille négative** (6 erreurs « BoxCollider does not support
+  negative scale or size » au lancement) : `World3D/Statue_Cthulhu`, les 4 `Celtic_Stone_Cross…`
+  de `Ruine_Zone_Temple_3` et `Stone_Obelisk_Monumen…` de `Ruine_Zone_Obelisque` (size x/z
+  négatifs). Mettre les tailles en positif. Antérieur aux maisons de PNJ.
+- 🟢 *(2026-12-13)* **Maisons de PNJ : hameaux étalés** : Le Perche et Maison du charpentier ont
+  des maisons à 60-110 m les unes des autres (anneaux autour d'un grand rayon de zone). Les feux ont
+  été déplacés parmi les maisons. À regrouper si l'on veut des hameaux plus serrés : Clear + Place
+  avec un rayon d'anneau limité (attention, Place ne doit jamais être relancé sans Clear).
+
+- 🟡 *(2026-12-13)* **Étiquette des objets de quête trop grosse** (« Schéma au charbon /
+  [E] Ramasser », capture `Captures/characters_npc_group_labels_v2.png`) : même défaut que
+  les noms de PNJ avant correctif. Réutiliser le style de `NPCNameDisplay` (taille bornée
+  selon distance, contour, fondu) et le focus d'interaction pour `QuestObject` / `LoreNote`.
+- 🟢 *(2026-12-13)* **`FormatName` perd la majuscule après une apostrophe**
+  (« Zorak M'Korv » -> « Zorak M'korv » dans l'en-tête du dialogue et l'historique) :
+  `ToTitleCase(ToLower())` écrase la casse d'origine. Correctif prêt dans le lot 9
+  de l'agent UI (`TextFormatter.NameAfterApostrophe` : casse d'origine conservée,
+  ou majuscule si donnée snake_case, préfixe ≤ 2 lettres et segment > 2 lettres ;
+  « d'Ambre », « l'Oratoire », « aujourd'hui » inchangés). Posé le 2026-12-13,
+  non commité.
+- 🟢 *(2026-12-13)* **Zones « Local Ingénieur » et « Marché » sous l'eau** (~(-10,0,3) et
+  (3,0,15)) : ignorées au peuplement depuis la passe personnages ; à déplacer ou supprimer.
+
 - 🟡 Journal de quêtes + toast « Nouvelle mission » écrivent tout en minuscules
   (« Explorez la zone temple ») via `TextFormatter.FormatDescription`
   (`QuestJournal.cs`, `QuestManager.cs:173`). Réutiliser
@@ -21,6 +44,45 @@
   tout enfant qui n'est pas pensé pour (créatures, PNJ posés, objets de quête…)
   est déformé. Ranger tout ce qui bouge hors de `World3D` ; auditer ses enfants
   et, à terme, ramener `World3D` à (1,1,1) en compensant ses enfants (2026-12-12).
+- 🟢 Console en Play : « BoxCollider does not support negative scale or size »
+  en boucle — coupable identifié : `World3D/Ruine_Zone_Temple_3/Celtic_Stone_Cross_0706215542_texture (2)`
+  (échelle négative) → remettre l'échelle positive ou retirer le BoxCollider (2026-12-12).
+- 🟡 **Personnages : vrais clips marche / dialogue / assis manquants** (2026-12-13). Seuls
+  clips humanoïdes du projet : ceux du space man (Idle, Run, strafes ; rien dans Kingdoms non
+  plus). Placeholders générés par *Tools/Claudius/Characters* : `Idle_Upright` (idle du space man,
+  jambes droites, bras le long du corps, bassin figé) et `Walk_Derived` (course ralentie et
+  amortie). Talk = idle + regard IK. Recommandé : clips Humanoid **Mixamo** (gratuit) — marche,
+  idle, gestes de dialogue, assis / travailler (pour les états Linger / Rest de `NPCRoutine`, qui
+  jouent aujourd'hui l'idle). Remplacer le motion des états de
+  `Assets/Animations/Characters/NPC_Humanoid.controller` et de `space_man_controller` — aucun code
+  à toucher.
+- 🟡 **Tenue Ranger du joueur sans corps** (2026-12-13) : le pack JC Ranger ne
+  contient que des vêtements (pas de tête, mains, peau) — il se porte sur le corps
+  de base du pack « JC Stylized Modular Characters », absent du projet. Joueur
+  actuellement = corps GanzSe à tenue fixe (graine « Player »). Une fois le corps
+  de base importé : *Tools/Claudius/Characters/Player - Dress As Ranger* (à
+  compléter pour poser la tenue sur ce corps).
+- 🟢 **Routine des PNJ non sauvegardée** (2026-12-13) : l'état de `NPCRoutine` (où il allait,
+  avec qui il discutait) repart de zéro au chargement — sans gravité, à voir si besoin.
+- 🟢 **Pathfinding PNJ sans NavMesh** (2026-12-13) : antennes + chien de garde (abandon de la
+  destination après 2 s sans progrès). Si des PNJ restent coincés dans des structures complexes
+  (intérieurs, escaliers), envisager un NavMesh par zone habitée (`com.unity.ai.navigation` 2.0.10
+  est installé) plutôt que sur les 8 tuiles.
+- 🟢 **Zones « Local Ingénieur » et « Marché » sous l'eau** (2026-12-13) : à (-10, 0.1, 3) et
+  (3, 0.1, 15), sous le niveau d'eau 1.5, aucun point de spawn sec → `WorldNPCPopulator` les
+  ignore désormais. Les déplacer sur la terre ferme (ou les supprimer si obsolètes).
+  → *(2026-12-13, agent chemins)* Cause : ce sont les 2 seules zones rangées sous `Manager/QuestZoneManager`,
+  hors de `World3D` (échelle 4,1,4) — elles n'ont pas suivi l'agrandissement ×4 du monde et sont restées aux
+  coordonnées de l'ancienne carte (centre, sous l'eau ; la position ×4 est aussi dans le lac). **Déplacées**
+  (scène à sauvegarder) : Marché → (76.7, 5.18, -25.3), entre Baie Medical et Maison ; Local Ingénieur →
+  (40.7, 6.38, -173.2), à 30 m du Hangar, sans chevauchement de rayon. Positions ajustables par l'utilisateur.
+  **Reste après déplacement** : les tracés du réseau « → Marché » et « Maison du charpentier + Entrepot + Local
+  Ingénieur » mènent encore à l'ancien point (dans l'eau) — ils attendent un **Populate World** (re-routage).
+- 🟢 Zone « Sécurity Area » (Game.unity) : faute de frappe dans le nom affiché,
+  reprise telle quelle par l'IA (lore faune, quêtes).
+- ✅ *(2026-12-13)* Conversations PNJ créées avant le lore faune (ou chargées d'une
+  sauvegarde) sans bloc « FAUNE » : le prompt système est désormais reconstruit à
+  chaque conversation (mémoire PNJ bornée).
 - 🟡 `PlayerControllerCC` s'est retrouvé désactivé en Play (suspect :
   `PauseMenuUI.OnPauseMenuOpened`) — non investigué (2026-12-12).
 - 🔴 La zone de fall-back n'a pas de vrai nom de zone (affiche « Laboratory »).
@@ -34,6 +96,9 @@
 - 🟡 Build&Run : le compagnon est très lent.
 - ✅ *(2026-05-24)* Composant orphelin retiré de `NPC_Quest.prefab` (était
   instancié à chaque spawn de PNJ de quête → 10+ erreurs console au Play).
+- 🟡 *(2026-12-14)* Prompt d'analyse, règle TREASURE resserrée (`AIDialogueManager.BuildQuestAnalysisPrompt`) : **non testée sur le modèle**. À vérifier sur 4 cas, ancien contre nouveau prompt : étalage → NONE ; demande de travail sur une relique enfouie → TREASURE ; bavardage sur des ruines → NONE ; accepte de creuser → TREASURE.
+- 🟡 *(2026-12-14)* Sous-bois presque noir en plein après-midi (capture à 16h40 près de l'Étang aux roseaux) : revoir l'éclairage ambiant sous la canopée (agent ambiance).
+- 🟡 *(2026-12-14)* Marqueurs de quête en double : une cible à l'écran affiche l'étiquette blanche de `QuestMarkerSystem` **et** un marqueur jaune « [EXPLORE] Vallee des Ossements » (jargon de token, accents perdus). En garder un seul ; l'étiquette blanche, petite et sans fond, se perd dans le feuillage.
 - 🟡 Script manquant sur `Assets/Resources/QuestMarkerConfig.asset`
   (à vérifier — l'audit ScriptableObject de cette session n'a rien remonté).
 - ✅ *(2026-05-24)* `URPCameraObstacleHandler` : exclut le collider sur
@@ -77,8 +142,95 @@
     (druide, alchimiste, archeologue, mecanicien, herboriste, ferrailleur,
     artisan...) sont consultes ; les autres -> VIDE direct.
 
+### Économie / équipement (reporté, 2026-12-13)
+
+- 🟢 **Jumelles** : pas de réticule ni de vignette pendant le zoom (G) ; la sensibilité de la
+  rotation caméra (clic droit) ne diminue pas avec le zoom.
+- 🟢 **Scanner de faune** : pas de son ni d'effet visuel au balayage ; pas de test de ligne de
+  vue (une créature derrière un rocher est détectée). Le carnet de faune s'abonne à
+  `FaunaScanner.OnCreatureScanned`.
+- 🟢 **Revente** : rien ne se revend ; les objets « normaux » achetés (catalogue IA) n'ont
+  toujours aucun usage en jeu.
+- 🟢 **Boutique** : le bouton « Acheter » reste actif quand le solde est insuffisant (le toast
+  « Crédits insuffisants » prévient) ; le griser ou afficher le prix en rouge.
+- 🟡 **À vérifier en jeu** : sur les captures éditeur (ScreenCapture), la fenêtre F7 laisse voir
+  la boutique derrière à ~30 % alors que son fond est à alpha 0,98 et son canvas au-dessus
+  (6000 > 200). Probable artefact de capture (même effet sur la capture du BUG-132827) ; si
+  visible en jeu, investiguer le compositing de l'UI overlay en URP.
+- 🟢 **Équilibrage à observer** : barème 40-100 cr/quête, équipement 100-300 cr (±10 % par
+  boutique). Ajuster `EquipmentCatalog.basePrice` si les achats arrivent trop vite / trop tard.
+
+### Interface — harmonisation `UITheme` (passe dédiée à planifier)
+
+Le thème (`Resources/UI/UITheme.asset`, helpers `StylePanel/StyleCard/StyleButton/StyleText`)
+est appliqué à : boutique, toasts, HUD crédits, lecteur du scanner, cadre minimap, fenêtre F7.
+Reste (estimations) :
+- Fenêtre de dialogue (`DialogueUI`, construite en scène, ~1 100 lignes) — 2-3 h.
+- Journal de quêtes (`QuestJournalUI`, scène) — 1-2 h.
+- Menu pause + options (`PauseMenuUI`, scène, ~25 références) — 1-2 h.
+- Menu principal (`MainMenuUI` / `MainMenuManager`, scène MainMenu) — 2 h (+ choix du fond).
+- Journal de bord (`AdventureJournalUI`, scène) — 1 h.
+- Inventaire (`InventoryUI`, en partie en code) — 45 min.
+- DevConsole (outil debug, en code) — 30 min, basse priorité.
+- Horloge « Jour 1 — 08:32 » (texte posé en scène, `GameClock.hudText`) — 15 min.
+- Barre d'endurance (`StaminaUI`, en code) — 20 min.
+Pour les panneaux posés en scène : soit restyler la scène (sauvegarde par l'utilisateur), soit
+un composant `UIThemeApplier` qui restyle au runtime (Images / TMP / Buttons) — à trancher.
+Le carnet de faune garde son style papier manuscrit (exception voulue) mais son chrome HUD
+utilise les couleurs du thème.
+- 🟢 HUD crédits et lecteur du scanner restent en taille de pixel constante pour rester
+  alignés sous la minimap (elle-même en pixel constant) : à passer en `ScaleWithScreenSize`
+  ensemble.
+
+### Carte (M) et minimap
+- 🟡 *(2026-12-14)* **Panneau carte voilé / grisâtre en Play** (vu par l'agent carte, cause non trouvée).
+  Reproduire : scène Game, Play, ouvrir la carte (M ou `WorldMapUI.Open()`), capture du Game view
+  (`manage_camera screenshot`, cf. `Captures/worldmap_pass5_2.png`). Constaté : tout le panneau paraît
+  éclairci (noirs relevés vers un gris-brun), le monde 3D se devine à travers le bandeau « Carte » et
+  les zones inexplorées laissaient voir les sentiers. Pourtant le fond du panneau est à alpha 0,98
+  (`UITheme.panelColor`, vérifié au runtime) et la brume à 0,985 (`MapExploration.FogAlpha`).
+  Écarté : post-process de la caméra principale (coupé : aucun changement), HDR output (inactif),
+  ordre des calques (Terrain < Forest < Paths < FogOfWar < repères), CanvasGroup (aucun). Seul canvas
+  overlay au-dessus (hors toasts/F7/console) : `WaterUnderwaterOverlay` (ordre 4000, image Tint
+  alpha 0,55). À vérifier d'abord : l'œil dans le Game view (artefact de l'outil de capture ?), puis
+  que `WaterUnderwaterOverlay` est bien désactivé hors de l'eau, puis une passe plein écran après l'UI.
+  Les captures précédentes (`worldmap_fog_3.png`, 2026-12-13) étaient nettes et sombres.
+  Piste forte (2026-12-14, `Captures/worldmap_pass5b.png`) : un texte fantôme d'une frame
+  précédente (« …g » vers le centre-droit) est visible sous le panneau → accumulation / mélange de
+  frames (effet temporel plein écran après l'UI, ou outil de capture), pas l'opacité du panneau.
+  Indépendamment, les sentiers sont multipliés par le masque d'exploration (`MapPathLayer`, posé le
+  2026-12-14) : ils ne dépendent plus de l'opacité de la brume.
+- ⚪ *(2026-12-14, confort)* **« Voir sur la carte » depuis le journal : revenir au journal en fermant
+  la carte.** Aujourd'hui `WorldMapUI.ShowAndFocus` ferme le journal (le gestionnaire d'UI n'autorise
+  pas l'ouverture QuestJournal → WorldMap), et ESC sur la carte ramène donc au jeu. Piste : autoriser
+  cette transition dans `UnifiedUIManager` (panneau runtime empilé sur le journal), ou rouvrir le journal
+  à la fermeture de la carte quand elle a été ouverte depuis celui-ci.
+
 ## Quêtes
 
+- 🟡 *(2026-12-13)* **18 zones sauvages `QuestZoneType.Wilderness`** ajoutées (`World3D/WildZones`,
+  scène non sauvegardée) — suites :
+  - zones de **cascade** et `lac_des_cascades` centrées sur le bassin (eau à 1,5 m, fond à 0) :
+    pas de berge praticable au pied des falaises → `Marker` seul (EXPLORE). Un marker EXPLORE ou un
+    **trésor** (TREASURE tire au hasard une zone `Marker`) peut tomber sous ~1,5 m d'eau : à valider en
+    jeu ; si gênant, exclure les zones sauvages aquatiques du tirage TREASURE ;
+  - `terres_du_tyran`, `combe_du_rugissement`, `plateau_des_raptors`, `prairie_des_geants` sont posées
+    sur les territoires réels relevés en Play (`EcosystemTerritoryFinder`, seed 1234, après adoption des
+    troupeaux de scène) : si le seed, le terrain, les créatures de scène ou une sauvegarde changent les
+    territoires, les noms mentent → re-caler les zones ;
+  - le prompt de chat liste désormais les 18 lieux (+~350 tokens par appel) : surveiller la latence
+    Ollama et le charabia des petits modèles ; si besoin, ne lister que les lieux proches du PNJ ;
+  - pas de grotte ni de gorge trouvée sur le terrain (aucun objet nommé, relief non analysé) ;
+  - les squelettes `Bone_Skull` (90,-179) et `Bone_SkullSunk` (58,-92), proches de la base, n'ont
+    pas de zone (seul l'ensemble de `vallee_des_ossements` en a une) ;
+  - les zones de la base (`Zone_Ingineering_01`, `Zone_Market_01`, `Zone_MedicalBay_01`,
+    `Zone_Storage_01`, `Zone_Residential_01`) n'ont **pas de collider trigger** → jamais
+    « découvertes » (toast, autocomplétion, mini-carte) ;
+  - `zoneName` des zones historiques = texte affiché (« Maison du charpentier », « Sécurity Area »),
+    pas du snake_case : à migrer un jour vers un id ASCII + le nouveau champ `QuestZone.displayName`
+    (comme les 18 zones sauvages). Les recherches d'id sont désormais insensibles aux accents
+    (`QuestZone.MatchesId`), donc une sauvegarde qui stocke l'ancien nom resterait compatible si
+    seuls accents / casse / séparateurs changent.
 - ✅ *(2026-05-21 — refonte B2)* La génération de quête ne dépend plus du
   dialogue libre : un appel d'analyse séparé décide. Sur-proposition éradiquée,
   tokens absurdes rejetés par validation sémantique.
@@ -129,11 +281,233 @@
   les items déjà ramassés (`isActive=false` au save) après la recréation
   full de la quête. À retester si bug reproduit.
 - 🟡 Quête EXPLORE déjà explorée mais non rendue : comportement au reload à définir.
+- 🟢 *(2026-12-14, BUG-20261214-141445)* **Notes de lore et chargement rapide vers une sauvegarde
+  plus ancienne** : une `LoreNote` ramassée dans la session est détruite ; si l'on recharge sans
+  quitter la scène une sauvegarde où elle n'était pas encore ramassée, elle ne réapparaît pas
+  (seul le cas inverse — note ramassée qui revenait — est corrigé). Piste : faire réapparaître
+  (ou recharger la scène) les notes absentes de `LoreLibrary` après `LoadSaveData`.
+- 🟡 *(2026-12-13)* **Mémoire PNJ inter-sessions — à tester en jeu** (non commité) :
+  `NPCMemoryStore` (résumé roulant + faits + 6 dernières répliques, borné) remplace la
+  sauvegarde de la conversation complète ; anciennes sauvegardes migrées au chargement.
+  Validé au mock (résumé à la fermeture, save/load en mémoire, prompt reconstruit) ;
+  **reste à mesurer avec Ollama** (qualité du résumé qwen2.5:7b, latence de l'appel de
+  résumé et de l'accueil suivant).
+- 🟢 *(2026-12-13)* L'historique **affiché** des dialogues (`ConversationHistory.messages`,
+  bouton Historique) n'est pas borné et reste sauvegardé en entier : plafonner (ex. 100
+  dernières lignes) si les fichiers de sauvegarde grossissent.
 
 ## Rendu / graphismes
 
 > Issus de la session graphismes du 2026-05-22 (passage à un look type PoE).
 
+- 🟢 **Realtime GI / ambiance Enlighten (constaté 2026-12-13, BUG-204210) — DÉCISION B prise le
+  2026-12-13** : `New Lighting Settings` a Realtime GI + Realtime Environment Lighting actifs
+  (ambiance Skybox) ; Enlighten possède alors `RenderSettings.ambientProbe` et ignore les écritures
+  de `DayNightCycle.UpdateAmbient`. Benchmark A/B/C (3 lieux × 4 heures) : Enlighten coûte
+  ~0,07 ms/frame, aucun écart de perf mesurable. **Retenu : B** — `DayNightCycle` passe
+  `RenderSettings.ambientMode = Custom` au `Start` (après lecture de la sonde de jour) et écrit
+  l'ambiance chaque frame ; crépuscule et nuit plus sombres (choix utilisateur), nuit profonde
+  relevée par `deepNightAmbientGain` = 7 (pondéré par l'obscurité⁴ : crépuscule inchangé ; jungle
+  dense à 02:00 lisible sans torche — luminance centre 1,0 → 4,8 /255). Enlighten reste actif
+  pour l'indirect ; LightingSettings et bakes **inchangés**. Effet de bord : `WorldMapCapture`
+  applique désormais vraiment son ambiance plate `captureAmbient` (avant, ignorée) — vérifier
+  la carte. Reste ouvert à part : lightmap bakée périmée de la tuile centrale.
+- 🟡 **Retours Play utilisateur (2026-12-12), à traiter après les passes en cours :**
+  - Troncs cassés / souches : textures trop pâles (même famille que RealTreeBark).
+  - Verts des feuillages souvent criards (sur-saturés).
+  - Tonemapping : actuellement **ACES** (mode 2, grading HDR, LUT 64). ACES pousse la
+    saturation des verts et décale les teintes. Piste utilisateur : **AgX** — non fourni par
+    URP 17 (seulement None / Neutral / ACES) → soit Neutral + grading retouché, soit AgX
+    maison (tonemapping None + passe post custom / Renderer Feature). Comparer les trois
+    sur les captures de référence (`References/`) avant de choisir. Propriétaire : agent atmosphère.
+
+- 🔴 *(2026-12-12)* **TerrainLayers non versionnés** : `Assets/AssetsStore/TerrainSampleAssets/`
+  est dans `.gitignore` alors que les 7 couches du terrain (et leurs réglages de teinte /
+  smoothness faits le 12/12) en dépendent → un clone neuf aurait un terrain cassé. Dé-ignorer
+  au moins `TerrainLayers/` + textures utilisées, ou copier les couches dans `Assets/Settings/Terrain/`.
+- 🟡 *(2026-12-13)* **Sol de litière sous canopée** (réf. 08/09 : feuilles mortes brunes,
+  racines, mousse) : sous canopée dense, la couche de terrain et l'herbe de détail devraient
+  virer au brun foncé au lieu de l'herbe verte. Utiliser le masque de canopée des champs
+  écologiques de l'agent forêt. Non fait lors de la passe feuillage olive du 13/12 (pas
+  « bon marché »).
+  Référence fournie par l'utilisateur pour la prochaine passe forêt/biome :
+  https://www.gamedeveloper.com/art/art-tips-for-building-forests
+- 🟢 *(2026-12-13)* **Lumière de sous-bois** (réf. 08) : rayons de soleil plus chauds et
+  brume de profondeur dans la forêt. Priorité basse après la passe couleurs du feuillage.
+- 🟡 *(2026-12-12)* **Lightmap périmée sur la tuile centrale `Terrain`** : c'est la seule
+  tuile lightmappée (lightmapIndex 0). Le soleil est en Mixed / Shadowmask et l'ensemble a été
+  baké avec l'**ancien** trajet du soleil (avant l'inclinaison `arcTilt` 25° de
+  `DayNightCycle`). Les ombres lointaines (shadowmask) et l'indirect de cette tuile ne suivent
+  donc plus le soleil, et l'ambiant SH dynamique y est ignoré : elle ne s'éclaire pas comme
+  ses 8 voisines. **Recommandé : effacer le bake** (Lighting > Clear Baked Data, ou
+  désactiver Contribute GI sur la tuile) plutôt que rebaker, car le soleil bouge en
+  permanence. Repasser ensuite le soleil en Realtime.
+- 🟡 *(2026-12-12)* `TerrainLitHexTiled` n'a pas de CustomEditor → le keyword `_MASKMAP` n'est
+  jamais posé sur `TerrainHexTiled.mat` (mask maps AO/smoothness ignorées). Contourné par un
+  remap de smoothness à 0,5 sur les couches.
+  *Vérifié le 2026-12-12 (session montagnes) : faux positif probable — avec le keyword
+  absent du matériau, une mask map noire sur la couche Rock assombrit bien le rendu ;
+  le moteur de terrain pose lui-même `_MASKMAP`/`_NORMALMAP`. À fermer si confirmé.*
+- 🟡 *(2026-12-12)* **Montagnes — suites** (passe « Relief - Add Mountain Detail » +
+  falaises triplanaires/strates dans `TerrainLitHexTiled`) :
+  - ~~**cascades** non faites (réf. 24/25)~~ → faites le 2026-12-12, voir « Cascades — suites » ;
+  - pans de falaise Blender (`Cliff_*`, rôle `Cliff`) posés sur les parois : encore
+    clairsemés sur les grands dômes quasi verticaux (> 80°) ; à densifier / grouper davantage ;
+  - accessoires Blender annoncés mais absents à la génération : `JungleStump`,
+    `JungleRootsExposed`, `JungleRibcage` (repère rare, 3-6 dans le monde) → entrées à ajouter ;
+  - le **basemap** (> 1000 m) n'a ni projection falaise, ni strates, ni teinte ocre →
+    raccord visible au loin ;
+  - **faune / créatures** posées avant le changement de relief : à recaler au sol ;
+  - 10e terrain supprimé de la scène : son asset `TerrainData_01458af8` reste sur disque → à effacer ;
+  - fougères Blender en détails : maillage LOD1 (coût) — vérifier le rendu de près ;
+  - squelettes `JungleRibcage` : en faire des lieux « découvrables » (`PlaceDiscovery`) sans
+    passer par une `QuestZone` (qui alimenterait la génération de quêtes IA) ; *(2026-12-13 :
+    l'utilisateur veut désormais que les repères naturels alimentent les quêtes → la cage de
+    (1178,-346) est devenue la zone sauvage `carcasse_du_colosse` ; celle de (999,-507) reste sans zone)* ;
+  - ~~**masses forestières** encore trop clairsemées vues de loin (arbres « sucettes »)~~ —
+    traité le 2026-12-13 : canopée ×3,5 (JungleGiant 6 k → 22 k + entrée « canopée » 8 k),
+    382 k arbres/décor. Restes : batches ×1,85 en vue aérienne (6,1 k → 11,3 k, SetPass stable)
+    à valider en build ; émergents étouffés (30, espacement 25 m) ; taches jaunes au sol en
+    clairière = couche de terrain (litière), pas l'herbe de détail ;
+    *(2026-12-13, 2e passe : pentes 38-50°, crêtes dégagées, jupe de lisière/berge, strate 1-3 m,
+    arbres posés au point bas de leur base, Grass_Dry teinté brun-olive → 487 k arbres/décor,
+    batches 11,9 k.)* Restes : **collines lointaines** encore peu boisées vues de haut (au-delà de
+    la distance des arbres, seuls les impostors des 6 prototypes arbres se voient : buissons et
+    jupe de lisière disparaissent → troncs visibles de loin) ; JungleGunnera sous-bois rare (150) ;
+    plafond par tuile relevé à 80 k (tuile centrale 69 k) ;
+  - direction artistique **réaliste** : les pièces Blender `Cliff_*` (strates empilées, look
+    stylisé) sont désactivées dans le profil ; affleurements actuels = Rock2 / Rock5A (photoscan).
+    Si besoin : vrais meshes d'affleurements basaltiques / orgues (agent Blender) ;
+  - parois façon Ko'olau (réf. 29) : cannelures fines ajoutées en **normale de détail** dans le
+    shader terrain (`ApplyCliffFlutes`, `_CliffFlutes` / `_CliffFluteSpacing`, 2,5 m + 7 m) et
+    stries de roche resserrées ; buissons/fougères arborescentes « (parois, accroché) » en arbres
+    de terrain sur 48-82°. Reste : pas de plantes **pendantes** dédiées (lianes, mousses en
+    rideau) — à demander à l'agent d'import / Blender ; valider le rendu en jeu ;
+  - shader terrain : une fois, après un gros import, « out of memory during compilation » (D3D)
+    sur les deux passes, disparu après ClearShaderMessages + réimport → **surveiller au build** ;
+    si ça revient, alléger `SplatmapFragment` (moins d'appels `CliffValueNoise`) ;
+  - crêtes en dents de scie : filtre `Despike` ajouté (MountainDetail) ; vérifier en jeu ;
+  - affleurements Rock2/Rock5A « (paroi) » : ils étaient noyés dans la pente (~80 % enterrés) ;
+    corrigé (`RockObjectPlacer.ExposeOnFace`, ressortis à ~50 % émergés). Certains gros blocs
+    peuvent paraître en surplomb : vérifier en jeu, ajuster la cible 45-70 % si besoin ;
+  - cannelures : la 1re version (profil par axe X/Z) dessinait des anneaux concentriques sur les
+    cuvettes (chute 04) → remplacée par un bruit 3D ridgé étiré en Y ; à revalider en jeu ;
+  - **compilateur de shaders instable (2026-12-12)** : « out of memory during compilation » sur
+    le terrain (D3D) et crash des AssetImportWorker ; un variant `LitTerrainBlend` est resté sur le
+    placeholder cyan (ruine Temple_3). Contournement : `#pragma editor_sync_compilation` dans
+    `LitTerrainBlend.shader`. Si ça revient : redémarrer Unity, vider `Library/ShaderCache` ;
+  - couleur des parois (chute 04) olive sous soleil chaud : appliqué (matériau seul, à valider en jeu) —
+    `_CliffMoss` 1, mousses ~115° (0.06,0.12,0.06)/(0.11,0.20,0.10), `_CliffRockStreaks` 0.6 ;
+  - **passe couleurs réf. photos (2026-12-13)** : mousses/basalte du matériau relevés (les couleurs
+    sRGB très sombres donnaient ~0,01 linéaire → parois noires) ; couches herbe/sol copiées dans
+    `Assets/Settings/Terrain/` (mêmes noms, mêmes index, pack store intact), teintes vert profond /
+    sol brun-rouge. Restes : le basalte des rigoles tire au mauve sous le ciel bleu ; derrière les
+    chutes la paroi reste surtout verte (réf. 01 = roche dominante) → seuil de roche dédié aux
+    parois > 80° (shader) ; herbes de détail (Grass_*) encore jaune pâle (profil, agent forêt) ;
+  - **roche mouillée des parois raides (2026-12-13)** : `ApplyCliffMoss` (bloc « Steep walls »),
+    basalte mouillé `_CliffWetRockColor` (0.19,0.18,0.16) + mousse en bandes suivant les côtes des
+    cannelures, de ~61° (n.y 0.48) à plein vers ~76° ; atténué avec la distance (m/pixel 0,3→0,8)
+    pour garder les crêtes lointaines vertes ; `_CliffSheerRock` = interrupteur. Le relief n'a aucune
+    face > 80° (parois des chutes 60-70°), d'où le seuil plus bas que prévu. Mauve corrigé
+    (`_CliffBasaltColor` 0.37,0.36,0.31). **Passe 2 (2026-12-13)** : damier « camouflage » corrigé
+    (`CliffPatchNoise` : domaine déformé + 3 octaves sur grilles tournées, sans sampler ajouté) ;
+    seuil abaissé à ~52° (plein vers ~70°) → paroi gauche de la chute 04 striée au lieu d'unie ;
+    coût non mesurable en éditeur (~67 FPS avec ou sans). Restes : paroi gauche 04 encore surtout
+    verte au soleil ; chute 01 ~moitié roche (réf. 01 = plus de roche) ;
+  - **pièces de paroi « flottantes »** (2026-12-13) : `RockObjectPlacer.ExposeOnFace` mesurait
+    l'émergence sur la boîte englobante → pièces surplombant la pente. Désormais mesuré sur les
+    sommets (LOD0) + critère de surplomb (`OverhangFraction`), cible 25-45 % émergé. Outil
+    `Tools/Claudius/Vegetation/Rocks - Report Floating (dry run)` / `Rocks - Reseat Floating`
+    (`FloatingRockReseater.cs`). Rocs actuels non déplacés (la regen forêt les recrée) :
+    dry run avant regen : 627/11 028 signalés (106 > 2 m) ; **après regen : 155/9 281 (1,7 %), 1 > 2 m** → reste à lancer « Reseat Floating » sur ces 155 (créneau éditeur) ;
+  - **colliders des rochers arbres de terrain (2026-12-13, BUG-20261213-133844)** : `colliderMode`
+    `RockBox` (boîte ajustée, > 0,6 m) sur RealStone_1..6 et SM_Rocks_04/05. Le TerrainCollider
+    ignore les MeshCollider des prototypes (Box et Capsule OK, rotation suivie). Restes : la boîte
+    déborde un peu sur les rochers arrondis (coins invisibles) ; les Rock*_TR non convertis en objets
+    gardent une capsule verticale (bords traversables sur les blocs allongés) → passer en `RockBox` si
+    signalé ;
+  - écorces BarkGiant/BarkPalm/BarkFern/RealTreeBark passées en `Claudius/LitTerrainBlend`
+    (fondu sol 0,6 / 0,25 / 0,25 / 0,45 m) ; sauvegardes des .mat dans le scratchpad de session ;
+  - quelques grandes faces lisses subsistent près des zones protégées ;
+  - **mesure FPS en build** (le coût triplanaire n'a été mesuré qu'en éditeur).
+- 🟡 *(2026-12-12)* **Cascades — suites** (`Tools/Claudius/Water/Place Waterfalls`, scripts
+  `Assets/Scripts/Editor/Water/`) :
+  - ~~sons à générer~~ → posés le 2026-12-12 (`WaterfallRoar_A` sur les 4 grandes, `_B` sur
+    les 7 rubans, `_B` filtré passe-bas sur les rapides de sortie, départ aléatoire
+    `RandomStartAudio`). Reste : pas d'**AudioMixer** dans le projet (sources sur la sortie
+    directe) → à router vers un groupe « Ambiance » quand il existera ; les deux mp3 ont un
+    fondu d'entrée de ~50 ms → léger creux à chaque boucle (22 s) ; si audible, faire des
+    copies WAV en boucle croisée ;
+  - **filets latéraux** des grandes chutes retirés (2026-12-13 : ils faisaient « poteaux » de
+    loin) → un seul voile par grande chute. Si on veut en remettre : irréguliers (ondulés,
+    interrompus, qui s'éteignent à mi-hauteur) et sans passer devant le rideau ;
+  - la **roche derrière** : traitée le 2026-12-13 (roche mouillée des parois raides, voir Montagnes) ; avant, c'était la pente verte du terrain ; les photos de réf. montrent un
+    basalte brun-gris sombre avec des taches de fougères (shader terrain, côté agent montagnes) ;
+  - piège : `EditorUtility.CopySerialized` sur un Mesh asset existant → les renderers gardent
+    l'ancien maillage GPU (corrigé dans `WaterfallBuilder.SaveMesh`, réécriture via l'API Mesh) ;
+  - le **fond des lacs est à y = 0** (base du terrain) → bassins de réception de 1,5 m max,
+    impossible de creuser plus profond sans abaisser les terrains ;
+  - chutes vues de loin limitées par le **far clip de la caméra (500 m)** ;
+  - roche mouillée = bande sombre (`WetRock`) derrière l'eau seulement ; les rochers
+    alentour n'ont qu'une variante « mousse » (pas de vraie humidité dynamique) ;
+  - pas de **cascades étagées** (rivières en paliers) : l'eau est un plan unique à 1,5 m ;
+  - les sites sont loin des chemins/villages (387 m au plus près, la plupart à 600-1500 m :
+    falaises en périphérie) → **relier 1-2 grandes chutes au réseau de chemins**
+    (candidates : `Waterfall_04_Big` ≈ (-598, -328), belvédère (-551, 43, -241) ; `Waterfall_05_Ribbon`
+    ≈ (-154, 485), belvédère (-272, 29, 705) — transmis à l'agent chemins le 2026-12-12),
+    ou en faire un spot « découverte » ;
+  - si le relief est relancé (`Relief - Add Mountain Detail` repart de sa propre sauvegarde),
+    relancer `Place Waterfalls` ; si la végétation est régénérée, relancer `Place Rapids`.
+- 🟡 *(2026-12-12)* Brume lointaine gris pâle plutôt que bleue (réf. 22) : piste = évaluer la
+  couleur dans `AtmoHorizonColor` (`AtmosphereCommon.hlsl`) à un angle de ciel un peu plus haut.
+- 🟡 *(2026-12-12)* **Chemins en forêt façon sentier de pierres** (réf. utilisateur : marches de pierres
+  moussues, feuilles mortes rouges, fougères en bordure, rayons de lumière) : remplacer la simple
+  peinture de texture de `PathTerrainPainter` par des pierres/marches posées le long des chemins
+  en forêt et en pente + bordure de fougères. À faire après les cascades.
+  → **En cours (2026-12-12)** : `Tools/Claudius/Paths/*` (Dress Paths, Clear, Add Trail Branches, Build Path Assets),
+  assets `PathStep_A-C`, `PathFlag_A-C`, `PathPaving_A`, `PathLeafLitter_A`, couche `PathEarth`, décalque de traces prairie.
+  Branches cascade refaites (cascade 04 : 1161 m, cascade 05 : 2103 m dont ~290 m de gué) et Dress Paths relancé
+  (5054 m, ~9 400 objets). Reste : (1) les branches font de longs détours / beaucoup d'eau (05) — garder ou ne
+  garder que la 04 ; les couloirs du 1er run erroné restent peints/nivelés sur le terrain (pas d'Undo terrain :
+  il a planté Unity) ; (2) captures game_view ; (3) couche PathEarth (8e, add pass) à valider visuellement ;
+  (4) pierres/bâtons réalistes (`RealStone_1-6`, `RealStick_1-9`, `RealStickPile`, licence CGTrader royalty-free
+  confirmée) intégrés en bordure (1126 pierres, 1819 bâtons) — à valider visuellement en jeu.
+- 🟡 *(2026-12-12)* **Réseau de chemins : voies dupliquées** (`WorldPopulation` / `PathNetworkPlanner`) : le réseau
+  contient des chemins identiques (ex. P5 = P11) et des voies parallèles à 3-5 m (P13 / P14) entre les mêmes lieux —
+  ex. 4 gués parallèles sur l'îlot près de Zone_Storage_01 (~(-5, -57)). Contournement côté habillage : Dress Paths
+  n'habille plus un tronçon à moins de `duplicateLaneDistance` (4 m) d'un chemin déjà habillé, mais la peinture de
+  terre reste sous chaque voie. Vraie correction : dédoublonner / fusionner les arêtes dans le planificateur du réseau.
+- 🟡 *(2026-12-13)* **Chemins : couvert forestier gonflé** (`PathSectionSampler.CountTrees`) : le classement
+  Forêt / Prairie compte **tous** les prototypes d'arbres de terrain, y compris brindilles `RealStick_*_TR`,
+  rochers `_TR`, `JungleBush`, `JungleStump`, `JungleLogFallen` → des tronçons de prairie peuvent être classés
+  « forêt ». Corriger en ne comptant que les prototypes hauts (filtre de hauteur, comme `treeFernTallTree` pour
+  les fougères arborescentes) — change le classement de tous les chemins, à faire avec un Dress Paths + contrôle visuel.
+- 🟡 *(2026-12-13, agent chemins)* **Réseau organique (BUG-20261213-203354) — suites** : (1) `PathBranchBuilder`
+  (Add Trail Branches) ajoute ses branches au réseau **avant** de construire `ProtectedAreaMap`, qui protège tous les
+  points de chemin → le nivellement de ses branches est neutralisé (fondu à 0). Corriger en construisant la carte avant
+  l'ajout (comme le fait `PathNetworkExtender`). (2) `VegetationExclusionMap.CapturePaths` dégage la même largeur
+  (`pathClearance`) sous tous les chemins : à rendre dépendante du `PathTier` (sentes / pistes animales plus étroites)
+  avant le prochain re-scatter de végétation. (3) Un **Populate World** complet remplace `network.paths` → les
+  sentiers organiques sont perdus (le terrain peint reste) : relancer Extend Network après. (4) Phase 2 : pierres de
+  gué sur les passages à gué des sentiers. (5) NavMesh : les pistes animales ne sont pas nivelées (pente brute).
+  (6) *(2026-12-14)* `cascade_du_ruban` reste **non reliée** (Extend Periphery : aucune route). Les autres zones
+  lointaines le sont (liens ≤ 2 km, lacets, rive la plus proche pour les zones sur l'eau). (7) **Rocks Reseat non
+  lancé** après l'extension (arbres vérifiés : 0 flottant > 10 cm). (8) Habillage en données (`PathPropRenderer`) :
+  coupure franche à la distance de culling (40 m pour les dalles, jusqu'à 120 m), sans fondu → pop-in possible en
+  marchant, à évaluer en jeu ; ajouter un fondu tramé (dither) si gênant. (9) 8 grands arbres touchent encore le
+  centre d'une piste animale (`BendAround` en 3 passes ne suffit pas quand deux troncs se gênent).
+  (10) *(2026-12-14)* **Remodelage des sentiers non idempotent** (`PathGroundShaper`, lancé par chaque Dress
+  Paths) : la cible est recalculée sur le sol déjà remodelé, et le plafond de 0,6 m s'applique au sol courant →
+  chaque passage redéplace ~11k points et ~2k arbres, et la dérive se cumule. Correctif préparé hors Unity
+  → ✅ *(2026-12-14)* **posé** : calcul depuis une hauteur de base stockée par tuile
+  (`Library/ClaudiusDev/PathGroundBase/`, base = terrain du 14/12), éligibilité lue sur la base, écriture à la
+  précision du terrain (size.y / 32766) ; 2 relances consécutives = 0 point, 0 arbre, 0 pic.
+  (11) *(2026-12-14)* **Saynètes de bord de chemin** (BUG-20261214-144738, 13 histoires, `PathVignetteSet`) :
+  → ✅ posées le 2026-12-14 (65 saynètes, 421 props, relance identique). Suites : (a) 2e lot lore : `LoreNote` près de
+  certaines saynètes, mentions PNJ via `LoreLibrary`, points d'intérêt sur la carte (clé = id de saynète dans
+  l'octet `story` de `PathProps.asset`) ; (b) convertir en URP Gardening Tools (couteau, pelle, scie) et Baskets :
+  le placer les saute tant qu'ils sont roses ; (c) vraie croix de tombe et borne gravée (aujourd'hui de fortune :
+  bâtons liés, roche étirée) ; (d) beaucoup de candidats refusés pour la pente (jungle en relief) : campement, carcasse, abri sous-représentés ; (e) ✅ herbe des anciens emplacements de réglage : 20 taches (111 cellules) regarnies le 14 déc. (menu Vignettes > Restore Grass) ; (g) passage de géant faible (lit comme un chablis) : ajouter empreintes ou végétation couchée ; passerelle du ravin (1447, 205) : un pieu paraît suspendu sur la paroi ; (f) `Scrap_LandingGear.prefab` inutilisé (le maillage du train couvre toute la coque), à supprimer. ; (h) revue des captures (tableau « Vignettes des sentiers », 14 déc.) : faibles = cache de chasseur (trop petite, dispersée), tombe (minuscule et sombre sous canopée), fragments d'épave (la porte à plaque grise se lit comme une pierre tombale moderne), passage de géant ; à améliorer = charrette (la charrette reste une caisse, pas de roue), borne (trop mince, sans nom), abri (le séchoir ressemble à un panneau), offrande (à juger de nuit). ; (m) lot ChatGPT (37 histoires, 23 posées, 14 sans place) : 15 faibles sur 23 à la revue, surtout cachées par les grandes plantes du terrain ou trop petites ; bug : rocher flottant dans « La borne renversée » ; bonnes : chargement perdu, banc des deux anciens, faux tombeau. ; (i) lot ChatGPT (37 scènes, ids 14-50, `PathVignetteImport` depuis `specs/vignettes_chatgpt_v1.jsonl`, 15 déc.) : 23 posées sur 37 ; 14 à 0 copie faute de place (150 m de toute scène, 600 m des jumelles) : panier trop haut, fausse piste, forge, clôture franchie, lanterne renversée, corde de secours, garde et champignons, outils dans la mare, tronc scellé, camp du fugueur, pont en construction, dernier bois, cercle de garde, mauvais cadeau. Pistes : réduire les copies des cairns et bornes, ou baisser à 120 m ; (j) de grandes plantes à feuilles (arbres du terrain, pas l'habillage) masquent plusieurs scènes depuis le sentier : dégager les petits arbres du terrain entre la scène et le sentier ; (k) `WoodenBench` (RainFall) est teinté orange, hors ton : ne pas l'utiliser ; (l) le panneau `Wooden Sign` (Easy3D) se lit comme un piquet mince.
 - 🟡 Matériaux **magenta** : shaders cassés (non-URP / HDRP) → à reskinner en URP.
 - ✅ *(2026-05-24)* `OrthographicFogAdapter` recalibré (défauts du code) :
   point1 (size 15, start 30, end 200) / point2 (size 2, start 10, end 60),
@@ -144,6 +518,56 @@
   Monter la résolution / le nombre de lightmaps pour un baké net.
 - 🔧 **Shader stripping** désactivé (`GraphicsSettings`) → Unity compile toutes
   les variantes. L'activer réduirait fortement le temps **et** la taille du build.
+- 🟢 *(2026-12-12)* **Eau** : nouveau shader `Claudius/WaterURP` (mousse de rive,
+  dégradé de profondeur, réfraction). Reste :
+  - bande **mouillée / plus sombre** sur le terrain juste au-dessus de l'eau
+    (shader `Assets/Shaders/Terrain/`) — non faite (risque de conflit) ;
+  - **vagues en vertex** impossibles : le plan `WaterBlock_50m` a ~70 m entre
+    sommets → vagues uniquement dans les normales. Mesh plus dense (ou
+    tessellation) si on veut des vagues visibles en silhouette ;
+  - pas de **réflexions planaires / SSR** (seulement ciel/probe) : les berges ne
+    se reflètent pas dans l'eau ;
+  - **végétation sous l'eau** (herbe/fougères peintes sous le niveau 1,5 m) :
+    visible à travers l'eau, et la mousse l'entoure → filtrer le placement
+    par altitude ;
+  - pas de vue **sous-marine** (caméra sous l'eau = face arrière cullée) ;
+  - la **mousse** est pilotée par la profondeur verticale : sur berge en pente
+    très douce les bandes s'élargissent, sur falaise elles disparaissent.
+
+- 🟡 *(2026-12-12)* **Imposteurs / forêt lointaine / GPU Resident Drawer** (session perf rendu, en cours) :
+  - fait : `FarForestRenderer.cs` v2 compilé ; JungleGiant/Palm/TreeFern rebakés en mode
+    « forêt lointaine » (dernier LOD maillage → 0,05, enfant Impostor inactif), rochers _TR
+    (Rock1A, Rock1LOD_grup5, Rock2, Rock3, Rock5A, Rock6A — parois) en imposteur dernier LOD.
+    Falaises Blender `Cliff_*` abandonnées (désactivées du profil) → pas d'imposteur.
+    RealTree_A/B/C aussi en mode forêt lointaine (rebakés en mip 0 → plus de taches pâles).
+    Mesure éditeur, vue large (61 k instances forêt lointaine) : **18 457 → 5 483 batches**
+    (−70 %), SetPass ~313→320, 13,8 M → 11,8 M tris. `CrownGrowth` 0,6 (couronnes
+    gonflées au loin pour boucher les trous). Compilation async des shaders **désactivée**
+    (EditorSettings) contre le placeholder cyan → hitchs éditeur à la 1re compilation.
+  - GPU Resident Drawer (+ occlusion GPU), Forward+ et BRG « Keep All » **activés**
+    (2026-12-12) — vérifs visuelles et build FPS en cours. FoliageURP / WaterURP n'ont pas
+    de DOTS instancing → hors GPU Resident Drawer (rendu classique) ; à ajouter si gain.
+  - ✅ *(2026-12-13)* « 3,8 fps en build » = **faux problème** : session Windows déconnectée
+    (écran virtuel `WinDisc`) → la vSync cadence Present à ~4 Hz et l'écran n'est pas dessiné.
+    Mesure réelle (caméra principale rendue hors écran en 1920×1080, Ultra, RTX 3090) :
+    **~6 ms (~165 fps) avec imposteurs, 7,5 ms (134 fps) sans**. Le frame est limité CPU :
+    ombres / MSAA / SSAO / décals / atmosphère / eau / GPU Resident Drawer ≈ sans effet ;
+    gros postes = arbres du terrain (~2 ms), **caméra de la mini-map (~1,6 ms : re-rend toute
+    la scène chaque frame)**, forêt lointaine (~0,6 ms). Pistes : mini-map rendue 1 frame sur N
+    ou culling mask réduit. Re-mesurer avec l'écran physique actif.
+    Build complet : ~108 min (variantes de shaders, en hausse avec Forward+ / BRG Keep All).
+    Banc d'essai : `Assets/Scripts/Rendering/RenderBenchmark.cs`, lancer le build avec
+    `-claudiusBenchmark` → `%USERPROFILE%/AppData/LocalLow/DefaultCompany/Claudius/benchmark.txt`.
+  - transition 0,05 maillage → imposteur sans fondu (le terrain ne fait pas de crossfade) : pop visible de près.
+  - pas d'hémisphère inférieur ; écorce/roche en Lambert (blend terrain perdu sur les rochers imposteurs).
+  - idée : `_AtmoForestMap` (ForestDensityMap) pourrait teinter le sol du terrain en vert sombre sous forêt au loin.
+  - rochers de paroi fortement inclinés : l'imposteur ne couvre que l'hémisphère supérieur
+    (en espace objet) → vue par-dessous approximative.
+  - constat : les arbres de terrain avec LODGroup **ignorent `treeDistance`** (seules les hauteurs
+    de LOD les cullent) et coûtent **1 draw call chacun** (~12 k dans la vue large).
+  - à faire : vérifier torches / feux / décals / atmosphère en Forward+ ; limite D3D11 16 samplers
+    (TerrainLitHexTiled en Forward+) ; mesure FPS en build avant/après.
+  - `RemoveImpostor` en mode forêt lointaine ne restaure pas la hauteur de cull d'origine du dernier LOD.
 
 ## Dette technique — code mort / non câblé (audit 2026-05-20)
 
@@ -203,6 +627,15 @@ jamais appelées retirées (~1 600 lignes), `SceneNames`, `AILineParser`,
   chargements de scène, deux logiques « Continuer » différentes, l'un met
   `timeScale` à 0, l'autre à 1). En garder un seul (`SaveSystemUI` appelle
   `MainMenuManager.LoadGameWithSave`) et supprimer l'autre. À tester en Play.
+  → *2026-12-13* : `MainMenuUI` **désactivé** dans la scène (agent UI) ; `MainMenuManager`
+  reste seul. Une fois « Continuer » validé en jeu, supprimer `MainMenuUI.cs`
+  (référencé nulle part ailleurs). « Continuer » validé en Play le 2026-12-13
+  (charge `save_4`, écran de chargement, joueur actif) : la suppression peut se faire
+  dès que la scène MainMenu modifiée est sauvegardée.
+- 🔧 **Sauvegarde de test `save_4.json`** (2026-12-13) — créée par l'agent UI pendant
+  les tests du menu de sauvegarde, dans `persistentDataPath/saves/` ;
+  `PlayerPrefs.LastLoadedSave` pointe dessus. À supprimer (menu « Charger une partie »
+  > Supprimer) si l'utilisateur n'en veut pas.
 - 🔴 **Nouvelle partie sans remise à zéro ?** — `AIDialogueManager`, `WorldLore`,
   `RumorPool`, `LoreLibrary`, `QuestJournal`, `PlayerWallet`, `PlayerInventory`
   sont `DontDestroyOnLoad`, et `WorldLore.ClearForNewGame()`,
@@ -229,6 +662,71 @@ jamais appelées retirées (~1 600 lignes), `SceneNames`, `AILineParser`,
 
 ## Évolutions
 
+- 🟡 *(2026-12-13, BUG-20261213-202539)* **PNJ qui accompagne vraiment le joueur** : le
+  chat promet « suivez-moi / allons-y ensemble » alors que le PNJ ne bouge pas. Piste de
+  feature : état « accompagne le voyageur » dans `NPCRoutine` (suivi du joueur, retour à
+  sa routine), déclenché par l'analyse IA ; à défaut, interdire la promesse dans le prompt.
+- 🟡 *(2026-12-13)* **PNJ qui radotent sur le danger** — *partiellement traité (fix3)* : la ligne
+  « Danger » n'est plus dans le préfixe fixe ; dès qu'une réplique du PNJ nomme l'espèce, elle
+  devient « Vous avez déjà mis le voyageur en garde… » (`AIDialogueManager.ToneDownDangerIfTold`).
+  Test Ollama (Zoran) : la bascule marche, mais qwen2.5:7b cite encore les raptors dans 2 répliques
+  sur 4 (le nom de lieu « plateau des raptors » l'y pousse). Piste suivante : nettoyer aussi les
+  réponses (post-traitement) ou tester un modèle plus gros.
+- 🟡 *(2026-12-13, fix3)* **Biais des exemples de rôle** : `roleSpecificExamples` est maintenant
+  envoyé au chat. Le PNJ Zoran (Ingénieur, donc asset Default) a repris presque mot pour mot
+  l'exemple « boussole dans les ruines ». Le garde-fou de l'analyse (`RejectUngroundedExampleObjects`)
+  ne vise que les exemples de l'analyse. Pistes : plusieurs exemples variés par rôle, un exemple
+  tiré au hasard par conversation, ou un asset dédié à l'Ingénieur.
+- 🟡 *(2026-12-13, fix3)* **Analyse de quête qui ré-émet la même mission** à chaque réplique
+  (« ok », « d'accord » → même `[QUEST:FETCH:boussole:…]`). Le dédoublonnage aval (QuestEquivalence)
+  doit l'absorber : à vérifier en jeu qu'une seule mission est proposée.
+- 🟢 *(2026-12-13)* **Cache de population de dev (`DevPopulationCache`)** : si le cache a été écrit
+  avant l'arrivée des marchands itinérants, le Play suivant les génère par l'IA, et la passe de
+  catalogues qui suit redemande aussi l'IA pour les PNJ qui avaient répondu VIDE (catalogue vide). Cela
+  ne se produit qu'une fois (le cache est réécrit avec les marchands). Piste : mémoriser dans
+  `NPCSaveData` que le catalogue a déjà été tranché.
+- 🟡 *(2026-12-13)* **Noms de PNJ uniques hors populator** : `NPCNames.MakeUnique` (prêt, posé avec le
+  garde-fou du populator) n'est pas appliqué aux marchands itinérants (`TravellingMerchantManager.Spawn`) :
+  un marchand homonyme d'un habitant serait confondu au chargement (la save identifie les PNJ par leur nom).
+  Une ligne à ajouter. Les prompts des catalogues (`ShopCatalogGenerator` : « lore space-opera »,
+  `lasergun_leger`) et des marchands restent à passer au lore colons low-tech.
+- 🟢 *(2026-12-13)* **Météo pour les PNJ** : aucun système météo n'existe (seule la brume
+  matinale `AmbienceDirector.MistFactor` est lue). Quand une météo arrivera, ajouter une
+  ligne dans `NPCWorldContext.Build` (bloc « Contexte » du prompt de chat, ~1 ligne).
+
+- 🟡 *(2026-12-13, BUG-20261213-134213)* **Vue FPS** demandée par l'utilisateur : bascule
+  3e personne ↔ 1re personne (touche), caméra à la hauteur des yeux du corps GanzSe,
+  masquage de la tête, réglage FOV. Toucher `CameraFollow` (collision décor déjà gérée).
+  → en cours (agent caméra, 2026-12-13).
+- 🟠 *(2026-12-13)* **NavMesh pour PNJ et faune** (AI Navigation 2.0.10 installé, inutilisé ;
+  Kingdoms l'utilise). Monde statique → bake éditeur, rebake en fin de chaîne de regen.
+  Étapes : (1) PoC sur 1 tuile dense avec village — temps de bake, taille, arbres de terrain
+  pris en compte ?, sortie de bâtiment, plateforme, eau exclue ; (2) PNJ sur tout le monde,
+  feelers en secours ; (3) faune avec 2-3 gabarits d'agent. **Décision utilisateur** : les
+  sauropodes évitent la jungle **dense** mais traversent les arbres **moyens** → le NavMesh
+  « grand gabarit » ne doit compter que les gros troncs comme obstacles. ADR à écrire.
+  Pièce à conviction (BUG-20261214-121642) : le marchand ambulant Togor Ulgar (196, -128),
+  à 21 h, est resté collé au tronc d'un JungleGiant posé sur le sentier (contreforts
+  `TreeColliderProxy`). Sous les yeux du joueur, son seul recours était de sauter des points
+  du sentier, tous derrière le même arbre. Contournement latéral préparé (lot f7c) ; avec un
+  NavMesh, l'arbre serait un obstacle découpé, sans ce rattrapage au cas par cas.
+  Pièce à conviction (test des corvées PNJ, 2026-12-14, jour 1 vers 8 h 20) : Rei Kim
+  (charpentier, corvée tas de bois), parti de (-22, -33) vers (-94, -31), n'est passé que de
+  73 à 66 m de son but en 2 min de jeu (pos. (-31, -50) : il s'écarte vers le sud au lieu
+  d'avancer). Les autres PNJ du même test font 60 à 80 m en 1 à 2 min. Probable route
+  `NPCTravel` en détour ou capteurs qui patinent : à rejouer avec le debug NPC.
+- 🟡 *(2026-12-13)* **Passe « monde crédible »** — l'utilisateur autorise à tout modifier
+  (props, décors, zones, suppression) pour un monde crédible : villages organisés, zones
+  sur la terre ferme (le centre de l'ancienne carte ×4 est un lac), props cohérents entre
+  eux. Partir de la grande carte (M) pour repérer les incohérences.
+- ✅ *(2026-12-13, BUG-20261213-164959)* **Mode chasse / furtif** livré (touche C,
+  `Scripts/Player/Stealth/`, à valider en jeu). Restes :
+  - 🟡 **Animation accroupie** : le corps GanzSe n'a pas de clip « crouch » ; en mode furtif
+    le joueur marche juste plus lentement. Ajouter un clip accroupi (idle + marche) et un
+    booléen Animator `Crouch` piloté par `StealthMode.IsActive` (+ caméra un peu plus basse
+    dans `CameraFollow`).
+  - 🟢 Les volants (`FlyerManager`) ne sont pas surlignés (pas des `CreatureBrain`).
+  - 🟢 Les PNJ (`NPCThreatResponse`) ignorent le mode furtif ; seule la faune y réagit.
 - 🟡 **LLM embarqué** — un LLM dans le build pour jouer sans coût d'API.
   Spec : `.claude-docs/SPEC_LLM_local.md`. ✅ Faits : abstraction `IAIProvider`,
   multi-backend (OpenAI / Ollama), `gpt-4o-mini`, refonte B2 du dialogue,
@@ -249,10 +747,357 @@ jamais appelées retirées (~1 600 lignes), `SceneNames`, `AILineParser`,
   retirer cette règle dans les `AIPromptConfig` pour libérer ce type de
   formule. Pré-requis : path-following PNJ, état "en route", animation.
 
+## Nage (2026-12-12)
+
+Livré (à tester en jeu) : `PlayerSwimming` (état sec / pataugeage / nage,
+flottaison, nage rapide + stamina, aide à la sortie sur la rive),
+`PlayerSwimEffects` (ronds dans l'eau, éclaboussures, sons, posture, torche
+éteinte), service `WaterLevel`, caméra au-dessus de l'eau, compagnon qui attend
+sur la rive.
+
+- 🟡 **Animation de nage** — aucun clip de nage dans le projet : repli = course
+  ralentie + buste penché. Récupérer sur Mixamo « Swimming » + « Treading Water »
+  (FBX for Unity, sans skin), les poser dans `Assets/Models/Player/Swim/`
+  (Rig = Humanoid, Loop Time), puis **Tools > Claudius > Player > Setup Swim
+  Animator States**.
+- 🟡 **Sons de nage** — emplacements vides : `Assets/Resources/Swim/Strokes/`,
+  `Swim/Splashes/`, `Swim/TorchHiss/` (prompts ElevenLabs dans le rapport de
+  l'agent nage / journal).
+- 🟡 **Plongée** — pas de nage sous l'eau pour l'instant (on ne peut pas couler).
+  Suite possible : plonger (Ctrl), jauge d'air, `WaterUnderwater` déjà prêt
+  pour l'effet caméra.
+- 🟡 **Noyade / épuisement** — à 0 de stamina on nage au ralenti, sans danger.
+- 🟢 **Compagnon nageur** — il attend sur la rive ; le faire nager/flotter.
+- 🟢 **DRY niveau d'eau** — `AmbienceBiomeSampler.FindWaterLevel` et
+  `CreatureFootprints.waterLevel` (1.5 en dur) devraient lire `WaterLevel`.
+- 🟢 **Créatures et eau** — les prédateurs suivent-ils le joueur dans un lac ?
+  (non vérifié).
+
+## Écosystème prédateurs / proies (2026-12-12)
+
+- 🟡 **À tester en jeu par l'utilisateur** : `EcosystemManager` (auto-créé dans
+  Game), ours + lapins importés de Kingdoms. Activer `ecosystemDebug` sur
+  `GlobalDebugManager` (scène) pour l'overlay (courbes, vitesse x1…x1000).
+- 🟡 Pas de sons pour l'ours et le lapin (`CreatureVoice` vide) — générer des cris
+  (ElevenLabs) comme pour les dinosaures.
+- 🟡 Les créatures « vivantes » apparaissent à 170 m sans test de visibilité :
+  pop possible dans le champ de vision par temps clair (le brouillard le masque
+  en général). Envisager un spawn hors frustum.
+- 🟡 Les PNJ ne se souviennent pas d'une mise à mort vue de près (seules les
+  « nouvelles de la faune » globales vont dans le prompt via `FaunaLore`) ; brancher
+  `NPCCreatureMemory` sur un nouvel incident « mise à mort » si utile.
+- 🟢 Dinosaures sans animation de mort / de repas : chute procédurale sur le
+  flanc + coups de mâchoire (Attack) sur la carcasse. Animer Death / Eat dans Blender.
+- 🟡 *(2026-12-12)* **T-rex : clip Walk à refaire dans Blender** — pas trop court (≈ 0,39 × hauteur de hanche :
+  1,5 m à l'échelle réaliste 1,0 contre 3-4 m pour un vrai T. rex) et pattes écartées (pieds à ±1,3 m de l'axe :
+  piste large, alors que les pistes de théropodes sont étroites). Contourné par `CreatureFootprints.trackwayGauge`
+  = 0,35 (empreintes ramenées vers l'axe, décalées jusqu'à ~0,85 m du pied réel). Vraie correction : foulée plus
+  longue + pieds sous le corps, puis remettre `trackwayGauge` à 1 et recaler `walkSpeed`.
+- 🟢 Raptor / T-rex posés à la main près des villages (scène) : volontairement
+  **non adoptés** par l'écosystème (règle « chasseurs hors des villages ») — ils
+  gardent l'ancien comportement. Les supprimer ou les déplacer si on n'en veut plus.
+- 🟢 `extinctSince` (délai de recolonisation) n'est pas sauvegardé : après un
+  chargement, une espèce éteinte attend de nouveau le délai complet.
+- 🟢 Les hardes ne se déplacent pas (centre de territoire fixe) ; une dérive lente
+  du centre rendrait les migrations visibles. *(Les trajets motivés `CreatureTrips` du
+  2026-12-13 les font bouger dans et autour du territoire, mais le centre reste fixe.)*
+- 🟢 *(2026-12-13)* **Trajets motivés (`CreatureTrips`)** — restes :
+  - Trajets en ligne droite : refusés s'ils traversent l'eau, mais un relief infranchissable
+    peut encore faire échouer un trajet (≈ 10 % n'arrivent pas, la créature repart ensuite).
+  - Les sauropodes (rayon ≥ 1,2 m) ignorent les arbres du terrain pour ne pas rester bloqués
+    dans la jungle : ils traversent visuellement les troncs fins.
+  - Fuite (`EnterFlee`) : pas de test d'eau sur la direction de fuite (comportement antérieur).
+  - Seuls les animaux liés à l'écosystème ont des motifs ; raptor / T-rex posés à la main
+    gardent l'errance aléatoire.
+- 🟢 *(2026-12-13)* **Traces en mode chasse** : sous un feuillage dense (jungle), les traces
+  luisantes sont masquées par les fougères (ZTest normal). Envisager un passage « à travers »
+  très atténué si le pistage en forêt est trop dur. Les prefabs Brachio / TRex / Raptor gardent
+  les anciens champs `maxPrints / lifetime / fadeDuration` sérialisés (ignorés, nettoyés à la
+  prochaine sauvegarde du prefab).
+- 🟢 Ours / lapins : modèles in-place, vitesses estimées (ours 1,2 / 4,5 m/s,
+  lapin x6 sur le clip Run) — ajuster si les pieds glissent.
+- 🟠 Ours / lapins **stylisés** (Kingdoms) : les matériaux réalistes
+  (`Assets/Materials/Creatures/Bear_Realistic.mat`, `Rabbit_Wild.mat`) corrigent
+  couleurs et yeux, mais pas les proportions (grosse tête ronde de l'ours, lapin
+  « chibi » à grosses oreilles) ni la cadence du saut du lapin (clip Run accéléré
+  x6). Pour la direction artistique réaliste, il faudra des modèles de
+  remplacement : ours brun ~2 m (bosse d'épaule, tête allongée), lapin de garenne
+  ~40 cm, skinnés, avec idle / walk / trot / run / attack / eat / sleep / death
+  en root motion ou in-place avec vitesses connues, PBR (albedo, normal, AO,
+  fourrure par cartes ou shells).
+- 🟢 Faune volante : `EcosystemManager` pourrait implémenter
+  `FlyingFaunaHooks.Population` (`IFlyingFaunaPopulation` : nombre de vols par
+  zone, foyers persistés dans `EcosystemSaveData`). Pas encore branché : les
+  volants tournent en autonome.
+
+## Faune volante — oiseaux et ptérosaures (2026-12-12)
+
+Livré (à tester en jeu) : `FlyerManager` (auto-créé dans Game), configs
+`Assets/Settings/Fauna/Resources/Flyers/` (`SmallBirds`, `Pterosaurs`), modèles
+provisoires Blender (`ArtSource/Fauna/Flyers/scripts/flyers.py`), shader
+`Claudius/Fauna/FlyerFlap`, `FaunaAlarm.Raise(position, rayon)` appelé par le
+rugissement des créatures (`CreatureVoice.Roar`).
+
+- 🟠 **Vrai modèle de Ptéranodon** — l'utilisateur cherche un modèle réaliste
+  (envergure ~6,5 m). Deux voies sans code : mesh statique + shader FlyerFlap
+  (+Z avant, ailes sur ±X, régler `shoulderHalfWidth` / `wingHalfSpan`), ou
+  prefab riggé avec Animator (`Flap`, `FlapSpeed`, `Speed`, `Perched`,
+  `TakeOff`) en `renderMode = Prefab`. Voir le tooltip de `renderMode`.
+- 🟡 **Sons** — emplacements vides dans les deux configs (cris, alarme, battements,
+  envol, plongeon) : prompts ElevenLabs dans le journal / rapport de l'agent.
+- 🟡 **Chasse des ptérosaures** (hors périmètre) : plonger sur un lapin / un
+  poisson, emporter une proie ; aujourd'hui ils ne font qu'effleurer l'eau.
+- 🟢 **Écosystème** : `EcosystemManager` n'implémente pas encore
+  `IFlyingFaunaPopulation` (voir section Écosystème) : effectifs et foyers des
+  volées non persistés, régénérés à chaque chargement.
+- 🟢 **Perchoirs partagés** : deux volées peuvent viser le même arbre / la même
+  falaise (pas de réservation) ; les petits oiseaux se posent sur la cime
+  (pas dans le feuillage).
+- 🟢 **Ombres** : ombre portée réelle dans la distance d'ombre URP (80 m), tache
+  douce au sol au-delà (ptérosaures seulement). Pas d'ombre sur la canopée pour
+  la tache.
+- 🟢 **Autres bruits forts** à brancher sur `FaunaAlarm` (explosions, coups de feu si un jour il y en a).
+
+## Carnet de faune (2026-12-13)
+
+Livré (à tester en jeu par l'utilisateur) : carnet (K), esquisses runtime + esquisses de
+référence cuites (*Tools/Fauna/Bake Reference Sketches*), quêtes OBSERVE, console `fauna`.
+
+- 🟠 **Licences des polices** Adelia et Aquiline Two (fournies par l'utilisateur) : licence
+  commerciale à vérifier avant distribution (`ArtSource/IMPORTED_ASSETS_LICENCES.txt`).
+- 🟡 **Taille des sauvegardes** : ~110-190 Ko de base64 par esquisse (PNG 640x480 RGBA), soit
+  ~1 Mo de JSON avec les 5 espèces. Option : JPG + masque alpha 1 bit, ou 480x360.
+- 🟡 **Cadrage caméra** : la caméra de jeu plonge fort et ne voit qu'environ 12 m devant au
+  zoom par défaut ; les grandes créatures (brachiosaure, T-rex) se cadrent mal. Le suivi exige
+  3 os visibles dans le cadre (marge 10 %) : un brachiosaure dont on ne voit que les pattes ne
+  compte pas. Les jumelles (G) multiplient la portée.
+- 🟡 Un animal qui fuit (lapin) se laisse difficilement observer jusqu'au bout (progression
+  x0,4 une fois repéré, plus le recul). Voulu, mais à vérifier au ressenti.
+- 🟢 **Volants** (oiseaux, ptérosaures de `FlyerManager`) absents du carnet : ils ne sont pas
+  des `CreatureBrain`. v2 : esquisse + entrée par config de volée.
+- 🟢 Une seule esquisse par espèce (remplacée si meilleure) ; v2 : planche de plusieurs
+  esquisses (postures, jeunes).
+- 🟡 *(2026-12-13)* **`FoliageOcclusion`** : grille construite à la première observation
+  (~156 ms pour 474 000 arbres, un à-coup unique) ; la précharger au chargement de la scène
+  (ou en tâche de fond) si l'à-coup gêne. Les buissons sont des ellipsoïdes de forme (×0,7) :
+  ajuster `FoliageShrink` si l'observation en forêt paraît trop stricte ou trop permissive.
+  Coût ~30 µs par ligne de vue (8 lignes max par créature candidate, toutes les 0,2 s).
+- 🟢 *(2026-12-13)* Prime du carnet : les comportements vus à la découverte sont inclus dans
+  les 15 cr ; la console dev `fauna` paie aussi la prime (sans conséquence en jeu).
+- 🟢 `ReaderPanel` utilise encore `enableWordWrapping` (obsolète en TMP / ugui 2.0) — warning
+  préexistant, remplacer par `textWrappingMode`.
+
+## Survie, besoins, chasse réelle, passer le temps (décidé 2026-12-13)
+
+Décisions de l'utilisateur (2026-12-13) : le jeu passe en **survie**. Voir ADR 0001 et `specs/SPEC_survie.md`.
+- [ ] **Passer le temps, version hybride** : time-lapse de 3 à 5 s (physique ×10 au plus), puis saut à l'heure visée ; PNJ et faune replacés selon leur routine. Durée de 1 à 24 h, « jusqu'à l'aube », « jusqu'au soir ». Pas de ×60 continu comme dans Kingdoms (buggé).
+- [ ] **Besoins des PNJ** (faim, soif, fatigue) qui pilotent la routine : manger, boire à l'eau, dormir (maisons NPCHome), chasser.
+- [ ] **Chasse réelle de tout gibier**, raptors compris (en groupe). La faune devient mortelle : PV, dégâts, mort, butin, renouvellement des populations. Hors du champ du joueur, chasse simulée.
+- [ ] **Survie du joueur** : faim, soif, fatigue avec dégâts ; PV, mort et respawn ; manger, boire, dormir.
+- [ ] Rédiger l'ADR « passage en jeu de survie ».
+
+- [ ] **Survie P3b** (reporté de P3, 2026-12-14) : points de loot, stocks de boutique, onglet « Vendre » (les trophées ne se vendent pas encore), quotas de chasse des PNJ. En attendant, le fusil s'achète chez l'armurier (260 cr).
+- [ ] P3 : aucun modèle d'arme en main (projectiles en cylindres) ; son S1 du fusil remplacé par une détonation procédurale ; la boutique affiche « Fleche » sans accent et vend les flèches à l'unité (prévoir un achat par lot).
+- [x] P3 : le brachiosaure ne prend aucun dégât. **Confirmé par l'utilisateur le 2026-12-14 : brachiosaure invulnérable.**
+- [ ] **Corvées PNJ, finition** (2026-12-14, posées : potagers, peaux, tas de bois, coupe en lisière, cueillette) : racloir invisible (13 cm, à agrandir) ; fer de hache trop petit et carré, on dirait un marteau ; le bûcheron reste de trois quarts vers la caméra au billot (rotation de la racine −38° → environ −30° à tester) ; jamais observé sur une matinée entière sans forçage. Puis P4 (garde-manger alimenté par les corvées), P5 (troupes de chasse).
+
+## Retrait du sci-fi (décidé 2026-12-13)
+
+Décision de l'utilisateur : retirer tout ce qui est sci-fi.
+- **On garde** : les plantes alien lumineuses, le lore des colons sur une autre planète (Zorion, dinosaures) et la combinaison du joueur (space_man).
+- **Nuance (2026-12-13)** : l'univers reste space opera (colons venus des étoiles) ; seuls les matériaux et la technologie avancés sont exclus, « pas encore » (une montée technologique reste possible plus tard). Reformuler les mentions « space opera », ne pas les effacer.
+- [x] **Épave de la navette ARES** (passe 1, 2026-12-14, à valider en jeu) : objet `ShuttleWreck` (ex-`Shuttle`, prefab dépaqueté) posé en (96, 1.41, -268), rot (-9, 97, 6), sur la rive est du lac au sud du Hangar : queue dans l'eau, nez enfoncé dans la colline. Train, feux, lueur moteur et 32 meshes `Col_*` retirés ; 34 BoxColliders remplacés par 3 boîtes pleines (on n'entre pas). Matériaux `Assets/Models/Vehicles/Shuttle/Materials/Wreck/*_wreck.mat` (rouille BauerVision + mousse en détail, masque `wreck_moss_mask.png`), originaux gardés. `Overgrowth` : 180 plantes (mousse, Pyrrosia, rideaux de mousse sur les flancs, fougères au sol). 111 arbres du `Terrain` retirés sous la coque. Capture : `Captures/wreck/wreck_day_shore.png`.
+  - 🟡 **Sauver `Game.unity`** : sur disque la scène référence encore le script `ShuttlePilot` supprimé (Missing Script au rechargement tant qu'elle n'est pas sauvée).
+  - 🟢 Vraies lianes (pas de prefab dans le projet : les « rideaux » sont des `JungleMossClump` verticaux) ; amorce de sentier vers l'épave non faite ; la coque centrale est une carcasse ajourée (modèle tel quel).
+  - 🟢 `Prefabs/Vehicles/Shuttle.prefab` n'est plus utilisé en scène : à supprimer ou garder comme source.
+- [x] **Navette pilotable retirée** (2026-12-14) : `ShuttlePilot.cs` et `World/Shuttle/` (6 fichiers) supprimés, composant retiré de `Hangar_Zone/SpaceShuttle_01_metal` (le mesh reste, passe décor). Retirés aussi : catégorie « Navette » des contrôles, `NPCWorldEventKind.ShuttleLanding`, `NPCRoutine.shuttleWatchDistance`, `AmbienceProfile.pilotingDuck`, révélation de carte en vol, `CameraShake.GroundImpulsesMuted`, masquage de la torche/HUD en vol. Aucune donnée navette dans les saves (`save_2` chargée sans erreur). Lit et camp de base : voir campement, `SPEC_survie.md` §1.10.
+- [ ] **Lieux techno rendus rustiques** : on les renomme et on change leur habillage en low-tech, plutôt que de les supprimer (Laboratoire Principal, Hangar, Local Ingénieur, Security Area…). Les PNJ, les métiers et les quêtes doivent rester cohérents.
+  - [x] **Passe 3 décor (2026-12-14, à valider en jeu, scène non sauvée)** : 11 modèles Blender (`ArtSource/Props/Rustic/scripts/rustic_props.py`, réutilise `settler_huts.py`) → `Models/Props/Rustic/` + prefabs `Prefabs/Props/Rustic/` (menu *Rustic props - Build missing prefabs*, `RusticPropFactory.cs`). Posés : ponton (pont à y 2.5, BoxCollider exact) + tour de guet à la Security Area, puis 3 couloirs + ControlTable_1 + Unit3 supprimés ; grange + charrette + foin + caisses (8 enfants sci-fi du Hangar supprimés, trigger gardé, terrain aplani r 9) ; forge à la zone forge ; herboristerie (3 cubes supprimés) ; coin du guérisseur (lit supprimé, note de lore reposée sur le coffre) ; grenier sur pierres (conteneur supprimé) ; `Materials_Test` supprimé ; cristaux violets de la tour magique désactivés (override). `SettlerShelter_Tin` refait en planches sombres + chaume (mêmes GUID, collision mise à jour). `WorldPopulationSettings` : 10 entrées sci-fi → prefabs rustiques. Captures `Captures/pass3_*.png`.
+  - 🟡 Non testé en Play : marche sur le ponton, spawn des PNJ du poste de garde sur le pont, lumières forge / herboristerie de nuit.
+  - 🟡 « Borne tech noire et rouge » non trouvée en scène (aucun matériau des packs Sci-Fi / Megapoly actif) : préciser où elle est.
+  - 🟢 Restent alien / fantasy près de la tour magique : statue Cthulhu verte, rochers-cristaux bleu pâle. La tour elle-même (runes) est gardée.
+  - [x] Correctif (2026-12-14) : ponton refait avec des pilotis de 4,5 m et déplacé sur la rive est du lac, en (267, -0.5, -42). Le bout ouest est sur la rive, avec la rampe. `Zone_Security_01` est déplacée sur le pont (265.5, 2.55, -42) et la tour de guet sur la rive (258, -51). Les « flaques » venaient du plan d'eau global (y 1.5) visible dans les cuvettes du terrain : 58 cellules du terrain remontées à 1.68 (x 230-256, z -52..-26). Testé en Play : le joueur monte sur le pont par la rampe. Captures `pass3_poste_de_garde_lac_jour/nuit.png`.
+  - [x] BoxColliders à taille négative (Statue_Cthulhu, 4 croix celtiques, Stone_Obelisk) : tailles mises en valeur absolue (même boîte).
+  - 🟢 Détails C04-C08 non faits : corral et petits dinosaures domestiques, roue à aube, palissade, torches du poste.
+- [ ] Retirer les modules Sci-Fi, écrans et props futuristes (pack Sci-Fi Modular, Megapoly Vintage Controls…).
+- [ ] Revoir les prompts IA et le lore : colons low-tech au présent, sans technologie avancée disponible (le vaisseau d'origine et l'épave restent dans le lore).
+  Déjà fait (fix3) : les 4 assets `*Prompts.asset` (consignes de rôle et exemples sans sci-fi). Reste,
+  dans le code (`AIDialogueManager`) : gameContext « univers de space opera », « jeu d'aventure
+  spatiale » (prompts système et analyse), npcPersonality « garde impérial », « découvertes alien »,
+  exemples d'analyse `pieces_de_vaisseau` / `cristal_energie` (constante `AnalysisExampleObjects`
+  à garder comme garde-fou), lieux « hangar » / « Local Ingénieur ».
+  Point au 2026-12-14 (lot desci3) : les prompts d'`AIDialogueManager`, `QuestTokenDetector` et
+  `NPCWorkplaces` n'ont plus de vocabulaire sci-fi. Les anciens mots ne restent que comme alias de
+  reconnaissance (mots-clés de `ParseZoneType`, métiers hérités, `AnalysisExampleObjects`) ; les
+  commentaires et les exemples de test sont passés en rustique. **Prompts de `DynamicAssets`
+  (Meshy/CSM) encore sci-fi, mais gelés** : on n'y touche pas tant que le sous-système n'est pas repris.
+- [ ] Armes de survie : fusil, couteau, arc et lance, trouvés ou achetés en boutique. Aucune arme à énergie.
+- La monnaie reste « crédits » (décision de l'utilisateur, 2026-12-13).
+- Décisions de l'utilisateur (2026-12-13) :
+  - les identifiants de zones et d'équipement sont renommés, avec une table de correspondance pour les anciennes sauvegardes (Hangar devient grange, Local Ingénieur forge, Sécurity Area poste de garde, Laboratoire herboristerie, Baie Medical maison du guérisseur, Entrepot grenier) ;
+  - Sécurity Area devient un ponton en bois avec une tour de guet, à poser AVANT de retirer les couloirs ;
+  - les 6 musiques électroniques sont gardées.
+- Plan et inventaire : `specs/PLAN_retrait_scifi.md` et `specs/INVENTAIRE_scifi.md`.
+- [ ] Pack VFX « Free Quick Effects Vol. 1 » (Asset Store, proposé par l'utilisateur) : l'importer, puis remplacer ou améliorer les effets actuels (feu de camp, torche, cascade, poussière, éclaboussures, impacts de tir, sang de chasse).
+
+## Village de nuit et habillage des hameaux (2026-12-13)
+
+Cibles visuelles : `reference/concepts/C01_hameau_jour.png` et C02 (nuit, à déposer par l'utilisateur).
+- [ ] Trajets du soir trop longs : au test du lot nuit, la plupart des PNJ mettent plus de 4 h de jeu à rentrer (10 encore en route à 0 h 30). Il faut attribuer une maison proche de la zone du PNJ et faire partir les PNJ plus tôt, au crépuscule.
+- [x] Réveil du matin vérifié (2026-12-14) : feux éteints, PNJ qui ressortent, par la nuit normale et par la touche H.
+- [ ] 4 hameaux sur 10 pas encore allumés à 0 h 30.
+- [~] Une lanterne sur potence à côté de chaque porte (fait 2026-12-14 : 34 lanternes murales, `HamletDressingPlacer`, plafond 35 m) ; reste : lanternes sur la palissade (C02).
+- [x] Fenêtres qui brillent d'une lueur chaude la nuit quand la maison est occupée (C02) : `HouseWindowGlow` (2026-12-14). À valider en jeu : ne s'allume que si un habitant est à moins de 10 m de la porte (7 maisons sur 45 à 23 h 40 au test, car les trajets du soir sont longs).
+- [~] Veillée (2026-12-14, lot personnages posé, non commité) : `FireSeat` sur les 70 sièges, PNJ assis sur souche ou au sol, tours de parole, coucher à 21 h 30-23 h 15, réveil vérifié (nuit normale et touche H). Restes constatés au test :
+  - [ ] trajets du soir très lents : à 20 h 30, 21 PNJ sur 30 encore en route, souvent avec 1 à 4 échecs de trajet (même cause que la ligne « trajets du soir trop longs ») ;
+  - [ ] un PNJ (Furkan) est passé sous le terrain pendant son trajet (y = -632), à 1 m du centre du feu. Cause probable : le MeshCollider **non convexe** de `Hamlet_CookTripod` (trépied, marmite et souches d'un seul tenant, généré par `RusticPropFactory`) coince la capsule et la pousse sous le terrain. C'est le même collider qui a fait asseoir un PNJ en l'air dans `vigil_marche_7.png`. Correctif préparé (lot seatfix) : on approche le siège par l'extérieur du cercle, l'assise se cale sur la hauteur du terrain, et un PNJ tombé est replacé. Reste à remplacer ce collider par des primitives (agent forêt) ;
+  - [ ] lanterne : balancement plafonné à 26° (52° mesuré avant) ; à revoir à l'œil en jeu ;
+  - [ ] accroupi : la tête est relevée (+0,9 / +0,6), mais le buste du clip UAL `Crouch_Fwd` penche beaucoup ; à juger en jeu ;
+  - [ ] mort et sommeil avec arme sortie : vérifiés, mais l'arme se range à la mort (WeaponArms à 0), donc la priorité des couches n'est démontrée que pour le sommeil.
+- [ ] Ciel et lumière ambiante de nuit un peu plus bleus et lisibles, sans éclaircir le sol (C02 ; l'ambiance B reste la base).
+- [ ] Lanterne de main des PNJ trop faible (portée 7, intensité 1,6) : la relever en cohérence avec les poteaux.
+- [x] Habillage C01 (2026-12-14, `HamletDressingPlacer` + `HamletPropSet.asset`) : potagers, séchoirs à peaux, trépieds et souches, palissade partielle (4 hameaux), tonneaux et paniers, bois empilé, 9 cheminées qui fument. Écarts restants avec C01/C02 :
+  - [ ] toit de la maison sur pilotis : chevrons apparents sur un chaume gris (LOD / décimation, pas réglé) ;
+  - [ ] fougères qui recouvrent les cours : retirer la végétation des cours, pas seulement repeindre le sol ;
+  - [ ] hameaux trop étalés pour un cadrage C01 et peu de PNJ dans les cours le jour ;
+  - [ ] halos des lanternes murales petits ; la lueur nocturne dépend du retour des habitants.
+- [~] Flore alien (2026-12-14) : 8 arbres-champignons géants loin des hameaux et 68 touffes de champignons bleus lumineux près de l'eau. Reste : les champignons disparaissent sous les fougères (dégager autour ou les poser sur la rive nue), et le look des arbres-champignons est à revoir.
+- [~] Quêtes OBSERVE : `SpeciesPresence` ne retient qu'une zone par espèce (BUG-20261213-230229). Constat 2026-12-14 : la présence lit déjà tous les territoires (multi-zones), mais son rayon de 150 m ne trouvait aucune zone pour les prédateurs (à 300 m et plus des villages) ni les brachios (à 120 m et plus). Correctif préparé (lot faune stage5, non posé) : rayon d'habitat par espèce (`HabitatRadius`), repris aussi par la validation `ObserveQuestRules.Matches`.
+- [~] Aucun brachiosaure vivant dans la scène au test du 2026-12-13. Cause (2026-12-14) : l'espèce n'est pas éteinte (7 dans les saves), mais ses 3 troupeaux sont à plus de 300 m du hub, hors de la bulle d'apparition de 170 m. Correctif préparé (lot faune stage5, non posé, BUG-20261214-141042) : 6 troupeaux dont 3 à 150-250 m d'un hameau, brachio invulnérable (flag de profil, retiré des proies), 30 territoires de lapins près de l'eau et des villages, plafond de 60 animaux affichés, et les territoires manquants sont ajoutés au chargement d'une ancienne save. À profiler après pose.
+- [ ] **Proposition à l'utilisateur** : un herbivore moyen (petit ornithopode en harde de 5 à 8, proie des raptors) pour peupler clairières et bords de rivière entre le lapin et le brachio. Il faut une nouvelle espèce : modèle riggé, animations (repos, marche, course, manger, boire, mort), prefab, profil d'écosystème et noms français. Pas maintenant (décision du 2026-12-14).
+- [ ] Passe 2 du retrait du sci-fi, constats au test (2026-12-14) :
+  - [x] quête « Hangar » d'une ancienne sauvegarde : **pas un bug**. Le log montre « Quest recreated with progress: 0/1 » ; le test lisait le journal juste après `ApplySaveData`, avant la coroutine `RecreateQuestObjectsAfterLoad`, et la quête de test venait d'une quête terminée (sauvée sans `objectName`) ;
+  - [x] prénoms répétitifs (Nadia ×5) : garde-fou de prénoms posé et testé (lot desci3, 2026-12-14 : 7 prénoms remplacés, aucun prénom en double sur 29 PNJ). Un prénom déjà porté est remplacé, le nom de famille est gardé, et le genre est deviné d'après le rôle et la description ;
+  - [x] PLANET non émis : filet `PlanetNameHeuristic` posé (lot desci3, 2026-12-14). Au test, le token a été émis (« Terre des Merveilles »), le filet n'a donc pas servi ; le 2e PNJ hésite entre plusieurs surnoms et garde le nom. Il repère un nom après « planète / monde » suivi d'un verbe de nomination et le verrouille, seulement tant qu'aucun nom n'est fixé. Il refuse les mois (y compris républicains, comme « Brumaire »), les jours, les saisons, les noms communs isolés. Il accepte les composés à trait d'union dont chaque partie a une majuscule (« Terre-Nouvelle », « Nouvelle-Aube »).
+- [x] Catalogues de boutique IA tous vides au test des icônes (2026-12-14) : **cause trouvée, ce n'est pas un bug de données**. Ni la migration des ids, ni `notSold`, ni `ShopCatalogGenerator` ne vident un catalogue. Après la passe 2, aucun cache de dev n'existait, donc chaque Play régénérait tout : ~20 s de population, puis ~1 min de catalogues, PNJ par PNJ. Le test a lu les boutiques pendant ce temps, et le Play a été arrêté avant la fin de la passe (le cache n'est écrit qu'à la fin, donc rien n'était gardé). Les réponses « 0 item » en 0,1 s sont des VIDE voulus (garde, cultivateur…). Le cache actuel (08:09) contient 24 catalogues remplis sur 32. Correctif posé et testé (lot desci3, 2026-12-14 : Play arrêté après 7 catalogues, le Play suivant n'en a demandé que 22, le 3e aucun) : le cache est écrit dès la population puis après chaque catalogue, et un Play suivant ne génère que les catalogues manquants.
+- [ ] Noms des PNJ trop uniformes (Dubois ×4, Tremblay ×3, Gaston ×3, très franco-québécois) : élargir le prompt vers des origines variées.
+
+## PNJ systémiques — réserves, besoins, vécu (décidé 2026-12-14)
+
+- [~] Lot 1 : réserves de hameau (nourriture, bois, peaux, herbes) alimentées par les corvées ; feu éteint sans bois ; tas visibles. **Posé le 14 déc., à tester par l'utilisateur.**
+  - Tas de bois « vide » = plus rien de visible (le prop est un seul mesh). Mieux : garder un râtelier vide ou quelques bûches. À revoir pendant l'habillage des hameaux.
+  - Capture du feu éteint (Le Perche) : les pierres du cercle du feu ressortent vert clair et brillantes. Vérifier leur matériau (peut-être la conversion URP du 14 déc.).
+- [~] Lot 2 : besoins des PNJ (faim, soif, fatigue), repas au feu, points d'eau, maisons attribuées et sauvegardées. **Posé le 14 déc., à tester par l'utilisateur.**
+  - Équilibre (réglages dans `HamletTrade`) : une portion de la réserve fait 2,5 repas, le déjeuner n'est pris qu'en cas de faim, et un hameau sous 30 % de vivres envoie ses villageois sans métier à la cueillette. Sur 72 h, tous les hameaux restent au-dessus de 0. À revoir quand la production du lot 1 changera.
+  - Pas d'animation pour boire : le PNJ reste debout au bord de l'eau. Ajouter un clip UAL (s'accroupir, boire).
+  - Beaucoup de trajets vers la rive échouent (route bloquée). Le PNJ boit alors « à sa cruche ». À revoir avec le NavMesh.
+  - Le placeur d'eau (`Tools/Claudius/World/Hamlet water`) a trouvé une rive pour les 10 hameaux : aucun tonneau n'est posé. La rive est à 44-45 m pour Labyrinthe, Grange et Oratoire. Un tonneau près du feu serait plus crédible ; voir pendant l'habillage des hameaux.
+  - Le soir, les colons sont proches du seuil « fatigué » (profil : 18 h d'éveil). Une sieste se déclenche si la fatigue devient critique. À surveiller en jeu.
+  - Lancer un trajet vers l'eau coûte environ 0,7 ms (calcul de route). C'est un pic ponctuel, environ une fois par PNJ toutes les 12 h.
+  - Marchands ambulants : la nuit (22 h à 6 h), leur sommeil et leur soif sont gérés de façon abstraite. Ils n'ont ni maison ni repas tirés d'une réserve.
+  - Équilibre vivres mesuré au lot 1 (29 PNJ, 1 à 6 par hameau, médiane 2) : seuls 8 PNJ font des corvées. Sur une journée, 5 hameaux sur 10 ne produisent **aucun** vivre : la grange (6 habitants), Le Perche, le poste de garde, l'herboristerie et la Maison du charpentier. Avec 3 repas par jour, il faudra des échanges entre hameaux, des corvées pour les PNJ qui ont un lieu de travail, ou des rations achetées au marché.
+  - Bois : les petits hameaux sans corvée de bois perdent environ 1 bûche par jour et se vident en une quinzaine de jours. C'est voulu, à revoir si le joueur trouve trop de feux éteints.
+  - Affichage des réserves incomplet : le Temple n'a ni tas de bois ni coin à paniers. L'Ancien Obélisque et Le Perche n'ont pas de tas de bois. Les hameaux Ancien labyrinthe, L'Oratoire et Maison du charpentier n'ont pas de coin à paniers. Il faudra en poser lors de l'habillage des hameaux.
+  - Revue des captures du lot 2 (14 déc.) : au souper, les trois PNJ sont assis collés du même côté du feu, alors que des souches restent libres. Mieux répartir les places de veillée.
+  - Capture « PNJ qui boit » : une plaque gris clair à bords nets au bord de l'eau, à vérifier (artefact du shader d'eau ou décalque de rive ?).
+- [~] Lot 3 : journal du jour par PNJ, contexte de dialogue (sa journée, manques du hameau, état visible du joueur), quêtes issues des vrais manques, [GIVE], rendu de quête qui remplit la réserve. **Posé le 14 déc., à tester par l'utilisateur.**
+  - [GIVE] désactivé pendant une quête active : l'analyse s'arrête plus tôt quand le PNJ a déjà une quête en cours avec le joueur.
+  - Le « déjà donné aujourd'hui » de [GIVE] n'est pas sauvegardé : il est remis à zéro au rechargement.
+  - Les faits ne circulent qu'au début d'un bavardage entre PNJ, pas pendant « passer le temps ».
+  - Viande de chasse : le rendu FETCH exige l'objet exact de la quête (`viande_de_gibier`, même questId). La viande chassée (`viande_crue_<espèce>`) n'est pas acceptée. Idée : accepter une viande crue de l'inventaire pour une quête de viande.
+  - Icônes manquantes pour les objets de quête des manques : `fagots_de_bois`, `sac_de_vivres` et `herbes_medicinales` n'ont pas d'icône, et `peaux_de_bete` non plus, car la règle `peau` de `UIIcons` ne reconnaît pas le pluriel en « x ». Correctif minimal : ajouter une règle « peaux », plus des icônes pour le bois, le sac et les herbes.
+  - Les objets FETCH apparaissent sous forme d'objet générique (`DefaultItemPrefab`), pas de fagot ni de quartier de viande visible.
+  - Avec qwen2.5:7b, le PNJ ne parle du manque de son hameau que si la ligne « SOUCI DU MOMENT » est très directive. L'exemple du prompt par défaut (la boussole perdue) était recopié mot pour mot : il a été remplacé le 14 déc. À surveiller.
+  - Le journal du jour accorde au masculin (« êtes rentré », « épuisé ») pour toutes les PNJ.
+  - Revue du lot 3 (14 déc.) : Zara a dit « des vélociraptors aperçus dans le secteur « Maison » ». Un nom de zone générique ou interne fuit dans le dialogue. Il faut faire nommer les lieux par leur nom affiché (hameau le plus proche, repère).
+  - Avec qwen 7B, le PNJ n'utilise pas toujours son journal (tannage) ni la nouvelle qu'il connaît. À réévaluer avec gpt-4o-mini.
+  - Icônes manquantes : fagots, sac de vivres, herbes (I30 à I32 dans IMAGE_REQUESTS) ; la règle « peau » de UIIcons ne reconnaît pas « peaux ».
+- [ ] Overlay debug PNJ (Tab, posé le 14 déc.) : quand il est ouvert, masquer les noms flottants de `NPCNameDisplay`, qui se superposent au milieu de l'écran (capture de la veillée).
+- [ ] La Forge (capture du 14 déc.) : les braises du foyer sont des taches blanches saturées, sans dégradé orange. Revoir l'émissif.
+- [ ] Lot 3b, partie LLM : conversations entre PNJ avec un LLM léger et des bulles à portée de voix du joueur. Point d'accroche : `NPCFactExchange.Exchanged`. L'échange de faits sans LLM est livré avec le lot 3.
+- [ ] Lot 4 : stock des boutiques nourri par la production, onglet Vendre.
+  - Catalogues IA en franglais : `herbe_de_moonflower`, `baume_de_healing`… Le prompt de catalogue (`ShopCatalogGenerator`) doit imposer des noms 100 % français.
+  - Plantes alien du catalogue non reconnues comme herbes (`feuilles_de_viniper` 50 cr, `tige_de_malvus` 70 cr) : elles restent au prix catalogue, sans plafond ni réserve. Ajouter les mots « feuille », « tige », « fleur » aux règles de `ShopGoods` (et de `QuestStoreYield`, via `ItemWords`).
+  - Le guérisseur soigne le joueur blessé contre des herbes de son hameau (et un paiement). Point d'accroche prêt : `HealerRemedies.TryTakeHerbsForCare`.
+  - Marché : 3 guérisseurs et 7 articles d'herbes dans ses boutiques. Ses herbes restent au plancher (3) de J0 à J+3, le temps que les rayons se remplissent, puis remontent d'environ 1 par jour. Si c'est gênant : limiter les remèdes par hameau, ou 1 article d'herbes par boutique quand plusieurs guérisseurs y vivent.
+  - Journal du jour après « passer le temps » : la ligne « a préparé des remèdes » cumule les après-midi de tout le saut, au lieu de compter par jour.
+- [~] Lot 5 : chasseurs (chasse simulée). **Posé le 14 déc., à tester par l'utilisateur.** Commande console `chasse` / `chasse <hameau>`. Lance en primitives dans la main droite (pas de modèle d'arme dans le projet ; à remplacer par un vrai modèle si l'on en importe un).
+  - Reporté : chasse vivante devant le joueur (spec §1.6). Si la proie est un animal vivant, les chasseurs approchent, tirent à 25-35 m, la proie fuit, et les raptors ou l'ours contre-attaquent. Le joueur peut se joindre au groupe (part de viande). Pour l'instant, seuls les animaux abstraits sont chassés.
+  - Reporté : chasseur blessé (`NPCNeeds.IsWounded`, 10 % de risque contre un raptor, 15 % contre un ours) et repli du groupe. Trophées vendus au marché.
+  - Ours jamais chassés en pratique : une tanière compte au plus 3 ours, et la règle « jamais moins de `preyRefugePerTerritory + 1` (3) » ne laisse rien à prendre. Les raptors exigent 3 chasseurs. À revoir si l'on veut voir des ours abattus.
+- [x] Kingdoms analysé (14 déc.) : prototype, peu de choses abouties. Repris dans le lot 1 : temps de jeu monotone (pas de bug à minuit), rendement fractionnaire, réserve unique par hameau, consommation câblée dès le départ.
+- [ ] Idée tirée de Kingdoms, à valider par l'utilisateur : capacité d'un hameau calculée depuis son environnement (gibier, forêt) ; arrivée de nouveaux colons quand un hameau prospère, départ quand il décline.
+- [ ] Idée tirée de Kingdoms : niveaux de simulation selon la distance (complet / ralenti / abstrait) quand le nombre de PNJ augmentera.
+- [ ] Après : NavMesh sur un hameau.
+
 ## Polish / assets
 
+- 🟢 PNJ mobiles (`NPCRoutine`) : rôles IA non reconnus par `NPCWorkplaces` = travail dans sa propre zone
+  (enrichir la table de mots-clés au besoin).
+- 🟡 PNJ mobiles : ~1/3 des courses longues abandonnées (mesure 2026-12-13, 8 min, 31 PNJ : 120 départs,
+  63 arrivées, 36 abandons dont 14 retours maison) — sans NavMesh, les capteurs se bloquent à la sortie des
+  bâtiments et dans le labyrinthe. Pistes : points de sortie par zone, ou NavMesh restreint aux villages.
+  Un PNJ peut tomber d'une plateforme au-dessus de l'eau (Sécurity Area) : le garde-eau ne regarde pas les bords.
+- ✅ *(2026-12-13)* Marche accroupie : placeholders remplacés par les clips Quaternius UAL (CC0,
+  `Assets/Animations/UAL/`, importeur `UALClipImporter`) ; nage branchée sur `Swim_Fwd_Loop` / `Swim_Tread_Loop`.
+  - 🟡 **Réglage furtif à valider en jeu** (préparé, posé avec le lot nuit) : `StealthMode.speedMultiplier`
+    0,55 → 0,3 (≈ 2,1 m/s accroupi au lieu de 3,85) et plafond de cadence `PlayerCrouch.crouchWalkAnimSpeedRange`
+    1,8 → 3,2 (référence 0,7 m/s) pour que les pieds ne glissent plus. Vérifier l'allure et la cadence au clavier ;
+    suppression des anciens `Animations/Characters/Crouch_Idle|Crouch_Walk.anim` dans le même lot.
 - 🟢 Matériaux : wood FX + material ; shader pour l'eau.
 - 🟢 Assigner les sons au compagnon Poule.
 - 🟢 Shuttle ARES (`Assets/Models/Vehicles/Shuttle/`) : les 3 textures diamond plate
   en 2048² (~23 Mo, sol de cabine uniquement) → passer en 1024² pour gagner ~17 Mo.
   Masque de rayures de la peinture et height map des panneaux non portés depuis Godot.
+- 🟡 Herbe / fougères / buissons `TerrainSampleAssets` : le shader `Shader Graphs/TerrainGrass`
+  (graphe HDRP d'origine) ignore les couleurs de détail → touffes presque noires vues de haut.
+  Il faut un matériau ou shader d'herbe URP ; d'ici là l'herbe verte est limitée aux zones humides.
+- 🟢 Rochers « Rocks and Boulders 2 » un peu bleutés selon l'angle ; cailloux JC au style
+  cartoon, à valider à l'œil.
+- 🟢 Outil de végétation sans Undo (l'instantané de 9 tuiles coûte des centaines de Mo) :
+  retour arrière = menu Clear ou git.
+- 🟢 Rivières du générateur de relief (`Editor/WorldRelief/WaterCarver.cs`) encore trop
+  régulières (largeur et méandres) ; elles sont à niveau d'eau unique (pas de rivière en pente).
+- 🟢 **Populate World** (`Editor/WorldPopulation/`) — suites possibles :
+  son de crépitement pour `Campfire` (slot `AudioSource` « Crackle » vide dans
+  `Assets/Prefabs/World/Campfire/Campfire.prefab`) ; orientation des cabanes
+  (`yawOffset` du catalogue) à vérifier en jeu ; `isMajorPlace` + `DiscoveredPlaceMarker`
+  à poser à la main sur les grands sites de l'île (ruines, temple...) si on veut
+  le toast « Vous découvrez » et le repère mini-carte ; PNJ / créatures qui suivent
+  les chemins (`WorldPathNetwork`) ; Clear ne restaure pas le terrain (Ctrl+Z ou
+  relancer relief + végétation).
+- 🟢 **Torche du joueur** (`PlayerTorch` + `HandTorch`, prefab `Assets/Resources/Player/PlayerTorch.prefab`) :
+  son de crépitement (slot « Crackle » vide) ; réglages à affiner en jeu (intensité 3 de la
+  lumière qui sature le casque de près, `gripOffset`, `forwardTilt`) ; pas d'animation
+  dédiée « bras levé » : la torche suit la main gauche mais reste verticale.
+- 🟢 Arbres jungle : collider convexe des rochers à vérifier en jeu (tree colliders du terrain) ;
+  couronne du géant en dents de scie vue d'en dessous ; feuillage un peu saturé.
+- 🟡 **Assets nature 2026-12-12** (Gunnera, fougères, mousse, souche, racines, tronc couché,
+  cage thoracique, rochers, falaises `Cliff_*` — générateurs `ArtSource/Vegetation/Jungle/scripts/understory.py`,
+  `ArtSource/Props/Nature/scripts/nature_props.py`, `ArtSource/Rocks/scripts/rocks_nature.py`) — reste à faire :
+  - écorces des arbres jungle : la mousse « bas du tronc / face nord » demandée n'est pas faisable dans
+    une texture qui se répète (UV conservés) → il faudrait un masque de mousse dans le shader
+    (hauteur objet + normale monde), ou un shader d'écorce dédié ; les UV du géant s'étirent sur les
+    contreforts (`fin_mod`, `utile` fixe) → écorce grossie près du sol ; contourné par un tiling ×2 sur
+    `BarkGiant.mat`, le vrai correctif = UV des contreforts recalculés dans `trees.py` ;
+  - Gunnera : le dessous des feuilles devrait être plus clair (une seule texture pour les deux faces) ;
+  - falaises : quelques traits noirs dans les fissures (rayons du bake perdus) ; un seul BoxCollider
+    englobant (le surplomb de `Cliff_Ledge` est plein) — à remplacer par 2-3 boîtes si gênant ;
+  - `JungleRootsExposed` et `JungleRibcage` sans collider (on traverse les côtes) ; galets
+    `JungleRiverStones` : un seul BoxCollider bas sur tout le groupe ;
+  - `JungleMossClump` : coussin opaque sans franges (les cartes de franges rendaient mal) ; posé tel quel
+    sur une roche courbe il ne la suit pas ;
+  - valider en jeu les teintes (FoliageURP `_BaseColor` olive) et le vent du Gunnera (`_WindStrength` 0.012).
+- 🟡 **Squelette de dinosaure — pièces `Bone_*` (2026-12-12)** (générateur
+  `ArtSource/Props/Skeleton/scripts/skeleton.py`, source = GLB fourni par l'utilisateur) — reste à faire :
+  - `ArtSource/Props/Skeleton/dinosaur_skeleton_source.glb` (47 Mo) et `_work.blend` (cache) sont lourds :
+    **ne pas committer** (ajouter au `.gitignore` ou passer en LFS) ;
+  - le GLB source est une sculpture lisse peu détaillée → le réalisme de près est plafonné (détail
+    porté par les textures) ; un modèle source plus fin améliorerait tout le lot ;
+  - budgets LOD2 dépassés (nombre de composants) : `Bone_SkeletonFull` ~3,8k, `Bone_Scatter` ~580 ;
+  - `Bone_Skull` inclut les mains sous la mâchoire (largeur 1,6 m) — recadrer si gênant ;
+  - colliders : une seule BoxCollider englobante sur les grosses pièces (on ne passe pas entre les côtes).
+- 🟡 **Assets téléchargés importés (2026-12-12)** — prefabs `RealStone_1..6`, `RealStick_1..9`,
+  `RealStickPile` (`Assets/Prefabs/Props/Nature/`), `RealTree_A/B/C`, `Pyrrosia_A/B/C`
+  (`Assets/Prefabs/Vegetation/Imported/`). Sources et licences : `ArtSource/IMPORTED_ASSETS_LICENCES.txt`
+  (tous gratuits cgtrader.com, licence royalty-free confirmée par l'utilisateur ; arbres : pack « cgressource », commercial OK sans crédit).
+  Reste à faire :
+  - **Bâtons** : textures d'origine fournies ensuite (`Textures.zip`) et appliquées (`RealSticks.mat`, 2K) — fait ;
+  - **Pyrrosia** : refait en touffes de ~0,8 m (120 feuilles à leur vraie forme, 1,5k tris) — fait ; à revoir en jeu
+    la densité de scatter (réglage confié à l'agent forest-pass : sous-bois 0,8, rive 0,4, espacement 0,9) ;
+  - **Mousse des rochers** `RealStone_5/6` : désaturée vers l'olive dans la copie d'albédo — valider en jeu ;
+  - **Rochers** : origine = point le plus bas → certains reposent sur une pointe, à enfoncer de 15-30 % au placement ;
+  - **Arbres** : feuillage en cartes photo (look correct à mi-distance), tronc assez lisse ;
+  - **Non importés** : `Blender+2.9++forest.blend` = assets Quixel Megascans (licence gratuite
+    historiquement limitée à Unreal → pas utilisable sous Unity sans licence Fab/Quixel confirmée ;
+    arbres de 130-270k tris) ; `untitled.blend` = herbe/marguerites Botaniq (`_bqm`) sans textures.

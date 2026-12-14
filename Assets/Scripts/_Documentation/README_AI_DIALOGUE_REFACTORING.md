@@ -115,6 +115,47 @@ L'IA adapte automatiquement ses réponses selon le contexte :
 - L'IA peut proposer une nouvelle quête
 - Remerciements pour le travail accompli
 
+### 6. Faune et souvenirs de créatures (dinosaures)
+- **Faune (lore)** : `FaunaLore.BuildPromptBlock()` est ajouté au prompt système de
+  chat (`BuildSystemPrompt`) : vélociraptors / T-rex / brachiosaures + secteurs où
+  chaque espèce est repérée (zone `QuestZone` la plus proche de chaque `CreatureBrain`).
+- **Souvenirs** : les creatures publient leurs incidents sur `CreatureEvents`
+  (`Spotted` = un PNJ fuit, `Chased`, `Bitten`) ; `CreatureIncidentRecorder` en fait
+  des souvenirs `NPCCreatureMemory` (vécus par le PNJ, ou témoin — 25 m + ligne de
+  vue — d'une poursuite / morsure du joueur). Un incident répété (même espèce, < 1 min)
+  est fusionné. Les souvenirs non encore racontés (3 max, « il y a X minutes ») sont
+  injectés en message système à l'ouverture du dialogue (`InjectCreatureMemoryContext`),
+  appel de **chat uniquement** ; ils invalident la reprise sans IA. Magasin de session ;
+  une fois racontés, ils vivent dans les répliques puis le résumé de la mémoire PNJ
+  (sauvegardés, voir § 7).
+
+### 7. Mémoire inter-sessions et conscience du monde (2026-12-13)
+- **Plus d'historique complet** : la liste de messages d'une conversation est
+  **reconstruite** à chaque ouverture (`BuildConversation`) et n'est plus sauvegardée.
+  Ordre : prompt système (reconstruit → faune à jour) · bloc **Contexte** · bloc
+  **VOS SOUVENIRS DU VOYAGEUR** · notes en attente · injections ponctuelles
+  (inventaire, catalogue, lore, rumeur, créatures, composants PNJ) · 6 dernières
+  répliques · conversation en cours. L'appel de chat n'envoie que les **12 derniers**
+  messages après ce préfixe (`BuildChatRequestMessages`) ; l'analyse de quête aussi.
+- **`NPCMemoryStore`** (`AI/Memory/`) — par PNJ, **borné** : résumé roulant (≤ 450 car.,
+  point de vue du PNJ), ≤ 5 faits datés écrits par le code (« Jour 2 : le voyageur
+  revenait de la Cascade »), ≤ 20 répliques brutes (6 envoyées), ≤ 3 notes en attente
+  (`InjectContextForNPC` : turn-in, rapport EXPLORE, chaîne TALK), nombre de rencontres.
+  Les missions confiées sont lues en direct dans `QuestJournal` (déjà sauvegardé).
+- **Résumé** (`NPCMemorySummarizer`) : 1 appel (temp. 0,3, 160 tokens) à la
+  **fermeture** du dialogue (détectée dans `Update` : ESC ne passe pas par
+  `CloseDialogue`), seulement si ≥ 10 répliques stockées ou une note déjà entendue.
+  File d'attente, un résumé à la fois. Échec → les répliques restent, nouvel essai à la
+  fermeture suivante. Sortie filtrée (crochets, écritures CJK, longueur).
+- **Bloc Contexte** (`NPCWorldContext`, remplace l'ancien contexte temporel) : heure +
+  brume matinale, prédateurs à < 150 m du PNJ (T-rex, raptors, ours — scène ou
+  territoires de l'écosystème), dernier lieu naturel visité par le joueur dans les 3 h
+  de jeu (`PlayerWhereabouts`, alimenté par `QuestZone.OnTriggerEnter`).
+- **Sauvegarde** : `ConversationsSaveData.memories`. Les anciennes sauvegardes
+  (`contexts`, conversation complète) sont migrées au chargement
+  (`NPCMemoryStore.MigrateLegacy`) ; les nouvelles écrivent `contexts` vide.
+- Log `[AI] Prompt de chat (PNJ) : N messages, C caractères (~T tokens)` (debug AI).
+
 ## Gestion des erreurs
 
 ### Pas de clé API configurée

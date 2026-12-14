@@ -1,0 +1,63 @@
+POSE — Phase P1 « Passer le temps » (SPEC_survie §1.1, §3.2), mise en scène hors ligne le 2026-12-13
+=========================================================================================================
+Staging : C:\Users\nioch\AppData\Local\Temp\claude\s\476174806716\scratchpad\survival_p1\
+Rien n'est posé dans Assets/. À faire APRÈS la relecture de l'utilisateur, Unity ouvert ou fermé.
+
+Compilation hors ligne (dotnet + csc de Unity 6000.3.8f1, aucun appel à l'éditeur) :
+  - build\full\full.csproj   : tout le runtime d'Assets (298 fichiers, éditeur exclu) avec les fichiers
+                               ci-dessous substitués, C# 9 comme Unity -> 0 erreur
+  - build\lang6\lang6.csproj : les 5 fichiers NOUVEAUX + les 2 parties existantes de NPCRoutine, en C# 6
+                               -> 0 erreur (C# 6 vérifié : `out var` y est bien refusé)
+  Régénérer : python build\gen.py, puis « dotnet build » dans build\full puis build\lang6.
+
+0. VÉRIFIER LA BASE (les fichiers « modified » sont des copies COMPLÈTES faites sur l'arbre du 2026-12-13)
+   sha1sum des fichiers live comparé à base.sha1 :
+     cd F:/Projets/Claudius/Assets/Scripts && sha1sum -c <scratchpad>/survival_p1/base.sha1
+   - OK   -> copier les fichiers de modified\ (étape 2+).
+   - DIFF -> un autre agent a touché le fichier : NE PAS copier, appliquer le patch correspondant :
+       cd F:/Projets/Claudius && git apply -p1 --3way <scratchpad>/survival_p1/patches/<fichier>.diff
+     (ou « patch -p1 »). Les patches sont petits et ciblés (554 lignes de diff au total).
+
+1. NOUVEAUX FICHIERS (new\ -> Assets\Scripts\)
+   Time\TimeSkip.cs               TimeSkipKind, struct TimeSkip, ITimeSkipListener, TimeSkipBus (registre ordonné)
+   Time\TimeSkipDirector.cs       auto-créé dans Game ; CanSkip / danger ; lapse ; fondu ; rattrapage ; toast
+   UI\TimeSkipPanel.cs            panneau H (durée, aube / soir, refus) + surcouche du time-lapse
+   NPC\NPCRoutine.TimeSkip.cs     partie de NPCRoutine : placement des PNJ à l'heure d'arrivée
+   World\GroundSnap.cs            pose au sol (rayon + repli Terrain.SampleHeight) dans une place libre à 3 m
+
+2. SOCLE (modified\ -> Assets\Scripts\), API utilisées par les nouveaux fichiers
+   Time\GameClock.cs              + IsSkipping, SimulationDeltaMinutes, BeginSkip / SetVisualMinutes / EndSkip
+   Time\DayNightCycle.cs          + ApplyNow()
+   World\WorldDaylight.cs         + Refresh()
+   World\Campfire.cs              + SnapNow()
+   World\NightLight.cs            + SnapNow()
+   Creatures\Carcass.cs           + static AgeAll(days)
+   Creatures\FootprintPool.cs     + static ClearAll()
+   UI\Navigation\UnifiedUIManager.cs   + UnifiedUIPanelNames.TimeSkip / TimeLapse (2 constantes)
+
+3. RATTRAPAGE (modified\ -> Assets\Scripts\)
+   Ecosystem\EcosystemManager.cs  ITimeSkipListener (100) ; DeltaDays nul pendant le lapse ; UpdateLod(budget)
+   NPC\TravellingMerchant.cs      ITimeSkipListener (190) : en route -> placé au village suivant
+   NPC\NPCRoutine.cs              enregistrement au bus ; aucune décision pendant le lapse
+   NPC\NPCRoutine.Night.cs        StartNight découpé : PickNightSpot() réutilisé par le saut
+   (EcosystemManager et TravellingMerchant posent aussi leurs corps via GroundSnap)
+
+3b. GEL PENDANT LE LAPSE (modified\ -> Assets\Scripts\) : une garde « if (TimeSkipDirector.IsLapsing) »
+   NPC\NPCMovement.cs             vitesse horizontale à 0
+   NPC\NPCThreatResponse.cs       aucune fuite déclenchée
+   NPC\TravellingMerchant.cs      (aussi en 3) plus de marche sur la route
+   Creatures\CreatureLocomotion.cs  vitesse 0, Animator en idle
+   Creatures\CreatureBrain.cs     aucune décision
+   Creatures\CreaturePerception.cs  aucune perception
+
+4. GARDE-FOUS ET OUTILS (modified\ -> Assets\Scripts\)
+   SaveSystem\SaveGameManager.cs  F5 / F9 et SaveGame() refusés pendant un saut
+   Debug\DevConsole.cs            commande « skip HEURES [instant] »
+   UI\Options\ControlsReference.cs  lignes H (+ durée / valider) ; retrait de « Upcoming: H »
+
+Copier les étapes 1 à 4 (avec 3b) d'UN SEUL COUP (sinon Unity peut recompiler entre deux copies et afficher des
+erreurs transitoires : TimeSkipPanel a besoin des constantes de UnifiedUIPanelNames, NPCRoutine de TimeSkip.cs).
+Puis : Unity > Refresh, read_console (0 erreur attendue), Play (TEST_PLAN.md).
+Aucune modification de scène ni de prefab : TimeSkipDirector se crée tout seul au chargement de Game.
+
+Commit (après test de l'utilisateur seulement) : FEATURE_OK — Passer le temps (H) : saut hybride P1

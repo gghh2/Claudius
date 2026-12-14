@@ -147,6 +147,8 @@ public class WaterUnderwater : MonoBehaviour
     void ApplyState(bool underwater)
     {
         isUnderwater = underwater;
+        // The atmosphere pass (sky-coloured height fog, clouds) steps aside underwater.
+        if (overrideFog) AtmosphereController.FogSuspended = underwater;
         if (overlayCanvas != null) overlayCanvas.enabled = underwater;
         if (overlayImage != null) overlayImage.color = underwaterTint;
 
@@ -181,6 +183,7 @@ public class WaterUnderwater : MonoBehaviour
             RenderSettings.fogDensity = savedFogDensity;
         }
         if (overlayCanvas != null) overlayCanvas.enabled = false;
+        if (isUnderwater) AtmosphereController.FogSuspended = false;
         isUnderwater = false;
     }
 }

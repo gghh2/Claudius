@@ -1,0 +1,6018 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83e144c8281647a4b93ba073ec3ec359, type: 3}
+  m_Name: VegetationScatterProfile_Default
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Claudius.EditorTools.Vegetation.VegetationScatterProfile
+  seed: 1337
+  maxTreeInstancesPerTerrain: 100000
+  generatedPrefabFolder: Assets/Prefabs/Vegetation/Generated
+  convertFoliageMaterials: 1
+  foliageMaterialFolder: Assets/Settings/Vegetation/Materials
+  ecology:
+    fieldCellSize: 4
+    riparianWidth: 80
+    lowlandHeight: 180
+    riparianWeight: 0.45
+    lowlandWeight: 0.45
+    valleyWeight: 0.45
+    aspectWeight: 0.12
+    orographicWeight: 0.6
+    orographicAltitude: {x: 50, y: 160}
+    moistureNoiseSize: 160
+    moistureNoiseWeight: 0.3
+    forestNoiseLarge: 300
+    forestNoiseMedium: 85
+    forestMoistureWeight: 0.85
+    forestThreshold: 0.47
+    forestEdgeWidth: 0.16
+    clearingNoiseSize: 70
+    clearingThreshold: 0.64
+    treeline: {x: 300, y: 380}
+    forestSlopeCut: {x: 38, y: 50}
+    ridgeOpen: {x: 25, y: 40}
+    cliffAngle: 50
+  ground:
+    enabled: 1
+    forestFloorLayer: Grass_Soil_TerrainLayer
+    humidMeadowLayer: Grass_B_TerrainLayer
+    riparianLayer: Grass_A_TerrainLayer
+    dryLayer: Grass_Dry_TerrainLayer
+    heatherLayer: Heather_TerrainLayer
+    rockLayer: Rock_TerrainLayer
+    screeLayer: rock_C_TerrainLayer
+    shorePebbleLayer: rock_C_TerrainLayer
+    shoreMudLayer: Grass_Soil_TerrainLayer
+    shoreMudShare: 0.4
+    rockSlope: {x: 48, y: 60}
+    rockAltitude: {x: 420, y: 520}
+    shoreWidth: 9
+    screeWidth: 5
+    forestFloor: {x: 0.3, y: 0.75}
+    denseCanopyLitter: 0.85
+    denseCanopyForest: {x: 0.7, y: 0.9}
+    humidMoisture: {x: 0.26, y: 0.48}
+    riparianWidth: 30
+    heatherAltitude: {x: 120, y: 190}
+    noiseSize: 22
+    noiseStrength: 0.45
+    sharpness: 2.2
+  exclusions:
+    waterObjectName: WaterBlock_50m
+    fallbackWaterLevel: 1.5
+    zoneMargin: 6
+    minZoneRadius: 12
+    zoneFadeWidth: 12
+    ruinsInnerClearFraction: 0.55
+    colliderMargin: 2.5
+    maxColliderFootprint: 120
+    ignoredRootNames:
+    - Faune
+    - NPC
+    - Player
+    - TRex
+    - Velociraptor
+    - Brachiosaurus
+    - UI
+    - InteractionCanvas
+    - VegetationRocks
+    - PathDressing
+    pathClearance: 2.75
+    anchors:
+    - objectName: ShuttleWreck
+      radius: 35
+    - objectName: PlayerRespawn
+      radius: 12
+    - objectName: Player
+      radius: 10
+    - objectName: "Hamlet_March\xE9"
+      radius: 86.88528
+    - objectName: Hamlet_Grange
+      radius: 48.088875
+    - objectName: Hamlet_Ancien_Obelisque
+      radius: 50.768787
+    - objectName: Hamlet_Ancien_labyrinthe
+      radius: 44.46998
+    - objectName: Hamlet_Temple
+      radius: 73.961205
+    - objectName: Hamlet_L_Oratoire
+      radius: 79.82162
+    - objectName: Hamlet_Poste_de_garde
+      radius: 32.64332
+    - objectName: Hamlet_Herboristerie
+      radius: 48.645683
+    - objectName: Hamlet_Maison_du_charpentier
+      radius: 104.375244
+    - objectName: Hamlet_Le_Perche
+      radius: 116.45079
+    - objectName: Hut_01
+      radius: 7.376661
+    - objectName: Hut_02
+      radius: 7.376661
+    - objectName: Hut_03
+      radius: 7.7138677
+    - objectName: Hut_04
+      radius: 7.6916027
+    - objectName: Hut_05
+      radius: 7.6916027
+    - objectName: Hut_06
+      radius: 7.376661
+    - objectName: Hut_07
+      radius: 7.7138677
+    - objectName: Hut_08
+      radius: 7.376661
+    - objectName: Hut_09
+      radius: 7.7138677
+    - objectName: Hut_10
+      radius: 7.6916027
+    - objectName: Hut_11
+      radius: 7.7138677
+  entries:
+  - label: Rock2 (paroi)
+    enabled: 1
+    prefab: {fileID: 100000, guid: 940d55d4117386f4f9398ea3ff52d4cd, type: 3}
+    kind: 0
+    role: 11
+    densityPer100m2: 0.05
+    minSpacing: 6
+    minScale: 0.5
+    maxScale: 1.6
+    aspectJitter: 0.25
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    colorVariation: 0
+    slopeRange: {x: 45, y: 90}
+    altitudeRange: {x: 12, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.55
+    patchSoftness: 0.2
+    clusterChildren: 3
+    clusterRadius: 14
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 0
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock5A (paroi)
+    enabled: 1
+    prefab: {fileID: 100000, guid: 27bfdb9a40efac94b969eaf77cea92d9, type: 3}
+    kind: 0
+    role: 11
+    densityPer100m2: 0.06
+    minSpacing: 6
+    minScale: 0.5
+    maxScale: 1.8
+    aspectJitter: 0.25
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    colorVariation: 0
+    slopeRange: {x: 45, y: 90}
+    altitudeRange: {x: 12, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.55
+    patchSoftness: 0.2
+    clusterChildren: 3
+    clusterRadius: 14
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 0
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Cliff_StrataBand (falaise)
+    enabled: 0
+    prefab: {fileID: 3360903037150188696, guid: 481877116468c6d4094ede351d0eafe9, type: 3}
+    kind: 0
+    role: 11
+    densityPer100m2: 0.22
+    minSpacing: 6
+    minScale: 0.7
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 1, g: 0.93, b: 0.82, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 34, y: 90}
+    altitudeRange: {x: 12, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 150
+    patchCoverage: 0.75
+    patchSoftness: 0.2
+    clusterChildren: 2
+    clusterRadius: 14
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 0
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: Cliff_Slab (falaise)
+    enabled: 0
+    prefab: {fileID: 4350399939957726247, guid: b04891c41550fdf41aadd5ed3653848a, type: 3}
+    kind: 0
+    role: 11
+    densityPer100m2: 0.35
+    minSpacing: 4.5
+    minScale: 0.6
+    maxScale: 1.25
+    aspectJitter: 0.12
+    tint: {r: 1, g: 0.93, b: 0.82, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 34, y: 90}
+    altitudeRange: {x: 12, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 150
+    patchCoverage: 0.75
+    patchSoftness: 0.2
+    clusterChildren: 3
+    clusterRadius: 10
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 0
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: Cliff_Ledge (falaise)
+    enabled: 0
+    prefab: {fileID: 6194269360520887937, guid: 32e77eb5baf591f4f8bb0c7ecd15f3f1, type: 3}
+    kind: 0
+    role: 11
+    densityPer100m2: 0.22
+    minSpacing: 4.5
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 1, g: 0.93, b: 0.82, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 34, y: 90}
+    altitudeRange: {x: 12, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 150
+    patchCoverage: 0.75
+    patchSoftness: 0.2
+    clusterChildren: 2
+    clusterRadius: 10
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 0
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: Cliff_Spire (falaise)
+    enabled: 0
+    prefab: {fileID: 2978514983049399643, guid: 510c768cc138ba04bb43b18ff985d867, type: 3}
+    kind: 0
+    role: 11
+    densityPer100m2: 0.08
+    minSpacing: 4
+    minScale: 0.6
+    maxScale: 1.15
+    aspectJitter: 0.12
+    tint: {r: 1, g: 0.93, b: 0.82, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 34, y: 90}
+    altitudeRange: {x: 12, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 150
+    patchCoverage: 0.75
+    patchSoftness: 0.2
+    clusterChildren: 2
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 0
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleGiant
+    enabled: 1
+    prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+    kind: 0
+    role: 1
+    densityPer100m2: 3
+    minSpacing: 8
+    minScale: 0.8
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.5, y: 320}
+    altitudeFade: 70
+    stuntNearTreeline: 1
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 110
+    patchCoverage: 0.9
+    patchSoftness: 0.2
+    clusterChildren: 2
+    clusterRadius: 16
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleGiant (canop\xE9e)"
+    enabled: 1
+    prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+    kind: 0
+    role: 1
+    densityPer100m2: 2
+    minSpacing: 6
+    minScale: 0.55
+    maxScale: 0.8
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.5, y: 320}
+    altitudeFade: 70
+    stuntNearTreeline: 1
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 110
+    patchCoverage: 0.85
+    patchSoftness: 0.2
+    clusterChildren: 1.5
+    clusterRadius: 10
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleGiant (lisi\xE8re, bas)"
+    enabled: 1
+    prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 1
+    minSpacing: 5
+    minScale: 0.3
+    maxScale: 0.7
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.5, y: 320}
+    altitudeFade: 70
+    stuntNearTreeline: 1
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 0.75
+    patchSoftness: 0.2
+    clusterChildren: 1
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleGiant (jeunes)
+    enabled: 1
+    prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.6
+    minSpacing: 4
+    minScale: 0.25
+    maxScale: 0.45
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.5, y: 320}
+    altitudeFade: 70
+    stuntNearTreeline: 1
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 110
+    patchCoverage: 0.8
+    patchSoftness: 0.2
+    clusterChildren: 1
+    clusterRadius: 10
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleGiant (jeunes, lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 0.6
+    minSpacing: 4
+    minScale: 0.25
+    maxScale: 0.45
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.5, y: 320}
+    altitudeFade: 70
+    stuntNearTreeline: 1
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 110
+    patchCoverage: 0.8
+    patchSoftness: 0.2
+    clusterChildren: 1
+    clusterRadius: 10
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JunglePalm (rive)
+    enabled: 1
+    prefab: {fileID: 2213170292725292053, guid: 14f0b941d1b9b9645a33f016e2507919, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 1.8
+    minSpacing: 4
+    minScale: 0.8
+    maxScale: 1.25
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 9
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JunglePalm (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 2213170292725292053, guid: 14f0b941d1b9b9645a33f016e2507919, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 1.2
+    minSpacing: 5
+    minScale: 0.6
+    maxScale: 1
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock2
+    enabled: 0
+    prefab: {fileID: 100000, guid: 940d55d4117386f4f9398ea3ff52d4cd, type: 3}
+    kind: 0
+    role: 7
+    densityPer100m2: 0.03
+    minSpacing: 18
+    minScale: 0.5
+    maxScale: 1
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 1.5
+    clusterRadius: 27
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock5A
+    enabled: 0
+    prefab: {fileID: 100000, guid: 27bfdb9a40efac94b969eaf77cea92d9, type: 3}
+    kind: 0
+    role: 7
+    densityPer100m2: 0.025
+    minSpacing: 12
+    minScale: 0.4
+    maxScale: 0.8
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 1.5
+    clusterRadius: 18
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleRockCluster
+    enabled: 1
+    prefab: {fileID: 1885772890008152960, guid: f6ae026b7bc8af14b8cd6090e95bc2f8, type: 3}
+    kind: 0
+    role: 7
+    densityPer100m2: 0.07
+    minSpacing: 7
+    minScale: 0.8
+    maxScale: 1.5
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 1.5
+    clusterRadius: 10.5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock1A
+    enabled: 1
+    prefab: {fileID: 100000, guid: d209be13548e70947bc39053977ce977, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.12
+    minSpacing: 10
+    minScale: 0.35
+    maxScale: 0.7
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 16, y: 45}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 1
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock3
+    enabled: 1
+    prefab: {fileID: 100000, guid: f282d9fb9b399dd4384b20aba08642fb, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.12
+    minSpacing: 10
+    minScale: 0.35
+    maxScale: 0.7
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 16, y: 45}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 1
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock6A
+    enabled: 1
+    prefab: {fileID: 100000, guid: ad1f5855a33f0694886cbd301d99cc40, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.12
+    minSpacing: 10
+    minScale: 0.35
+    maxScale: 0.7
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 16, y: 45}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 1
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock1B
+    enabled: 1
+    prefab: {fileID: 100000, guid: 0f1e1518a80e562458930d8b2d0670d9, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.18
+    minSpacing: 4
+    minScale: 0.6
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 6, y: 26}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 7
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock4A
+    enabled: 1
+    prefab: {fileID: 100000, guid: 5f36b57d675b1444cb2203b7a6cac6cb, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.18
+    minSpacing: 4
+    minScale: 0.6
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 6, y: 26}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 7
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock5B
+    enabled: 1
+    prefab: {fileID: 100000, guid: 977e7278d3486f1489724a6d226b9ca0, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.18
+    minSpacing: 4
+    minScale: 0.6
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 6, y: 26}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 7
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock6C
+    enabled: 1
+    prefab: {fileID: 100000, guid: d9c3d22cdfbbcfd4f8d8019ff97a0f2e, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.18
+    minSpacing: 4
+    minScale: 0.6
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 6, y: 26}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 7
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock1LOD_grup5
+    enabled: 1
+    prefab: {fileID: 100012, guid: 0c076a1a077b8b04aaa5c16a2af6d4fe, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.18
+    minSpacing: 4
+    minScale: 0.6
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 6, y: 26}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 7
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock1C
+    enabled: 1
+    prefab: {fileID: 100000, guid: 1679506d96acb1447aa6870479416bf8, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 1, y: 14}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock1D
+    enabled: 1
+    prefab: {fileID: 100000, guid: 5d4cffe5f1249a046b3bc42bbd99dc47, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 1, y: 14}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock4B
+    enabled: 1
+    prefab: {fileID: 100000, guid: 55f94b3dfaaba26458dbf470efc8cfa4, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 1, y: 14}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock6B
+    enabled: 1
+    prefab: {fileID: 100000, guid: fb5464049dae54247bf24c0e536cd6b4, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 1, y: 14}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock1LOD_grup4
+    enabled: 1
+    prefab: {fileID: 100012, guid: 1ee76940f560f654fbbe86776c26942b, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 1, y: 14}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleBoulder (rive)
+    enabled: 1
+    prefab: {fileID: 8190679835140793244, guid: 91f33ea5737ad084580f7eaf801f1b05, type: 3}
+    kind: 0
+    role: 8
+    densityPer100m2: 0.8
+    minSpacing: 3
+    minScale: 0.6
+    maxScale: 1.5
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 60}
+    altitudeRange: {x: 0, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 60
+    patchCoverage: 0.4
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Rock6B (rive)
+    enabled: 1
+    prefab: {fileID: 100000, guid: fb5464049dae54247bf24c0e536cd6b4, type: 3}
+    kind: 0
+    role: 8
+    densityPer100m2: 0.5
+    minSpacing: 3
+    minScale: 0.6
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 0, y: 0}
+    maxForest: 1
+    patchSize: 60
+    patchCoverage: 0.4
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "Rock4A (isol\xE9)"
+    enabled: 1
+    prefab: {fileID: 100000, guid: 5f36b57d675b1444cb2203b7a6cac6cb, type: 3}
+    kind: 0
+    role: 9
+    densityPer100m2: 0.006
+    minSpacing: 20
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.78, b: 0.75, a: 1}
+    colorVariation: 0.5
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 0.3, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 0, y: 0}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 0
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.7
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleTreeFern
+    enabled: 1
+    prefab: {fileID: 8761982594493907010, guid: 7a46ec0f94997234ba383f12585597b3, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.9
+    minSpacing: 2
+    minScale: 0.5
+    maxScale: 1.8
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 6
+    attachTo: 1
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleTreeFern (sous-\xE9tage)"
+    enabled: 1
+    prefab: {fileID: 8761982594493907010, guid: 7a46ec0f94997234ba383f12585597b3, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.5
+    minSpacing: 4
+    minScale: 1.4
+    maxScale: 2.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 1
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleBush
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 2.4
+    minSpacing: 1.6
+    minScale: 0.5
+    maxScale: 2.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 5
+    attachTo: 1
+    attachCount: 3.5
+    attachRadius: 12
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleBush (rive)
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.9
+    minSpacing: 2
+    minScale: 0.6
+    maxScale: 1.5
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.5, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleBush (fourr\xE9s)"
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 4
+    densityPer100m2: 0.12
+    minSpacing: 2
+    minScale: 0.5
+    maxScale: 1.3
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 0.5, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 60
+    patchCoverage: 0.45
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleCycad (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 3853810958621843441, guid: 3e53c45cdec4fd54abd049a1f2a88626, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 0.5
+    minSpacing: 2.5
+    minScale: 0.7
+    maxScale: 1.4
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 0.5, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.25, y: 0.9}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleCycad (prairie)
+    enabled: 1
+    prefab: {fileID: 3853810958621843441, guid: 3e53c45cdec4fd54abd049a1f2a88626, type: 3}
+    kind: 0
+    role: 4
+    densityPer100m2: 0.05
+    minSpacing: 3
+    minScale: 0.6
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 0.5, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.2, y: 0.8}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleHorsetail (rive)
+    enabled: 1
+    prefab: {fileID: 889984359927784699, guid: 4433f6def1268bb4bbf437e8d152b25e, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 1.2
+    minSpacing: 1.2
+    minScale: 0.7
+    maxScale: 1.4
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.2, y: 60}
+    altitudeFade: 20
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Bush_A
+    enabled: 1
+    prefab: {fileID: 6011036630121576164, guid: 0ec1c69bd47ad864f96cc2b516f6cd4b, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 1.7
+    minSpacing: 1.8
+    minScale: 1
+    maxScale: 2.6
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 0.7, a: 1}
+    colorVariation: 0.35
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 70
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 0.85}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.7
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Bush_B
+    enabled: 1
+    prefab: {fileID: 2803505663424749585, guid: b273de0d6e5818a4cb3195ce4f376ccb, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 1.7
+    minSpacing: 1.8
+    minScale: 1
+    maxScale: 2.6
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 0.7, a: 1}
+    colorVariation: 0.35
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 70
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 0.85}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.7
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: alien_plant_ed_01_URP
+    enabled: 1
+    prefab: {fileID: 3871282897138482758, guid: a9290d7fda36be74fb042a5ce67f878d, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 6
+    maxScale: 12
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 1, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 40}
+    altitudeFade: 14
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.8
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: alien_plant_ed_02_URP
+    enabled: 1
+    prefab: {fileID: 367088542311687683, guid: bb5f02d02cf1aac4b8188ff6b7a9eb89, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 6
+    maxScale: 12
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 1, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 40}
+    altitudeFade: 14
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.8
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: alien_plant_ed_03_URP
+    enabled: 1
+    prefab: {fileID: 1146510271888766793, guid: 217a375a845b9924ba290cadd2dde112, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 6
+    maxScale: 12
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 1, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 40}
+    altitudeFade: 14
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.8
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: alien_plant_ed_04_URP
+    enabled: 1
+    prefab: {fileID: 5461904084030721713, guid: eb1134e33d1244c4b809196e44bac7cc, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.3
+    minSpacing: 2.5
+    minScale: 6
+    maxScale: 12
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 1, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 40}
+    altitudeFade: 14
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.8
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: BushDry_A
+    enabled: 1
+    prefab: {fileID: 5784118704813857101, guid: 176a42107ce66c44aa74a67424591597, type: 3}
+    kind: 0
+    role: 4
+    densityPer100m2: 0.6
+    minSpacing: 1.8
+    minScale: 1
+    maxScale: 2.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 0.7, a: 1}
+    colorVariation: 0.35
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 1.5, y: 360}
+    altitudeFade: 82.25
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 0.5}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.7
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: BushDry_B
+    enabled: 1
+    prefab: {fileID: 889445777815560387, guid: 054bf5cf244ff2e4083cbf8eca205cf0, type: 3}
+    kind: 0
+    role: 4
+    densityPer100m2: 0.6
+    minSpacing: 1.8
+    minScale: 1
+    maxScale: 2.2
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 0.7, a: 1}
+    colorVariation: 0.35
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 1.5, y: 360}
+    altitudeFade: 82.25
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 0.5}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.7
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: SM_Rocks_01
+    enabled: 1
+    prefab: {fileID: 8933749797280981253, guid: 46e654c102087004988f6462e5ae7133, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.03
+    minSpacing: 1
+    minScale: 0.8
+    maxScale: 2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.82, b: 0.78, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 50}
+    altitudeRange: {x: 0.2, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 0, y: 30}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 10
+    attachCount: 0.2
+    attachRadius: 3.5
+    clearanceFactor: 0.6
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.15
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: SM_Rocks_02
+    enabled: 1
+    prefab: {fileID: 6173341499977504312, guid: 9cf4cca6be6d72b4191cec509848f6ac, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.03
+    minSpacing: 1
+    minScale: 0.8
+    maxScale: 2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.82, b: 0.78, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 50}
+    altitudeRange: {x: 0.2, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 0, y: 30}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 10
+    attachCount: 0.2
+    attachRadius: 3.5
+    clearanceFactor: 0.6
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.15
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: SM_Rocks_03
+    enabled: 1
+    prefab: {fileID: 2290846898853941114, guid: b0abe2cf3d0874541a042aeb54738371, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.03
+    minSpacing: 1
+    minScale: 0.8
+    maxScale: 2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.82, b: 0.78, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 50}
+    altitudeRange: {x: 0.2, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 0, y: 30}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 10
+    attachCount: 0.2
+    attachRadius: 3.5
+    clearanceFactor: 0.6
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.15
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: SM_Rocks_04
+    enabled: 1
+    prefab: {fileID: 2684695994064820914, guid: 86509780b07285a44a69b1eb089a3ed1, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.03
+    minSpacing: 1
+    minScale: 0.8
+    maxScale: 2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.82, b: 0.78, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 50}
+    altitudeRange: {x: 0.2, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 0, y: 30}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 10
+    attachCount: 0.2
+    attachRadius: 3.5
+    clearanceFactor: 0.6
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.15
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: SM_Rocks_05
+    enabled: 1
+    prefab: {fileID: 7809331290410404023, guid: 0dd050efb10a21c4f8d1c3ab7e33f70b, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.03
+    minSpacing: 1
+    minScale: 0.8
+    maxScale: 2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.82, b: 0.78, a: 1}
+    colorVariation: 0.4
+    slopeRange: {x: 0, y: 50}
+    altitudeRange: {x: 0.2, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 0, y: 30}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 10
+    attachCount: 0.2
+    attachRadius: 3.5
+    clearanceFactor: 0.6
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.15
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Fern_A
+    enabled: 1
+    prefab: {fileID: 2085449277718671952, guid: 6629880e46886724fa0107d3035304e6, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 75
+    minSpacing: 2
+    minScale: 1
+    maxScale: 2.2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.58
+    patchSoftness: 0.1
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Fern_B
+    enabled: 1
+    prefab: {fileID: 4798742950742889349, guid: 5e7ace55a7bfd0d4f9ba3c05024e9d79, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 75
+    minSpacing: 2
+    minScale: 1
+    maxScale: 2.2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.58
+    patchSoftness: 0.1
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Fern_C
+    enabled: 1
+    prefab: {fileID: 1647502441230210415, guid: 4786e2698ac97a949a9209febfcbd49b, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 75
+    minSpacing: 2
+    minScale: 1
+    maxScale: 2.2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.58
+    patchSoftness: 0.1
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Plant_A
+    enabled: 1
+    prefab: {fileID: 166218826289953292, guid: 6d6ea10f03c4d7245a66d6515bf1bc6d, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 8
+    minSpacing: 2
+    minScale: 1
+    maxScale: 1.8
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 20
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 1
+  - label: Plant_D
+    enabled: 1
+    prefab: {fileID: 5282797068109607686, guid: 8569bec78272c564ab74ca5b8a4762f1, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 8
+    minSpacing: 2
+    minScale: 1
+    maxScale: 1.8
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 20
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 1
+  - label: Fern_C
+    enabled: 1
+    prefab: {fileID: 1647502441230210415, guid: 4786e2698ac97a949a9209febfcbd49b, type: 3}
+    kind: 1
+    role: 3
+    densityPer100m2: 30
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.9
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 22
+    patchCoverage: 0.8
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Grass_B
+    enabled: 1
+    prefab: {fileID: 1245006558584958560, guid: 7b3e6db10d22f504dbc606110b2cb5e7, type: 3}
+    kind: 1
+    role: 3
+    densityPer100m2: 30
+    minSpacing: 2
+    minScale: 1
+    maxScale: 1.8
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 22
+    patchCoverage: 0.8
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Grass_B
+    enabled: 1
+    prefab: {fileID: 1245006558584958560, guid: 7b3e6db10d22f504dbc606110b2cb5e7, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 45
+    minSpacing: 2
+    minScale: 1
+    maxScale: 1.9
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.2, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.32, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Grass_C
+    enabled: 1
+    prefab: {fileID: 6846659341408791651, guid: 4c72217d56dcb6749a897a75cad1f34e, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 45
+    minSpacing: 2
+    minScale: 1
+    maxScale: 1.9
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.2, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.32, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Grass_D
+    enabled: 1
+    prefab: {fileID: 5443344685879028270, guid: 4dfd50a1f648e984f8188be70774f281, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 45
+    minSpacing: 2
+    minScale: 1
+    maxScale: 1.9
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.2, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.32, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Grass_A
+    enabled: 1
+    prefab: {fileID: 398929321252300881, guid: 4e6885e0d11bd224fa27617a4657c329, type: 3}
+    kind: 1
+    role: 0
+    densityPer100m2: 25
+    minSpacing: 2
+    minScale: 1.3
+    maxScale: 2.2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.2, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.55, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.55
+    patchSize: 24
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Grass_A
+    enabled: 1
+    prefab: {fileID: 398929321252300881, guid: 4e6885e0d11bd224fa27617a4657c329, type: 3}
+    kind: 1
+    role: 5
+    densityPer100m2: 70
+    minSpacing: 2
+    minScale: 1.2
+    maxScale: 2.3
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 35}
+    altitudeRange: {x: 0.2, y: 150}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 18
+    patchCoverage: 0.9
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Plant_B
+    enabled: 1
+    prefab: {fileID: 6287820799180236840, guid: 0a701dc0b49cb264c88918e012866821, type: 3}
+    kind: 1
+    role: 5
+    densityPer100m2: 28
+    minSpacing: 2
+    minScale: 1.2
+    maxScale: 2.1
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 35}
+    altitudeRange: {x: 0.2, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 14
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Plant_C
+    enabled: 1
+    prefab: {fileID: 5545501431031319080, guid: d9246f89c4014f749b69f6e963372434, type: 3}
+    kind: 1
+    role: 5
+    densityPer100m2: 28
+    minSpacing: 2
+    minScale: 1.2
+    maxScale: 2.1
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 35}
+    altitudeRange: {x: 0.2, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 14
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Fern_B
+    enabled: 1
+    prefab: {fileID: 4798742950742889349, guid: 5e7ace55a7bfd0d4f9ba3c05024e9d79, type: 3}
+    kind: 1
+    role: 5
+    densityPer100m2: 28
+    minSpacing: 2
+    minScale: 1
+    maxScale: 2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 35}
+    altitudeRange: {x: 0.2, y: 150}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 16
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: GrassDry_A
+    enabled: 1
+    prefab: {fileID: 8486787402013068894, guid: 9e8508e3025d9c844810b83c5607c09e, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 30
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.6
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 1, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 0.42}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: GrassDry_B
+    enabled: 1
+    prefab: {fileID: 1718442328122675833, guid: 3d4dd2affe15db043a6502ae256cd0d4, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 30
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.6
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 1, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 0.42}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: GrassDry_C
+    enabled: 1
+    prefab: {fileID: 5138664864039170994, guid: 8aa8def6286fc784ba128570ec475974, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 30
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.6
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 1, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 0.42}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Heather_A
+    enabled: 1
+    prefab: {fileID: 8267427934229748759, guid: cce04f533c148314abf74aff71206ec7, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 12
+    minSpacing: 2
+    minScale: 0.7
+    maxScale: 1.2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 20, y: 360}
+    altitudeFade: 70
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.05, y: 0.55}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.55
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Heather_B
+    enabled: 1
+    prefab: {fileID: 658749458356824200, guid: dd902ff2a6f685041be127af00c09664, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 12
+    minSpacing: 2
+    minScale: 0.7
+    maxScale: 1.2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 20, y: 360}
+    altitudeFade: 70
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.05, y: 0.55}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.55
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 2
+  - label: Plant_A
+    enabled: 1
+    prefab: {fileID: 166218826289953292, guid: 6d6ea10f03c4d7245a66d6515bf1bc6d, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 5
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.6
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 18
+    patchCoverage: 0.4
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 1
+  - label: Plant_B
+    enabled: 1
+    prefab: {fileID: 6287820799180236840, guid: 0a701dc0b49cb264c88918e012866821, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 5
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.6
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 18
+    patchCoverage: 0.4
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 1
+  - label: Plant_C
+    enabled: 1
+    prefab: {fileID: 5545501431031319080, guid: d9246f89c4014f749b69f6e963372434, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 5
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.6
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 18
+    patchCoverage: 0.4
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 1
+  - label: Plant_D
+    enabled: 1
+    prefab: {fileID: 5282797068109607686, guid: 8569bec78272c564ab74ca5b8a4762f1, type: 3}
+    kind: 1
+    role: 4
+    densityPer100m2: 5
+    minSpacing: 2
+    minScale: 0.9
+    maxScale: 1.6
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 18
+    patchCoverage: 0.4
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 1
+  - label: JungleBush (versants)
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 2.4
+    minSpacing: 2
+    minScale: 0.5
+    maxScale: 1.6
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 14, y: 58}
+    altitudeRange: {x: 15, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0.5
+    moistureRange: {x: 0.15, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 55
+    patchCoverage: 0.8
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 6
+    attachTo: 1
+    attachCount: 3.5
+    attachRadius: 12
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleCycad (versants)
+    enabled: 1
+    prefab: {fileID: 3853810958621843441, guid: 3e53c45cdec4fd54abd049a1f2a88626, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 0.5
+    minSpacing: 2.5
+    minScale: 0.7
+    maxScale: 1.4
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 12, y: 46}
+    altitudeRange: {x: 15, y: 330}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0.3
+    moistureRange: {x: 0.2, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 70
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 7
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleTreeFern (ravines)
+    enabled: 1
+    prefab: {fileID: 8761982594493907010, guid: 7a46ec0f94997234ba383f12585597b3, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.6
+    minSpacing: 3
+    minScale: 0.7
+    maxScale: 1.3
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 42}
+    altitudeRange: {x: 10, y: 320}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 50
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 6
+    attachTo: 1
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Bush_A (versants)
+    enabled: 1
+    prefab: {fileID: 6011036630121576164, guid: 0ec1c69bd47ad864f96cc2b516f6cd4b, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 1.8
+    minSpacing: 1.8
+    minScale: 1
+    maxScale: 2.6
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.9, b: 0.7, a: 1}
+    colorVariation: 0.35
+    slopeRange: {x: 10, y: 58}
+    altitudeRange: {x: 15, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0.4
+    moistureRange: {x: 0.1, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.7
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Fern_A (versants)
+    enabled: 1
+    prefab: {fileID: 2085449277718671952, guid: 6629880e46886724fa0107d3035304e6, type: 3}
+    kind: 1
+    role: 0
+    densityPer100m2: 35
+    minSpacing: 2
+    minScale: 1
+    maxScale: 2.2
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 10, y: 62}
+    altitudeRange: {x: 10, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0.4
+    moistureRange: {x: 0.2, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: Grass_C (versants)
+    enabled: 1
+    prefab: {fileID: 6846659341408791651, guid: 4c72217d56dcb6749a897a75cad1f34e, type: 3}
+    kind: 1
+    role: 0
+    densityPer100m2: 35
+    minSpacing: 2
+    minScale: 1
+    maxScale: 1.9
+    aspectJitter: 0.2
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 10, y: 62}
+    altitudeRange: {x: 10, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0.3
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.55
+    patchSize: 60
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.3
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.86, g: 0.82, b: 0.62, a: 1}
+    maxPerCell: 3
+  - label: JungleGiant (ravines)
+    enabled: 1
+    prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+    kind: 0
+    role: 1
+    densityPer100m2: 3
+    minSpacing: 8
+    minScale: 0.8
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 8, y: 46}
+    altitudeRange: {x: 15, y: 300}
+    altitudeFade: 70
+    stuntNearTreeline: 1
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 90
+    patchCoverage: 0.9
+    patchSoftness: 0.2
+    clusterChildren: 2
+    clusterRadius: 14
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleStrataRock (\xE9boulis)"
+    enabled: 1
+    prefab: {fileID: 4987924705836653498, guid: 9f6ed1d51f7dde14cba161f20cf0c5c8, type: 3}
+    kind: 0
+    role: 6
+    densityPer100m2: 0.22
+    minSpacing: 3
+    minScale: 0.5
+    maxScale: 1.4
+    aspectJitter: 0.1
+    tint: {r: 1, g: 0.93, b: 0.82, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 55}
+    altitudeRange: {x: 5, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 1, y: 18}
+    maxForest: 1
+    patchSize: 120
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "JungleStrataRock (pi\xE9mont)"
+    enabled: 1
+    prefab: {fileID: 4987924705836653498, guid: 9f6ed1d51f7dde14cba161f20cf0c5c8, type: 3}
+    kind: 0
+    role: 7
+    densityPer100m2: 0.04
+    minSpacing: 5
+    minScale: 0.6
+    maxScale: 1.5
+    aspectJitter: 0.1
+    tint: {r: 1, g: 0.93, b: 0.82, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 12, y: 50}
+    altitudeRange: {x: 8, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 90
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleRiverStones (lit)
+    enabled: 1
+    prefab: {fileID: 6832477007724076843, guid: 61351ad3429721748ab0a575180042db, type: 3}
+    kind: 0
+    role: 8
+    densityPer100m2: 0.6
+    minSpacing: 2.5
+    minScale: 0.7
+    maxScale: 1.4
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 30}
+    altitudeRange: {x: -0.1, y: 4}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 50
+    patchCoverage: 0.55
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleMossSlab (sous-bois)
+    enabled: 1
+    prefab: {fileID: 6233551729779694073, guid: e5a51a1138691a84bae4122f80a1fbf3, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.18
+    minSpacing: 4
+    minScale: 0.7
+    maxScale: 1.4
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 35}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.55
+    patchSoftness: 0.15
+    clusterChildren: 1.5
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 1
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleLogFallen (sous-bois)
+    enabled: 1
+    prefab: {fileID: 7183169129876126065, guid: 47960df3043de5549a5f46df414e516f, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.1
+    minSpacing: 7
+    minScale: 0.8
+    maxScale: 1.4
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 30}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 1
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleGunnera (rive)
+    enabled: 1
+    prefab: {fileID: 7622780874036571129, guid: f3884670535ab6a4899afeb59e11b74d, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.6
+    minSpacing: 3.5
+    minScale: 0.75
+    maxScale: 1.2
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 30}
+    altitudeRange: {x: 0.4, y: 90}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 0.5
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 6
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0.2
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleGunnera (ravines)
+    enabled: 1
+    prefab: {fileID: 7622780874036571129, guid: f3884670535ab6a4899afeb59e11b74d, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.15
+    minSpacing: 3.5
+    minScale: 0.7
+    maxScale: 1.1
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 36}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.65, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.45
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0.2
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleFernLow (sous-bois)
+    enabled: 1
+    prefab: {fileID: 4385921510844941199, guid: 7b1e6304229c9a048b9688d7f0d608e7, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 40
+    minSpacing: 2
+    minScale: 0.7
+    maxScale: 1.2
+    aspectJitter: 0.15
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 28
+    patchCoverage: 0.55
+    patchSoftness: 0.1
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 2
+  - label: JungleFernTall (sous-bois)
+    enabled: 1
+    prefab: {fileID: 9052469966856761666, guid: 92c4b86e1d467e442b8ebf18a6785f11, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 8
+    minSpacing: 2
+    minScale: 0.75
+    maxScale: 1.15
+    aspectJitter: 0.15
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 40}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.5, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.45
+    patchSoftness: 0.1
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 1
+  - label: JungleFernBlue (sous-bois)
+    enabled: 1
+    prefab: {fileID: 2081858958786020411, guid: 2f78ddf7dd3017248aa2592ed24a7fae, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 9
+    minSpacing: 2
+    minScale: 0.7
+    maxScale: 1.1
+    aspectJitter: 0.15
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.6, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.35
+    patchSoftness: 0.2
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 1
+  - label: JungleFiddlehead (sous-bois)
+    enabled: 1
+    prefab: {fileID: 4933495061333032180, guid: 513335f652f16c04da6fab0a4f66cf56, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 3
+    minSpacing: 2
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 40}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 20
+    patchCoverage: 0.6
+    patchSoftness: 0.2
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 1
+  - label: JungleMossClump (sous-bois)
+    enabled: 1
+    prefab: {fileID: 4833753237326838517, guid: b8fd3b1770ddfcb4ea548cbb0fb764e0, type: 3}
+    kind: 1
+    role: 2
+    densityPer100m2: 12
+    minSpacing: 2
+    minScale: 0.8
+    maxScale: 1.6
+    aspectJitter: 0.15
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 44}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 18
+    patchCoverage: 0.6
+    patchSoftness: 0.2
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 2
+  - label: JungleMossClump (parois)
+    enabled: 1
+    prefab: {fileID: 4833753237326838517, guid: b8fd3b1770ddfcb4ea548cbb0fb764e0, type: 3}
+    kind: 1
+    role: 0
+    densityPer100m2: 14
+    minSpacing: 2
+    minScale: 1
+    maxScale: 2
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 25, y: 66}
+    altitudeRange: {x: 8, y: 420}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0.6
+    moistureRange: {x: 0.25, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 2
+  - label: JungleFernLow (parois)
+    enabled: 1
+    prefab: {fileID: 4385921510844941199, guid: 7b1e6304229c9a048b9688d7f0d608e7, type: 3}
+    kind: 1
+    role: 0
+    densityPer100m2: 10
+    minSpacing: 2
+    minScale: 0.7
+    maxScale: 1.1
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 20, y: 62}
+    altitudeRange: {x: 8, y: 380}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0.5
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.65
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 1
+  - label: JungleFernTall (parois)
+    enabled: 1
+    prefab: {fileID: 9052469966856761666, guid: 92c4b86e1d467e442b8ebf18a6785f11, type: 3}
+    kind: 1
+    role: 0
+    densityPer100m2: 2.5
+    minSpacing: 2
+    minScale: 0.7
+    maxScale: 1.05
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 25, y: 60}
+    altitudeRange: {x: 8, y: 360}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0.5
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.5
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 1
+  - label: JungleMossClump (rochers)
+    enabled: 1
+    prefab: {fileID: 4833753237326838517, guid: b8fd3b1770ddfcb4ea548cbb0fb764e0, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 0
+    minSpacing: 0.6
+    minScale: 1
+    maxScale: 2.2
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 66}
+    altitudeRange: {x: 0.5, y: 1000}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 10
+    attachCount: 2
+    attachRadius: 4
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleFernLow (rochers)
+    enabled: 1
+    prefab: {fileID: 4385921510844941199, guid: 7b1e6304229c9a048b9688d7f0d608e7, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 0
+    minSpacing: 1
+    minScale: 0.7
+    maxScale: 1.1
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 60}
+    altitudeRange: {x: 0.5, y: 400}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 10
+    attachCount: 1.2
+    attachRadius: 5
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleStump (sous-bois)
+    enabled: 1
+    prefab: {fileID: 4959564567898313017, guid: 07a22a07064412a4097e74cf32e87853, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.06
+    minSpacing: 6
+    minScale: 0.7
+    maxScale: 1.2
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 30}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 1
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "JungleStump (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 4959564567898313017, guid: 07a22a07064412a4097e74cf32e87853, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 0.012
+    minSpacing: 8
+    minScale: 0.7
+    maxScale: 1.1
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 25}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 1
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "JungleRootsExposed (g\xE9ants)"
+    enabled: 1
+    prefab: {fileID: 12618020536565632, guid: 2ac275905cc719f468b08c8a3c8d6e4f, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 0
+    minSpacing: 2
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 40}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 1
+    attachCount: 0.35
+    attachRadius: 3
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JungleRootsExposed (rives, pentes)
+    enabled: 1
+    prefab: {fileID: 12618020536565632, guid: 2ac275905cc719f468b08c8a3c8d6e4f, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.05
+    minSpacing: 5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 40}
+    altitudeRange: {x: 0.3, y: 120}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 60
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 1
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "JungleRibcage (rep\xE8re)"
+    enabled: 1
+    prefab: {fileID: 940883694291647253, guid: f425c17a9a0db4a4aaa553e027b3e8d6, type: 3}
+    kind: 0
+    role: 4
+    densityPer100m2: 0.003
+    minSpacing: 20
+    minScale: 1
+    maxScale: 1.25
+    aspectJitter: 0
+    tint: {r: 1, g: 1, b: 1, a: 1}
+    colorVariation: 0
+    slopeRange: {x: 0, y: 12}
+    altitudeRange: {x: 3, y: 200}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 0
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 4
+    allowedNearRuins: 0
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 2
+    bendFactor: 0
+    placeAsObject: 1
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "JungleBush (parois, accroch\xE9)"
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 0.8
+    minSpacing: 2.5
+    minScale: 0.5
+    maxScale: 1.3
+    aspectJitter: 0.12
+    tint: {r: 0.8, g: 0.92, b: 0.75, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 48, y: 82}
+    altitudeRange: {x: 8, y: 420}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 1
+    moistureRange: {x: 0.2, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 3.5
+    attachRadius: 12
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleTreeFern (parois, accroch\xE9)"
+    enabled: 1
+    prefab: {fileID: 8761982594493907010, guid: 7a46ec0f94997234ba383f12585597b3, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 0.22
+    minSpacing: 2.5
+    minScale: 0.45
+    maxScale: 0.9
+    aspectJitter: 0.12
+    tint: {r: 0.8, g: 0.92, b: 0.75, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 48, y: 82}
+    altitudeRange: {x: 8, y: 420}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 1
+    moistureRange: {x: 0.2, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "Bush_A (parois, accroch\xE9)"
+    enabled: 1
+    prefab: {fileID: 6011036630121576164, guid: 0ec1c69bd47ad864f96cc2b516f6cd4b, type: 3}
+    kind: 0
+    role: 0
+    densityPer100m2: 0.5
+    minSpacing: 2.5
+    minScale: 0.5
+    maxScale: 1.3
+    aspectJitter: 0.15
+    tint: {r: 0.8, g: 0.92, b: 0.75, a: 1}
+    colorVariation: 0.35
+    slopeRange: {x: 48, y: 82}
+    altitudeRange: {x: 8, y: 420}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 1
+    moistureRange: {x: 0.2, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 45
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 0.7
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "RealTree_A (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 3036302295283083063, guid: 9ead6a99315feec4ca18a10a841f402f, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 0.12
+    minSpacing: 7
+    minScale: 0.85
+    maxScale: 1.25
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.6
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: RealTree_A (rive)
+    enabled: 1
+    prefab: {fileID: 3036302295283083063, guid: 9ead6a99315feec4ca18a10a841f402f, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.33
+    minSpacing: 7
+    minScale: 0.8
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 28}
+    altitudeRange: {x: 0.3, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.85
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Pyrrosia_A (sous-bois)
+    enabled: 1
+    prefab: {fileID: 959567348585214940, guid: c9bebef938f624f40a3071764c28b754, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.35
+    minSpacing: 0.9
+    minScale: 0.8
+    maxScale: 1.4
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 40}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Pyrrosia_A (rive)
+    enabled: 1
+    prefab: {fileID: 959567348585214940, guid: c9bebef938f624f40a3071764c28b754, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.2
+    minSpacing: 0.9
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 30}
+    altitudeRange: {x: 0.5, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "RealTree_B (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 2677202567043429757, guid: eac2b0098356e854abdcc30658f3d325, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 0.12
+    minSpacing: 7
+    minScale: 0.85
+    maxScale: 1.25
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.6
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: RealTree_B (rive)
+    enabled: 1
+    prefab: {fileID: 2677202567043429757, guid: eac2b0098356e854abdcc30658f3d325, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.33
+    minSpacing: 7
+    minScale: 0.8
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 28}
+    altitudeRange: {x: 0.3, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.85
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Pyrrosia_B (sous-bois)
+    enabled: 1
+    prefab: {fileID: 9115600182931226103, guid: 7f9311273afc53f428279b298fe69fa1, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.35
+    minSpacing: 0.9
+    minScale: 0.8
+    maxScale: 1.4
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 40}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Pyrrosia_B (rive)
+    enabled: 1
+    prefab: {fileID: 9115600182931226103, guid: 7f9311273afc53f428279b298fe69fa1, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.2
+    minSpacing: 0.9
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 30}
+    altitudeRange: {x: 0.5, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "RealTree_C (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 2911311695047051674, guid: 156b11195b777b44598696b341654cf8, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 0.12
+    minSpacing: 7
+    minScale: 0.85
+    maxScale: 1.25
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 32}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.6
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: RealTree_C (rive)
+    enabled: 1
+    prefab: {fileID: 2911311695047051674, guid: 156b11195b777b44598696b341654cf8, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.33
+    minSpacing: 7
+    minScale: 0.8
+    maxScale: 1.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 28}
+    altitudeRange: {x: 0.3, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 0.85
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 12
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Pyrrosia_C (sous-bois)
+    enabled: 1
+    prefab: {fileID: 7065573376589121649, guid: f6d905443cddc2d44a09a87771e3a1f4, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.35
+    minSpacing: 0.9
+    minScale: 0.8
+    maxScale: 1.4
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 40}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.45, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: Pyrrosia_C (rive)
+    enabled: 1
+    prefab: {fileID: 7065573376589121649, guid: f6d905443cddc2d44a09a87771e3a1f4, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.2
+    minSpacing: 0.9
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 30}
+    altitudeRange: {x: 0.5, y: 120}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 40
+    patchCoverage: 1
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleGiant (\xE9mergent)"
+    enabled: 1
+    prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+    kind: 0
+    role: 1
+    densityPer100m2: 0.05
+    minSpacing: 25
+    minScale: 1.38
+    maxScale: 1.7400001
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 36}
+    altitudeRange: {x: 0.5, y: 320}
+    altitudeFade: 70
+    stuntNearTreeline: 1
+    preferSteep: 0
+    moistureRange: {x: 0.4, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 110
+    patchCoverage: 1
+    patchSoftness: 0.2
+    clusterChildren: 0
+    clusterRadius: 16
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JunglePalm (sous-bois)
+    enabled: 1
+    prefab: {fileID: 2213170292725292053, guid: 14f0b941d1b9b9645a33f016e2507919, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.9
+    minSpacing: 5
+    minScale: 0.45
+    maxScale: 1.1
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 50
+    patchCoverage: 0.85
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 8
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_1 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 3127542502648371504, guid: 62743d823166e534c878152a65df846d, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_2 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 8739795639190074100, guid: 2f69be39f4009f74d9d10636e26957d2, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_3 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 5665660821546416706, guid: 2eafe920f7e54a24cb0c080d55aaaebb, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_4 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 773399432913401409, guid: 24fe7e5cda75e9a4f86ec54d258226e0, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_5 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 5037828825941793963, guid: 6802bc7412d19c24883ec41f7f3a4059, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_6 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 5127192477633988715, guid: 66cb764065fc9d04298a342bd19040b0, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_7 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 82823268049392578, guid: 2f18787224465274caaf7c23d8c86465, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_8 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 5090692012202522251, guid: d69165a1eacc5f84b93122f34fd0b2d9, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStick_9 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 951808079562577541, guid: fe96e220f10708046a2e325f1808f589, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.08
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStickPile (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 8536985327289119341, guid: 73110696782fc9f47bb8e6e94911a6aa, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.04
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStone_1 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 4548238704806116840, guid: 6cfb00c385c7d644b9a60756e9d68760, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.06
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStone_2 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 2463145183384712600, guid: acdd17963c82b554ca770cbbc19f4b91, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.06
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStone_3 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 207525175349455724, guid: 04521820431024944a72a12a5f40e87a, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.06
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStone_4 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 392945796960584827, guid: 23e1145e0f38e454cbab7fe374a0e74d, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.06
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStone_5 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 8928268636732440607, guid: 832f6af8ced892748a1a4da231cd5683, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.06
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "RealStone_6 (liti\xE8re)"
+    enabled: 1
+    prefab: {fileID: 5870883129862524901, guid: aaef77480dc100b4894b073ade2b7c79, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.06
+    minSpacing: 1.5
+    minScale: 0.8
+    maxScale: 1.3
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 20}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.35, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 3
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 3
+    sinkFraction: 0.2
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: "JungleTreeFern (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 8761982594493907010, guid: 7a46ec0f94997234ba383f12585597b3, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 1.2
+    minSpacing: 2.5
+    minScale: 1
+    maxScale: 2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 5
+    attachTo: 1
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: "JungleBush (lisi\xE8re)"
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 3
+    densityPer100m2: 2
+    minSpacing: 1.8
+    minScale: 0.9
+    maxScale: 2.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.75
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 1
+    attachCount: 3.5
+    attachRadius: 12
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleBush (berge)
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 1.5
+    minSpacing: 1.8
+    minScale: 0.8
+    maxScale: 1.4
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 25
+    patchCoverage: 0.7
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 1
+    attachCount: 3.5
+    attachRadius: 12
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleTreeFern (berge)
+    enabled: 1
+    prefab: {fileID: 8761982594493907010, guid: 7a46ec0f94997234ba383f12585597b3, type: 3}
+    kind: 0
+    role: 5
+    densityPer100m2: 0.5
+    minSpacing: 2.5
+    minScale: 0.7
+    maxScale: 1.3
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.65
+    patchSoftness: 0.15
+    clusterChildren: 2
+    clusterRadius: 5
+    attachTo: 1
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleBush (sous-bois, massifs)
+    enabled: 1
+    prefab: {fileID: 6575657224397260839, guid: 33e758da5dbb14d4ca3da67ac4fc9b2f, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 1.5
+    minSpacing: 1.8
+    minScale: 0.8
+    maxScale: 2.2
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 60
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.6
+    patchSoftness: 0.15
+    clusterChildren: 4
+    clusterRadius: 4
+    attachTo: 1
+    attachCount: 3.5
+    attachRadius: 12
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleGunnera (sous-bois)
+    enabled: 1
+    prefab: {fileID: 7622780874036571129, guid: f3884670535ab6a4899afeb59e11b74d, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.4
+    minSpacing: 3.5
+    minScale: 0.7
+    maxScale: 1.1
+    aspectJitter: 0.1
+    tint: {r: 0.92, g: 0.95, b: 0.85, a: 1}
+    colorVariation: 0.25
+    slopeRange: {x: 0, y: 35}
+    altitudeRange: {x: 0.3, y: 340}
+    altitudeFade: 0
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.5
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 0
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0.2
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.9, g: 0.86, b: 0.68, a: 1}
+    maxPerCell: 4
+  - label: JunglePalm (jeunes)
+    enabled: 1
+    prefab: {fileID: 2213170292725292053, guid: 14f0b941d1b9b9645a33f016e2507919, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 0.8
+    minSpacing: 2.5
+    minScale: 0.3
+    maxScale: 0.5
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 50
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 35
+    patchCoverage: 0.65
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 5
+    attachTo: 0
+    attachCount: 0
+    attachRadius: 6
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4
+  - label: JungleTreeFern (jeunes)
+    enabled: 1
+    prefab: {fileID: 8761982594493907010, guid: 7a46ec0f94997234ba383f12585597b3, type: 3}
+    kind: 0
+    role: 2
+    densityPer100m2: 1
+    minSpacing: 1.8
+    minScale: 0.35
+    maxScale: 0.9
+    aspectJitter: 0.12
+    tint: {r: 0.85, g: 0.95, b: 0.8, a: 1}
+    colorVariation: 0.3
+    slopeRange: {x: 0, y: 46}
+    altitudeRange: {x: 0.3, y: 360}
+    altitudeFade: 40
+    stuntNearTreeline: 0
+    preferSteep: 0
+    moistureRange: {x: 0.3, y: 1}
+    screeDistance: {x: 3, y: 25}
+    maxForest: 1
+    patchSize: 30
+    patchCoverage: 0.65
+    patchSoftness: 0.15
+    clusterChildren: 3
+    clusterRadius: 4
+    attachTo: 1
+    attachCount: 2.5
+    attachRadius: 10
+    clearanceFactor: 1
+    allowedNearRuins: 1
+    blocksMovement: 1
+    colliderRadiusFactor: 0.6
+    colliderMode: 0
+    sinkFraction: 0
+    bakeMode: 0
+    bendFactor: 0
+    placeAsObject: 0
+    healthyColor: {r: 1, g: 1, b: 1, a: 1}
+    dryColor: {r: 0.85, g: 0.8, b: 0.6, a: 1}
+    maxPerCell: 4

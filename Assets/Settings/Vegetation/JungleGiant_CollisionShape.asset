@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52c3571abca55124daacfeef2929d855, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TreeCollisionShape
+  prefab: {fileID: 4693269913652441195, guid: ee8a0f3a094f77d4f8c788f551782240, type: 3}
+  trunkRadius: 1.1370254
+  buttresses:
+  - angleDeg: 26
+    innerRadius: 1.0233228
+    innerHeight: 4
+    tipRadius: 2.7012568
+    tipHeight: 0.15
+    thickness: 0.5773823
+  - angleDeg: 72
+    innerRadius: 1.0233228
+    innerHeight: 3
+    tipRadius: 3.3801155
+    tipHeight: 0.15
+    thickness: 0.48350587
+  - angleDeg: 124
+    innerRadius: 1.0233228
+    innerHeight: 2.3
+    tipRadius: 3.6332974
+    tipHeight: 0.15
+    thickness: 0.510019
+  - angleDeg: 196
+    innerRadius: 1.0233228
+    innerHeight: 1.4
+    tipRadius: 3.598045
+    tipHeight: 0.15
+    thickness: 0.60759294
+  - angleDeg: 236
+    innerRadius: 1.0233228
+    innerHeight: 1.8
+    tipRadius: 3.3451107
+    tipHeight: 0.15
+    thickness: 0.8637124
+  - angleDeg: 272
+    innerRadius: 1.0233228
+    innerHeight: 1.4
+    tipRadius: 3.8969078
+    tipHeight: 0.15
+    thickness: 0.80643636
+  - angleDeg: 354
+    innerRadius: 1.0233228
+    innerHeight: 4
+    tipRadius: 3.595979
+    tipHeight: 0.15
+    thickness: 0.6579443

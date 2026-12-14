@@ -26,7 +26,9 @@ MonoBehaviour:
     probeVolumeBlendStatesCS: {fileID: 0}
   m_RendererFeatures:
   - {fileID: 5181547454415850478}
-  m_RendererFeatureMap: ee4b49eff48de847
+  - {fileID: 5632703196301738269}
+  - {fileID: 2634257975232187680}
+  m_RendererFeatureMap: ee4b49eff48de8471dc1c5b4b6612b4e204d74ecabc38e24
   m_UseNativeRenderPass: 0
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -48,13 +50,76 @@ MonoBehaviour:
     failOperation: 0
     zFailOperation: 0
   m_ShadowTransparentReceive: 1
-  m_RenderingMode: 0
+  m_RenderingMode: 2
   m_DepthPrimingMode: 0
   m_CopyDepthMode: 0
   m_DepthAttachmentFormat: 0
   m_DepthTextureFormat: 0
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 1
+--- !u!114 &2634257975232187680
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0883469f1ecdb2f4ea83621f70d97a14, type: 3}
+  m_Name: Atmosphere
+  m_EditorClassIdentifier: Assembly-CSharp::AtmosphereRenderFeature
+  m_Active: 1
+  clouds:
+    enabled: 1
+    quality: 1
+    coverage: 0.45
+    bottomAltitude: 1500
+    topAltitude: 3800
+    density: 0.022
+    shapeTile: 5000
+    detailTile: 900
+    weatherTile: 24000
+    detailErosion: 0.38
+    windSpeed: 12
+    windHeading: 60
+    ambientStrength: 1
+    maxDistance: 45000
+    horizonFadeDistance: 22000
+    shadowStrength: 0.55
+    temporalBlend: 0.1
+  shafts:
+    enabled: 1
+    intensity: 0.35
+    decay: 0.965
+    length: 0.85
+    sunRadius: 0.35
+  forestLight:
+    enabled: 1
+    quality: 1
+    maxDistance: 90
+    baseDensity: 0.0012
+    canopyDensity: 0.018
+    hazeHeight: 22
+    anisotropy: 0.7
+    forwardWeight: 0.7
+    intensity: 2
+    ambientIntensity: 0.45
+    ambientTint: {r: 0.7, g: 0.9, b: 0.75, a: 1}
+    noonStrength: 0.5
+    noonDensityScale: 0.4
+    maxOpacity: 0.45
+    moonStrength: 1
+    canopyLitFraction: 0.3
+    temporalBlend: 0.12
+  resources:
+    forestLightShader: {fileID: 4800000, guid: ffc6f3850bbe5dd4997f01680d909897, type: 3}
+    compositeShader: {fileID: 4800000, guid: 2f28fc0a99ea93649a3980b3c912d25f, type: 3}
+    cloudShader: {fileID: 4800000, guid: 55b04a4a7674b0e4f95e46ea0ce568ef, type: 3}
+    skyboxShader: {fileID: 4800000, guid: ef7de1fd89ecd8f4bac224c5e0d89d17, type: 3}
+    cloudShapeNoise: {fileID: 11700000, guid: 5ebf6a5beb291484c81702536c8b344f, type: 2}
+    cloudDetailNoise: {fileID: 11700000, guid: 446ac7044f78b1f4392823d8885fcf0a, type: 2}
+    cloudWeatherMap: {fileID: 2800000, guid: 22a2f32ba0682e34e9fdee7c80d3b09d, type: 2}
 --- !u!114 &5181547454415850478
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -81,3 +146,24 @@ MonoBehaviour:
     BlurQuality: 0
     Falloff: 100
     SampleCount: -1
+--- !u!114 &5632703196301738269
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1614fc811f8f184697d9bee70ab9fe5, type: 3}
+  m_Name: Decal
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.DecalRendererFeature
+  m_Active: 1
+  m_Settings:
+    technique: 1
+    maxDrawDistance: 200
+    decalLayers: 0
+    dBufferSettings:
+      surfaceData: 1
+    screenSpaceSettings:
+      normalBlend: 0

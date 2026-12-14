@@ -1,0 +1,197 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c8bd26e6d63b5747a34f5fcf2871a93, type: 3}
+  m_Name: AmbienceProfile
+  m_EditorClassIdentifier: Assembly-CSharp::AmbienceProfile
+  clipFolder: Assets/Sounds/Ambience
+  masterVolume: 0.8
+  biomeFadeSeconds: 4
+  slotCrossfadeHours: 1
+  pilotingDuck: 0
+  pausedDuck: 0.4
+  underwaterDuck: 0.15
+  oneShotMinDistance: 15
+  oneShotMaxDistance: 55
+  oneShotRolloffMax: 90
+  oneShotRolloffMin: 8
+  oneShotVoices: 6
+  forestMinPlants: 5
+  forestFullPlants: 30
+  waterNearDistance: 20
+  waterFarDistance: 80
+  mountainStartAltitude: 120
+  mountainFullAltitude: 180
+  villageInnerRadius: 70
+  villageOuterRadius: 180
+  firefliesEnabled: 1
+  fireflyMaterial: {fileID: 2100000, guid: d7ceaaabef67f5943961b05bc3701a7f, type: 2}
+  fireflyMaxParticles: 150
+  fireflyRate: 35
+  fireflyRadius: 40
+  fireflyColor: {r: 2.4, g: 2.6, b: 0.9, a: 1}
+  fireflySize: {x: 0.1, y: 0.18}
+  fireflyLifetime: {x: 5, y: 9}
+  fireflyOpenGroundChance: 0.12
+  mistEnabled: 1
+  mistMaterial: {fileID: 2100000, guid: f3979e65981bbb7448dc0ae12b5c4d90, type: 2}
+  mistMaxParticles: 90
+  mistRadius: 100
+  mistMaxAlpha: 0.35
+  mistBrightness: 0.4
+  mistSize: {x: 22, y: 40}
+  mistLifetime: {x: 35, y: 55}
+  mistLowlandAltitude: 25
+  mistValleyDepth: 8
+  mistStartOffset: -1
+  mistEndOffset: 1.5
+  mistFadeHours: 2.5
+  layers:
+  - biome: 0
+    slot: 0
+    loop: {fileID: 8300000, guid: fe6643b727bacaf43b8c78694386662d, type: 3}
+    loopVolume: 0.55
+    oneShots: []
+    oneShotVolume: 0.7
+    oneShotInterval: {x: 5, y: 14}
+  - biome: 0
+    slot: 1
+    loop: {fileID: 8300000, guid: 7cda658bae6df60469157551d68841ff, type: 3}
+    loopVolume: 0.55
+    oneShots: []
+    oneShotVolume: 0.7
+    oneShotInterval: {x: 5, y: 14}
+  - biome: 0
+    slot: 2
+    loop: {fileID: 8300000, guid: b763f01a4a183394e938551f75b1ea8e, type: 3}
+    loopVolume: 0.55
+    oneShots: []
+    oneShotVolume: 0.7
+    oneShotInterval: {x: 5, y: 14}
+  - biome: 0
+    slot: 3
+    loop: {fileID: 8300000, guid: e6ea29c092d76104e854ada45a7ff383, type: 3}
+    loopVolume: 0.55
+    oneShots: []
+    oneShotVolume: 0.7
+    oneShotInterval: {x: 7.5, y: 28}
+  - biome: 1
+    slot: 0
+    loop: {fileID: 0}
+    loopVolume: 0.45
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 8, y: 20}
+  - biome: 1
+    slot: 1
+    loop: {fileID: 0}
+    loopVolume: 0.45
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 8, y: 20}
+  - biome: 1
+    slot: 2
+    loop: {fileID: 0}
+    loopVolume: 0.45
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 8, y: 20}
+  - biome: 1
+    slot: 3
+    loop: {fileID: 0}
+    loopVolume: 0.45
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 12, y: 40}
+  - biome: 2
+    slot: 0
+    loop: {fileID: 8300000, guid: ed2623408779eec4a9313630f4a09d2b, type: 3}
+    loopVolume: 0.5
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 6, y: 16}
+  - biome: 2
+    slot: 1
+    loop: {fileID: 8300000, guid: 6437afb74060aab488ab63c427bdcf30, type: 3}
+    loopVolume: 0.5
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 6, y: 16}
+  - biome: 2
+    slot: 2
+    loop: {fileID: 8300000, guid: c5330eec613b1f34e9c96a8b07f08e6b, type: 3}
+    loopVolume: 0.5
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 6, y: 16}
+  - biome: 2
+    slot: 3
+    loop: {fileID: 0}
+    loopVolume: 0.5
+    oneShots: []
+    oneShotVolume: 0.6
+    oneShotInterval: {x: 9, y: 32}
+  - biome: 3
+    slot: 0
+    loop: {fileID: 0}
+    loopVolume: 0.6
+    oneShots: []
+    oneShotVolume: 0.55
+    oneShotInterval: {x: 10, y: 25}
+  - biome: 3
+    slot: 1
+    loop: {fileID: 0}
+    loopVolume: 0.6
+    oneShots: []
+    oneShotVolume: 0.55
+    oneShotInterval: {x: 10, y: 25}
+  - biome: 3
+    slot: 2
+    loop: {fileID: 0}
+    loopVolume: 0.6
+    oneShots: []
+    oneShotVolume: 0.55
+    oneShotInterval: {x: 10, y: 25}
+  - biome: 3
+    slot: 3
+    loop: {fileID: 0}
+    loopVolume: 0.6
+    oneShots: []
+    oneShotVolume: 0.55
+    oneShotInterval: {x: 15, y: 50}
+  - biome: 4
+    slot: 0
+    loop: {fileID: 0}
+    loopVolume: 0.35
+    oneShots: []
+    oneShotVolume: 0.5
+    oneShotInterval: {x: 7, y: 18}
+  - biome: 4
+    slot: 1
+    loop: {fileID: 0}
+    loopVolume: 0.35
+    oneShots: []
+    oneShotVolume: 0.5
+    oneShotInterval: {x: 7, y: 18}
+  - biome: 4
+    slot: 2
+    loop: {fileID: 0}
+    loopVolume: 0.35
+    oneShots: []
+    oneShotVolume: 0.5
+    oneShotInterval: {x: 7, y: 18}
+  - biome: 4
+    slot: 3
+    loop: {fileID: 0}
+    loopVolume: 0.35
+    oneShots: []
+    oneShotVolume: 0.5
+    oneShotInterval: {x: 10.5, y: 36}

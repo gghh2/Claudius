@@ -100,3 +100,76 @@ Assets/Prefabs/Buildings/ORIGINAL.meta
 
 # Unity reference e-books (public PDFs, kept out of Git)
 UnityBestPractice/
+
+# Local-only music (copyrighted, not distributable) - see SpawnThemePlayer.cs
+Assets/Resources/Music/Local/
+Assets/Resources/Music/Local.meta
+
+# Photos de reference (droits tiers, usage local)
+/References/
+
+# Bug report screenshots (F7 in game, large PNGs); the .md reports stay tracked
+/.claude-docs/bugs/*.png
+
+# Quaternius UAL: staging copy of the 70 MB source FBX (UALClipImporter)
+Assets/_UALImport/
+Assets/_UALImport.meta
+
+# ---------------------------------------------------------------------------
+# Heavy content kept out of Git (decided 2026-12-14). Re-import third-party
+# packs from the Asset Store; the list is in .claude-docs/reference/ASSET_INVENTORY.md
+# ---------------------------------------------------------------------------
+/ArtSource/
+/Captures/
+/bench_*.log
+/Assets/Screenshots/
+/Assets/Screenshots.meta
+# Third-party packs > 20 MB
+/Assets/RPG MEDIEVAL PROPS/
+/Assets/RPG MEDIEVAL PROPS.meta
+/Assets/MedievalTavernPack/
+/Assets/MedievalTavernPack.meta
+/Assets/Dzeruza/
+/Assets/Dzeruza.meta
+/Assets/3D Game Kit Clay Pot/
+/Assets/3D Game Kit Clay Pot.meta
+/Assets/Project1/
+/Assets/Project1.meta
+/Assets/Dnk_Dev/
+/Assets/Dnk_Dev.meta
+/Assets/RockFREE/
+/Assets/RockFREE.meta
+/Assets/UnityTechnologies/
+/Assets/UnityTechnologies.meta
+/Assets/RainFall BenchAsset/
+/Assets/RainFall BenchAsset.meta
+/Assets/Ata Khani/
+/Assets/Ata Khani.meta
+/Assets/Easy3D/
+/Assets/Easy3D.meta
+/Assets/JC_StylizedModularCharacters/
+/Assets/JC_StylizedModularCharacters.meta
+/Assets/URP GanzSe Free Modular Character Pack/
+/Assets/URP GanzSe Free Modular Character Pack.meta
+/Assets/Scenes/URP GanzSe Free Modular Character Demo.unity
+/Assets/Scenes/URP GanzSe Free Modular Character Demo.unity.meta
+/Assets/AssetsStore/Blink/
+/Assets/AssetsStore/Blink.meta
+/Assets/project/
+/Assets/project.meta
+# Project-owned imported / generated content > 20 MB per folder
+/Assets/Models/Props/
+/Assets/Models/Props.meta
+/Assets/Models/Vegetation/
+/Assets/Models/Vegetation.meta
+/Assets/Models/Buildings/
+/Assets/Models/Buildings.meta
+/Assets/Rendering/Impostors/
+/Assets/Rendering/Impostors.meta
+/Assets/Textures/Imported/
+/Assets/Textures/Imported.meta
+/Assets/Animations/UAL/
+/Assets/Animations/UAL.meta
+# Terrain backups
+/Assets/Terrain/Backup_*
+/Assets/Terrain/WorldGame_Original.asset*

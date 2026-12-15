@@ -42,8 +42,11 @@ namespace Claudius.EditorTools.WorldPopulation
                 new Spec("Hamlet_VegBed", float.MaxValue), new Spec("Hamlet_HideRack", float.MaxValue),
                 new Spec("Hamlet_CookTripod", float.MaxValue) { Seats = true },
                 new Spec("Hamlet_Palisade4m", float.MaxValue), new Spec("Hamlet_BarrelsBaskets", float.MaxValue),
+                new Spec("Hamlet_LowFence2m", float.MaxValue),
                 new Spec("Hamlet_Chimney", float.MaxValue) { Smoke = true },
                 new Spec("Hamlet_WallLantern", float.MaxValue) { NoCollider = true, Emissive = true, Glow = new Color(1f, 0.72f, 0.42f), GlowIntensity = 6f, LightRange = 7f, LightIntensity = 2.5f, NightLamp = true },
+                // carried by NPCs at night (NPCToolProps.lantern): no light of its own, NPCLanterns adds the pooled one
+                new Spec("Hand_Lantern", float.MaxValue) { NoCollider = true, Emissive = true, Glow = new Color(1f, 0.72f, 0.42f), GlowIntensity = 6f },
                 new Spec("MushroomTree_Giant", float.MaxValue),
                 new Spec("GlowMushrooms", float.MaxValue) { NoCollider = true, Emissive = true, Glow = MushroomGlow, GlowIntensity = MushroomGlowIntensity },
             };
@@ -63,6 +66,16 @@ namespace Claudius.EditorTools.WorldPopulation
                 Build(spec);
             }
             AssetDatabase.SaveAssets();
+        }
+
+        // The barn became the communal hall (open doorway, plank floor): rebuilds its prefab alone from the
+        // re-exported model, at the same path, so the scene instance keeps its reference.
+        [MenuItem("Tools/Claudius/World/Rustic props - Rebuild barn prefab (open interior)", priority = 40)]
+        public static void RebuildBarn()
+        {
+            if (EditorApplication.isPlaying) { Debug.LogWarning("[Rustic] Not in Play mode."); return; }
+            foreach (Spec spec in Specs())
+                if (spec.Name == "Grange_Barn") Build(spec);
         }
 
         static void Build(Spec spec)
@@ -121,7 +134,7 @@ namespace Claudius.EditorTools.WorldPopulation
         static readonly string[] PrimitiveColliderAssets =
         {
             "Hamlet_CookTripod", "Hamlet_VegBed", "Hamlet_HideRack", "Hamlet_Palisade4m", "Hamlet_BarrelsBaskets",
-            "Hamlet_Chimney", "Prop_Cart", "Prop_HayBales", "Prop_Firewood", "Prop_CratesSacks",
+            "Hamlet_Chimney", "Prop_Cart", "Prop_HayBales", "Prop_Firewood", "Prop_CratesSacks", "Hamlet_LowFence2m",
         };
 
         static bool AddPrimitiveColliders(GameObject root, Transform model, string asset)
@@ -163,6 +176,9 @@ namespace Claudius.EditorTools.WorldPopulation
                     break;
                 case "Hamlet_Palisade4m":
                     Box(holder, "Wall", new Vector3(0f, 1.3f, -0.05f), new Vector3(4.1f, 2.8f, 0.42f));
+                    break;
+                case "Hamlet_LowFence2m":       // rails and posts as one thin wall, 1 m high (stepped over by nothing)
+                    Box(holder, "Fence", new Vector3(0.02f, 0.52f, 0.04f), new Vector3(2.16f, 1.05f, 0.2f));
                     break;
                 case "Hamlet_BarrelsBaskets":
                     Box(holder, "Barrel", new Vector3(0f, 0.45f, 0f), new Vector3(0.6f, 0.9f, 0.6f));

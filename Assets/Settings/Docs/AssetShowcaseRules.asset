@@ -1,0 +1,358 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52d9473c6f21f404aaf99518ed1a4ef2, type: 3}
+  m_Name: AssetShowcaseRules
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Claudius.EditorTools.Docs.AssetShowcaseRules
+  scenePath: Assets/Scenes/AssetShowcase.unity
+  themes:
+  - "B\xE2timents et architecture"
+  - Mobilier
+  - Contenants
+  - Props rustiques
+  - "\xC9pave et r\xE9cup\xE9ration"
+  - Outils et forge
+  - Armes
+  - Cuisine et vivres
+  - "Lumi\xE8re et feu"
+  - "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - Nature et roches
+  - "V\xE9g\xE9tation et arbres"
+  - Faune
+  - Personnages
+  - VFX
+  - "Qu\xEAte et gameplay"
+  - Hors ton (sci-fi, cartoon)
+  rules:
+  - pattern: Assets/AssetsStore/Sci-Fi Styled Modular Pack/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/AssetsStore/Megapoly.Art/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/AssetsStore/FreeAnimatedSpaceMan/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/AssetsStore/Cartoon Animal Pack 01/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/ithappy/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/LowPolyMedievalPropsLite/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/Alstra Infinite/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/Prefabs/Monitor_Round
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/Prefabs/Quest/TerminalPrefab
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/Prefabs/Buildings/Magic Tower/
+    theme: Hors ton (sci-fi, cartoon)
+  - pattern: Assets/UnityTechnologies/ParticlePack/
+    theme: VFX
+  - pattern: Assets/URP GanzSe Free Modular Character Pack/
+    theme: Personnages
+  - pattern: Assets/JC_StylizedModularCharacters/
+    theme: Personnages
+  - pattern: Assets/Resources/Player/
+    theme: Personnages
+  - pattern: NPC_Template
+    theme: Personnages
+  - pattern: Dr. Elena Vasquez
+    theme: Personnages
+  - pattern: Assets/Prefabs/Quest/NPC_Quest
+    theme: Personnages
+  - pattern: Assets/Prefabs/Creatures/
+    theme: Faune
+  - pattern: Assets/AssetsStore/Blink/
+    theme: Faune
+  - pattern: Assets/AssetsStore/Rabbits/
+    theme: Faune
+  - pattern: Assets/Prefabs/Quest/
+    theme: "Qu\xEAte et gameplay"
+  - pattern: Assets/Prefabs/Save/
+    theme: "Qu\xEAte et gameplay"
+  - pattern: Assets/Prefabs/Vehicles/
+    theme: "\xC9pave et r\xE9cup\xE9ration"
+  - pattern: Assets/AssetsStore/ArvisMag_Assets/
+    theme: "\xC9pave et r\xE9cup\xE9ration"
+  - pattern: Assets/Prefabs/Props/Vignettes/
+    theme: "\xC9pave et r\xE9cup\xE9ration"
+  - pattern: /Anchor
+    theme: "\xC9pave et r\xE9cup\xE9ration"
+  - pattern: Lantern
+    theme: "Lumi\xE8re et feu"
+  - pattern: /Lamp_
+    theme: "Lumi\xE8re et feu"
+  - pattern: /Chandelier
+    theme: "Lumi\xE8re et feu"
+  - pattern: /Fireplace
+    theme: "Lumi\xE8re et feu"
+  - pattern: Assets/Prefabs/World/Campfire/
+    theme: "Lumi\xE8re et feu"
+  - pattern: Hamlet_CookTripod
+    theme: "Lumi\xE8re et feu"
+  - pattern: Hamlet_Chimney
+    theme: "Lumi\xE8re et feu"
+  - pattern: Assets/MedievalTavernPack/Prefabs/Architecture/
+    theme: "B\xE2timents et architecture"
+  - pattern: Assets/Prefabs/Buildings/
+    theme: "B\xE2timents et architecture"
+  - pattern: Assets/AssetsStore/Columns ancient  ruins/
+    theme: "B\xE2timents et architecture"
+  - pattern: /Forge_Shelter
+    theme: "B\xE2timents et architecture"
+  - pattern: /Granary_Raised
+    theme: "B\xE2timents et architecture"
+  - pattern: /Grange_Barn
+    theme: "B\xE2timents et architecture"
+  - pattern: /Healer_Corner
+    theme: "B\xE2timents et architecture"
+  - pattern: /Herbalist_Workshop
+    theme: "B\xE2timents et architecture"
+  - pattern: /Poste_
+    theme: "B\xE2timents et architecture"
+  - pattern: /Shield_
+    theme: Armes
+  - pattern: /Knife_
+    theme: Armes
+  - pattern: Assets/MedievalTavernPack/Prefabs/Ornaments/Axe
+    theme: Armes
+  - pattern: Assets/MedievalTavernPack/Prefabs/Tableware/
+    theme: Cuisine et vivres
+  - pattern: Hamlet_VegBed
+    theme: Cuisine et vivres
+  - pattern: Prop_HayBales
+    theme: Cuisine et vivres
+  - pattern: Assets/3D Game Kit Clay Pot/
+    theme: Contenants
+  - pattern: Assets/APOO_GLB_bottle/
+    theme: Contenants
+  - pattern: Assets/Crates And Barrels Pack Volume 1 - Free Version/
+    theme: Contenants
+  - pattern: Assets/project/3D model Pack Baskets/
+    theme: Contenants
+  - pattern: /Barrel
+    theme: Contenants
+  - pattern: /Barel
+    theme: Contenants
+  - pattern: /Box_
+    theme: Contenants
+  - pattern: /Crate
+    theme: Contenants
+  - pattern: /Bucket
+    theme: Contenants
+  - pattern: /Trunk
+    theme: Contenants
+  - pattern: Hamlet_BarrelsBaskets
+    theme: Contenants
+  - pattern: Prop_CratesSacks
+    theme: Contenants
+  - pattern: Assets/MedievalTavernPack/Prefabs/Furniture/
+    theme: Mobilier
+  - pattern: Assets/RawWoodenFurnitureFree/
+    theme: Mobilier
+  - pattern: Assets/RainFall BenchAsset/
+    theme: Mobilier
+  - pattern: Assets/Gardening_Tools_Pack_26_PBR_objects/
+    theme: Outils et forge
+  - pattern: Assets/Project1/
+    theme: Outils et forge
+  - pattern: /Axe
+    theme: Outils et forge
+  - pattern: /Hammer
+    theme: Outils et forge
+  - pattern: /Pickaxe
+    theme: Outils et forge
+  - pattern: /Pitchfork
+    theme: Outils et forge
+  - pattern: /Rake
+    theme: Outils et forge
+  - pattern: /Fence
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: Palisade
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: Assets/Prefabs/Props/Paths/
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: /Ladder_
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: /Scaffold_
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: /Wooden_Plank
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: /PlanksPile
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: /Rope
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: /Wooden Sign
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: Prop_Firewood
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
+  - pattern: /SM_Grass
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: /Dandelion
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: /LongGrass
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: /Small Leaves
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: GlowMushrooms
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: MushroomTree
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: Assets/Prefabs/Vegetation/
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: Assets/Prefabs/Trees/
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: Assets/Prefabs/Plants/
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: Assets/AssetsStore/TerrainSampleAssets/
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: Assets/AssetsStore/3D_Sci-fi_ET_plants_ed_02/
+    theme: "V\xE9g\xE9tation et arbres"
+  - pattern: Assets/Dzeruza/
+    theme: Nature et roches
+  - pattern: Assets/Dnk_Dev/
+    theme: Nature et roches
+  - pattern: Assets/RockFREE/
+    theme: Nature et roches
+  - pattern: Assets/AssetsStore/Rocks and Boulders 2/
+    theme: Nature et roches
+  - pattern: Assets/AssetsStore/JC_StylizedRocks_Lite/
+    theme: Nature et roches
+  - pattern: Assets/AssetsStore/RockBlobs/
+    theme: Nature et roches
+  - pattern: Assets/AssetsStore/IgniteCoders/
+    theme: Nature et roches
+  - pattern: Assets/Prefabs/Rocks/
+    theme: Nature et roches
+  - pattern: Assets/Prefabs/Props/Nature/
+    theme: Nature et roches
+  - pattern: Assets/Prefabs/Water/
+    theme: Nature et roches
+  - pattern: /Rock
+    theme: Nature et roches
+  - pattern: /Small Stone
+    theme: Nature et roches
+  - pattern: /CrystalCluster
+    theme: Nature et roches
+  - pattern: Assets/Prefabs/Props/Rustic/
+    theme: Props rustiques
+  - pattern: Assets/Easy3D/
+    theme: Props rustiques
+  packs:
+  - folder: Assets/3D Game Kit Clay Pot
+    label: 3D Game Kit Clay Pot
+  - folder: Assets/APOO_GLB_bottle
+    label: APOO bottles
+  - folder: Assets/Alstra Infinite
+    label: Alstra Tool Set PolyPack
+  - folder: Assets/Ata Khani
+    label: Ata Khani Sewer Props
+  - folder: Assets/Crates And Barrels Pack Volume 1 - Free Version
+    label: Crates And Barrels
+  - folder: Assets/Dnk_Dev
+    label: Dnk_Dev RockPack
+  - folder: Assets/Dzeruza
+    label: Dzeruza CliffStonePackL
+  - folder: Assets/Easy3D
+    label: Easy3D Stylized Farm
+  - folder: Assets/Gardening_Tools_Pack_26_PBR_objects
+    label: Gardening Tools
+  - folder: Assets/LowPolyMedievalPropsLite
+    label: LowPolyMedievalPropsLite
+  - folder: Assets/MedievalTavernPack
+    label: MedievalTavernPack
+  - folder: Assets/Project1
+    label: Blacksmith's Tools
+  - folder: Assets/RPG MEDIEVAL PROPS
+    label: RPG MEDIEVAL PROPS
+  - folder: Assets/RainFall BenchAsset
+    label: RainFall BenchAsset
+  - folder: Assets/RawWoodenFurnitureFree
+    label: RawWoodenFurnitureFree
+  - folder: Assets/RockFREE
+    label: RockFREE
+  - folder: Assets/ithappy
+    label: ithappy Weapons FREE
+  - folder: Assets/project
+    label: 3D model Pack Baskets
+  - folder: Assets/AssetsStore/3D_Sci-fi_ET_plants_ed_02
+    label: Sci-fi ET plants
+  - folder: Assets/AssetsStore/ArvisMag_Assets
+    label: ArvisMag SpaceShuttle
+  - folder: Assets/AssetsStore/Blink
+    label: Blink animals
+  - folder: Assets/AssetsStore/Cartoon Animal Pack 01
+    label: Cartoon Animal Pack 01
+  - folder: Assets/AssetsStore/Columns ancient  ruins
+    label: Columns ancient ruins
+  - folder: Assets/AssetsStore/FreeAnimatedSpaceMan
+    label: FreeAnimatedSpaceMan
+  - folder: Assets/AssetsStore/IgniteCoders
+    label: IgniteCoders Water
+  - folder: Assets/AssetsStore/JC_StylizedRocks_Lite
+    label: JC_StylizedRocks_Lite
+  - folder: Assets/AssetsStore/Megapoly.Art
+    label: Megapoly Vintage Controls
+  - folder: Assets/AssetsStore/Rabbits
+    label: Rabbits
+  - folder: Assets/AssetsStore/RockBlobs
+    label: RockBlobs
+  - folder: Assets/AssetsStore/Rocks and Boulders 2
+    label: Rocks and Boulders 2
+  - folder: Assets/AssetsStore/Sci-Fi Styled Modular Pack
+    label: Sci-Fi Styled Modular Pack
+  - folder: Assets/AssetsStore/TerrainSampleAssets
+    label: TerrainSampleAssets
+  - folder: Assets/UnityTechnologies/ParticlePack
+    label: Unity ParticlePack
+  - folder: Assets/URP GanzSe Free Modular Character Pack
+    label: GanzSe Modular Character
+  - folder: Assets/JC_StylizedModularCharacters
+    label: JC Stylized Characters
+  - folder: Assets/Models/Props
+    label: Claudius (Models/Props)
+  - folder: Assets/Models/Vegetation
+    label: Claudius (Models/Vegetation)
+  - folder: Assets/Models/Buildings
+    label: Claudius (Models/Buildings)
+  excludes:
+  - /HD RENDER PIPELINE/
+  - /HDRP/
+  - /Built_in_RP/
+  - /Prefabs_HDRP/
+  - Assets/Prefabs/Buildings/ORIGINAL/
+  - Assets/_Recovery/
+  - Assets/_UALImport/
+  - Assets/Prefabs/StaminaBar
+  - Assets/Materials/
+  hidden:
+  - pattern: Assets/AssetsStore/RockBlobs/
+    reason: "FBX bruts sans prefab, \xE0 l'\xE9chelle d'import (jusqu'\xE0 121 m
+      de large) et en mat\xE9riau Built-in (rose)"
+  - pattern: Assets/AssetsStore/Sci-Fi Styled Modular Pack/Prefabs/Decorative elements/floor_corner_ornament.prefab
+    reason: "asset cass\xE9 : 2 mat\xE9riaux pour 1 sous-maillage, erreur console
+      \xAB Material count ... higher than sub mesh count \xBB d\xE8s qu'il est affich\xE9"
+  modelRoots:
+  - Assets/AssetsStore/Blink
+  - Assets/AssetsStore/Rabbits
+  - Assets/AssetsStore/RockBlobs
+  aisleLength: 110
+  aisleGap: 7
+  minCell: 1.2
+  smallSize: 0.5
+  smallMinCell: 0.6
+  plinthHeight: 0.9
+  labelMinHeight: 0.03
+  labelMaxHeight: 0.4
+  cellPadding: 0.35
+  packGap: 2.5
+  iconColumns: 12
+  markStatic: 1
+  disableBehaviours: 1
+  labelCullHeight: 0.012

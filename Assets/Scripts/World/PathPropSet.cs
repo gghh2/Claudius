@@ -10,7 +10,8 @@ using UnityEngine;
 public class PathPropSet : ScriptableObject
 {
     public const int Stride = 44;           // ushort prefab, byte flags, byte story, 3 + 4 + 3 floats
-    public const byte FlagSolid = 1;        // keeps the prefab's colliders (spawned near the player)
+    public const byte FlagSolid = 1;        // keeps the prefab's colliders (or its fitted box) near the player
+    public const byte FlagHand = 2;         // written from the hand layer (handProps), not by a placer
     public const byte NoStory = 0;          // story byte of an ordinary prop (not part of a roadside vignette)
 
     [System.Serializable]
@@ -22,8 +23,72 @@ public class PathPropSet : ScriptableObject
     }
 
     public List<GameObject> prefabs = new List<GameObject>();
+
+    /// <summary>
+    /// Collider box (prefab root space, as drawn: LOD0, "_Collider" proxies left out) for a prefab that a roadside
+    /// vignette marks solid but that has no collider of its own (third-party logs, benches, rocks: their packs are not
+    /// versioned, so the collider lives here). Parallel to <see cref="prefabs"/>; size zero = none.
+    /// </summary>
+    [System.Serializable]
+    public struct ColliderBox
+    {
+        public Vector3 center;
+        public Vector3 size;
+        public bool IsSet => size.x > 0f && size.y > 0f && size.z > 0f;
+    }
+
+    public List<ColliderBox> colliderBoxes = new List<ColliderBox>();
+
+    /// <summary>The fitted box of a prefab without colliders (false: none stored).</summary>
+    public bool TryGetColliderBox(int prefab, out ColliderBox box)
+    {
+        box = default;
+        if (colliderBoxes == null || prefab < 0 || prefab >= colliderBoxes.Count) return false;
+        box = colliderBoxes[prefab];
+        return box.IsSet;
+    }
     public List<Chunk> chunks = new List<Chunk>();
     [HideInInspector] public byte[] data = new byte[0];
+
+    // ---------------------------------------------------------------- hand layer (editor: Tools/Claudius/World/Éditer les props)
+    // Zones tuned by hand. The placers overwrite prefabs / chunks / data but leave these two lists alone, then re-apply
+    // them (PropHandLayer.Apply): every placer prop inside a region is dropped and every hand prop is added, flagged
+    // FlagHand. So hand edits survive a re-run of Dress Paths or of the hamlet dressing.
+
+    /// <summary>A zone owned by hand (flat circle): the placers' props inside it are dropped.</summary>
+    [System.Serializable]
+    public struct HandRegion
+    {
+        public Vector3 center;
+        public float radius;
+        public bool Contains(Vector3 p)
+        {
+            float dx = p.x - center.x, dz = p.z - center.z;
+            return dx * dx + dz * dz <= radius * radius;
+        }
+    }
+
+    /// <summary>One prop placed or tuned by hand (a prefab reference, not an index: the placers rebuild the prefab list).</summary>
+    [System.Serializable]
+    public struct HandProp
+    {
+        public GameObject prefab;
+        public byte flags;      // FlagSolid or 0 (FlagHand is added when written)
+        public byte story;
+        public Vector3 position;
+        public Quaternion rotation;
+        public Vector3 scale;
+    }
+
+    public List<HandRegion> handRegions = new List<HandRegion>();
+    [HideInInspector] public List<HandProp> handProps = new List<HandProp>();
+
+    public bool InHandRegion(Vector3 p)
+    {
+        if (handRegions == null) return false;
+        foreach (HandRegion r in handRegions) if (r.Contains(p)) return true;
+        return false;
+    }
 
     public int InstanceCount => data.Length / Stride;
 

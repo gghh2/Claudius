@@ -343,9 +343,20 @@ namespace Claudius.EditorTools.Paths
                 list.Add(new Anchor
                 {
                     position = pos, forward = along, side = new Vector3(along.z, 0f, -along.x),
-                    baseY = Mathf.Max(bank, sampler.WaterLevel + 0.15f), forest = mid.forest, hamlet = -1, span = length
+                    baseY = DeckBase(path[start - 1].position.y, path[k].position.y), forest = mid.forest, hamlet = -1, span = length
                 });
             }
+        }
+
+        /// <summary>
+        /// Ford deck height (centre of the logs). From the lower bank, so the deck end there is a step the player's
+        /// CharacterController climbs (stepOffset 0.3; half-log deck top = centre + ~0.2), never under the higher bank
+        /// by more than the ground's own rise; always clear of the water.
+        /// </summary>
+        float DeckBase(float bankA, float bankB)
+        {
+            float low = Mathf.Min(bankA, bankB), high = Mathf.Max(bankA, bankB);
+            return Mathf.Max(Mathf.Min(high, low + 0.05f), sampler.WaterLevel + 0.15f);
         }
 
         void JunctionAnchors(PathVignetteSet.Vignette v, List<Anchor> list)

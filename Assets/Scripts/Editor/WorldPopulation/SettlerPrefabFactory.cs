@@ -148,7 +148,7 @@ namespace Claudius.EditorTools.WorldPopulation
             switch (asset)
             {
                 case "SettlerHut_Stilts": return 3.3f;   // back eave 3.45, front eave 3.55 (porch roof)
-                case "SettlerShelter_Tin": return 2.35f; // awning low edge 2.5, back eave 2.6
+                case "SettlerShelter_Tin": return 2.2f;  // wooden shelter (name kept for the GUIDs): porch eave underside ~2.3, back eave ~2.4
                 case "SettlerHut_Round": return 2.4f;    // thatch skirt 2.5-2.62
                 default: return float.MaxValue;
             }

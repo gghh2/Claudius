@@ -54,7 +54,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: -6850931678999012755, guid: 313b0314d165e80448e000d4339b6d21, type: 2}
+  m_Mesh: {fileID: -8083304640102534550, guid: 313b0314d165e80448e000d4339b6d21, type: 2}
 --- !u!114 &8012437687418603589
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -77,7 +77,6 @@ GameObject:
   m_Component:
   - component: {fileID: 3613302000395645826}
   - component: {fileID: 4846977693156552160}
-  - component: {fileID: 8477412564025115176}
   m_Layer: 0
   m_Name: SettlerShelter_Tin
   m_TagString: Untagged
@@ -117,23 +116,6 @@ MonoBehaviour:
   capacity: 2
   hamlet: {fileID: 0}
   zoneId: 
---- !u!114 &8477412564025115176
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7645938847018706317}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 17e98e9d7681dc14981f573ab3bcb179, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HouseWindowGlow
-  glow: {r: 1, g: 0.62, b: 0.3, a: 1}
-  intensity: 2.5
-  homeRadius: 10
-  maxCameraDistance: 180
-  interval: 2
 --- !u!1001 &2541380632642939437
 PrefabInstance:
   m_ObjectHideFlags: 0

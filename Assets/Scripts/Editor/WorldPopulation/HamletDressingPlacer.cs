@@ -20,6 +20,14 @@ namespace Claudius.EditorTools.WorldPopulation
         const string SetFolder = "Assets/Settings/Hamlets";
         const string SetPath = SetFolder + "/HamletPropSet.asset";
         const string PrefabDir = "Assets/Prefabs/Props/Rustic/";
+        // Props taken from packs, by prefab name (the rest is in PrefabDir). A pack absent on this machine: the prop is skipped.
+        static readonly Dictionary<string, string> PackPrefabs = new Dictionary<string, string>
+        {
+            { "Prefab_SmallBarrel_color01", "Assets/Crates And Barrels Pack Volume 1 - Free Version/Prefabs/Prefab_SmallBarrel_color01.prefab" },
+            { "Prefab_SmallCrate01_color01", "Assets/Crates And Barrels Pack Volume 1 - Free Version/Prefabs/Prefab_SmallCrate01_color01.prefab" },
+            { "Prefab_SmallCrate02_color01", "Assets/Crates And Barrels Pack Volume 1 - Free Version/Prefabs/Prefab_SmallCrate02_color01.prefab" },
+            { "Prefab_BigBarrel_color01", "Assets/Crates And Barrels Pack Volume 1 - Free Version/Prefabs/Prefab_BigBarrel_color01.prefab" },
+        };
         const string RootName = "HamletDressing";
         const string RendererName = "HamletProps";
         const float WaterLevel = 1.5f;
@@ -210,9 +218,34 @@ namespace Claudius.EditorTools.WorldPopulation
                 {
                     w.y = Height(w.x, w.z) - 0.03f;
                     AddData(wood ? "Prop_Firewood" : "Hamlet_BarrelsBaskets", w, rot, Vector3.one, true);
+                    // own generator, seeded by the spot: the rest of the dressing keeps the layout it had before the extras
+                    if (!wood) FoodExtras(w, rot, half, t, new System.Random(Mathf.RoundToInt(w.x * 73.1f) ^ Mathf.RoundToInt(w.z * 191.7f)));
                 }
             }
             return n;
+        }
+
+        // Two or three more barrels and crates along the wall, on both sides of a food corner. Which ones show
+        // depends on the food stores (HamletStoresDisplay.FoodExtras: some from « medium », the rest when full).
+        static void FoodExtras(Vector3 corner, Quaternion rot, Vector3 cornerHalf, Transform house, System.Random rnd)
+        {
+            HamletStoresDisplay.FoodExtra[] all = HamletStoresDisplay.FoodExtras;
+            int count = 2 + rnd.Next(2);
+            int first = rnd.Next(all.Length);
+            float[] reach = { cornerHalf.x + 0.08f, cornerHalf.x + 0.08f };    // free length used on each side (-x, +x)
+            for (int i = 0; i < count; i++)
+            {
+                HamletStoresDisplay.FoodExtra e = all[(first + i) % all.Length];
+                if (LoadOptional(e.prefab) == null) continue;
+                int side = i % 2;
+                float along = reach[side] + e.half.x;
+                Vector3 p = corner + rot * new Vector3((side == 0 ? -1f : 1f) * along, 0f, Range(rnd, -0.08f, 0.08f));
+                Quaternion r = rot * Quaternion.Euler(0f, Range(rnd, -25f, 25f), 0f);
+                if (Height(p.x, p.z) < WaterLevel + 0.1f || !Free(p, e.half * 0.9f, r, house)) continue;
+                p.y = MinHeight(p, r, e.half) - 0.03f;
+                AddData(e.prefab, p, r, Vector3.one, false);   // pack props carry no collider: the solid corner beside them blocks
+                reach[side] = along + e.half.x + 0.06f;
+            }
         }
 
         static string Kind(GameObject house)
@@ -349,6 +382,15 @@ namespace Claudius.EditorTools.WorldPopulation
             PathPropSet.Write(buffer, index, solid ? PathPropSet.FlagSolid : (byte)0, p, r, s);
         }
 
+        /// <summary>A pack prop, or null when its pack is not on this machine (said once).</summary>
+        static GameObject LoadOptional(string name)
+        {
+            bool known = cache.ContainsKey(name);
+            GameObject go = Load(name);
+            if (go == null && !known) Debug.LogWarning("[Hamlet] Pack prop absent on this machine, skipped: " + name);
+            return go;
+        }
+
         static Vector3 Position(int index)
         {
             int o = index * PathPropSet.Stride;
@@ -364,6 +406,9 @@ namespace Claudius.EditorTools.WorldPopulation
             set.prefabs = new List<GameObject>(setPrefabs);
             set.chunks = chunks;
             set.data = buffer.ToArray();
+            // Zones tuned by hand (Éditer les props) win over the placer: its props there dropped, the hand props added.
+            string hand = PropHandLayer.Apply(set);
+            if (hand != null) Debug.Log("[Hamlet] " + hand);
             EditorUtility.SetDirty(set);
             AssetDatabase.SaveAssets();
 
@@ -411,8 +456,10 @@ namespace Claudius.EditorTools.WorldPopulation
             GameObject go;
             if (!cache.TryGetValue(name, out go) || go == null)
             {
-                go = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabDir + name + ".prefab");
-                if (go == null) Debug.LogError("[Hamlet] Missing prefab " + name);
+                string packPath;
+                bool pack = PackPrefabs.TryGetValue(name, out packPath);
+                go = AssetDatabase.LoadAssetAtPath<GameObject>(pack ? packPath : PrefabDir + name + ".prefab");
+                if (go == null && !pack) Debug.LogError("[Hamlet] Missing prefab " + name);
                 cache[name] = go;
             }
             return go;

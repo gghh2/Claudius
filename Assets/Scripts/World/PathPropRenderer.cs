@@ -53,10 +53,14 @@ public class PathPropRenderer : MonoBehaviour
     readonly Dictionary<Material, Material> instancedMaterials = new Dictionary<Material, Material>();
     readonly Plane[] planes = new Plane[6];
     PathPropSet built;
+    byte[] builtData;   // the set's data array when built: a new array (placer, hand edit, undo) means rebuild
 
     // Per-instance part scales (SetPartScale), re-applied after every Build.
     readonly Dictionary<long, Vector3> partScales = new Dictionary<long, Vector3>();
     readonly List<string> partScaleNames = new List<string>();
+
+    // Whole instances hidden at run time (SetInstanceHidden: a stick picked up), re-applied after every Build.
+    readonly HashSet<int> hiddenInstances = new HashSet<int>();
 
     // Colliders (Play mode)
     readonly Dictionary<int, GameObject> activeColliders = new Dictionary<int, GameObject>();
@@ -90,6 +94,7 @@ public class PathPropRenderer : MonoBehaviour
         parts.Clear();
         chunks.Clear();
         built = set;
+        builtData = set != null ? set.data : null;
         if (set == null || set.data == null || set.data.Length == 0) return;
 
         // Renderable parts of every prefab (LOD 0 only).
@@ -152,6 +157,70 @@ public class PathPropRenderer : MonoBehaviour
             chunks.Add(data);
         }
         foreach (var kv in partScales) ApplyPartScale((int)(kv.Key >> 16), partScaleNames[(int)(kv.Key & 0xFFFF)], kv.Value);
+        foreach (int i in hiddenInstances) ApplyInstanceHidden(i, true);
+    }
+
+    // ------------------------------------------------------------------ per-instance hide
+
+    /// <summary>
+    /// Hides (or shows again) the whole instance <paramref name="instance"/>: drawn with a zero scale,
+    /// no collider. Kept across rebuilds; not saved here (the owner re-applies its state, e.g.
+    /// <c>GatherNodes</c> for the sticks picked up). False if there is no such instance.
+    /// </summary>
+    public bool SetInstanceHidden(int instance, bool hidden)
+    {
+        if (set == null || instance < 0 || instance >= set.InstanceCount) return false;
+        if (built != set) Build();
+        if (hidden ? !hiddenInstances.Add(instance) : !hiddenInstances.Remove(instance)) return true;   // no change
+        if (hidden && activeColliders.TryGetValue(instance, out GameObject collider)) collider.SetActive(false);   // released at the next update
+        return ApplyInstanceHidden(instance, hidden);
+    }
+
+    public bool IsInstanceHidden(int instance) => hiddenInstances.Contains(instance);
+
+    public int HiddenCount => hiddenInstances.Count;
+
+    /// <summary>Shows every hidden instance again (the editor, before the set is rewritten: indices change).</summary>
+    public void ClearHiddenInstances()
+    {
+        if (hiddenInstances.Count == 0) return;
+        hiddenInstances.Clear();
+        Build();
+    }
+
+    bool ApplyInstanceHidden(int instance, bool hidden)
+    {
+        if (!SlotOf(instance, out int chunk, out int slot)) return false;
+        PathPropSet.Instance inst = set.Get(instance);
+        Matrix4x4 root = hidden ? Matrix4x4.TRS(inst.position, Quaternion.identity, Vector3.zero) : inst.Matrix;
+        for (int p = 0; p < parts.Count; p++)
+        {
+            if (parts[p].prefab != inst.prefab) continue;
+            if (!chunks[chunk].byPart.TryGetValue(p, out Group g) || slot >= g.matrices.Length) continue;
+            g.matrices[slot] = root * parts[p].local;
+        }
+        if (!hidden)   // shown again: its own part scales come back
+            foreach (var kv in partScales)
+                if ((int)(kv.Key >> 16) == instance) ApplyPartScale(instance, partScaleNames[(int)(kv.Key & 0xFFFF)], kv.Value);
+        return true;
+    }
+
+    /// <summary>Chunk of the instance and its slot in that chunk's groups (its rank among the same prefab).</summary>
+    bool SlotOf(int instance, out int chunk, out int slot)
+    {
+        chunk = -1;
+        slot = 0;
+        if (set == null || instance < 0 || instance >= set.InstanceCount) return false;
+        int prefab = set.Get(instance).prefab;
+        for (int c = 0; c < set.chunks.Count; c++)
+        {
+            PathPropSet.Chunk ch = set.chunks[c];
+            if (instance < ch.start || instance >= ch.start + ch.count) continue;
+            chunk = c;
+            for (int i = ch.start; i < instance; i++) if (set.Get(i).prefab == prefab) slot++;
+            break;
+        }
+        return chunk >= 0 && chunk < chunks.Count;
     }
 
     // ------------------------------------------------------------------ per-instance part scale
@@ -199,18 +268,9 @@ public class PathPropRenderer : MonoBehaviour
 
     bool ApplyPartScale(int instance, string partName, Vector3 scale)
     {
-        if (set == null || instance >= set.InstanceCount) return false;
+        if (hiddenInstances.Contains(instance)) return true;   // re-applied when it is shown again
+        if (!SlotOf(instance, out int chunk, out int slot)) return false;
         PathPropSet.Instance inst = set.Get(instance);
-        int chunk = -1, slot = 0;
-        for (int c = 0; c < set.chunks.Count; c++)
-        {
-            PathPropSet.Chunk ch = set.chunks[c];
-            if (instance < ch.start || instance >= ch.start + ch.count) continue;
-            chunk = c;
-            for (int i = ch.start; i < instance; i++) if (set.Get(i).prefab == inst.prefab) slot++;
-            break;
-        }
-        if (chunk < 0 || chunk >= chunks.Count) return false;
 
         // Pivot: bottom centre of the whole part, in prefab space.
         bool found = false;
@@ -284,7 +344,7 @@ public class PathPropRenderer : MonoBehaviour
 
     void Draw(ScriptableRenderContext context, Camera cam)
     {
-        if (built != set) Build();
+        if (built != set || (set != null && !ReferenceEquals(builtData, set.data))) Build();
         if (chunks.Count == 0 || cam == null) return;
         if (cam.cameraType != CameraType.Game && cam.cameraType != CameraType.SceneView) return;
         GeometryUtility.CalculateFrustumPlanes(cam, planes);
@@ -339,7 +399,7 @@ public class PathPropRenderer : MonoBehaviour
             for (int i = c.start; i < c.start + c.count; i++)
             {
                 PathPropSet.Instance inst = set.Get(i);
-                if (!inst.Solid || (inst.position - at).sqrMagnitude > r2) continue;
+                if (!inst.Solid || (inst.position - at).sqrMagnitude > r2 || hiddenInstances.Contains(i)) continue;
                 wanted.Add(i);
                 if (activeColliders.ContainsKey(i)) continue;
                 GameObject go = TakeCollider(inst.prefab);
@@ -379,6 +439,13 @@ public class PathPropRenderer : MonoBehaviour
             foreach (LODGroup l in template.GetComponentsInChildren<LODGroup>(true)) DestroyImmediate(l);
             foreach (Renderer r in template.GetComponentsInChildren<Renderer>(true)) DestroyImmediate(r);
             foreach (MonoBehaviour b in template.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(b);
+            // No collider in the prefab (a third-party log or bench a vignette marks solid): the box fitted at dress time.
+            if (template.GetComponentInChildren<Collider>(true) == null && set.TryGetColliderBox(prefab, out PathPropSet.ColliderBox box))
+            {
+                var bc = template.AddComponent<BoxCollider>();
+                bc.center = box.center;
+                bc.size = box.size;
+            }
             colliderTemplates[prefab] = template;
         }
         return Instantiate(template, colliderRoot);

@@ -10,7 +10,6 @@ GameObject:
   m_Component:
   - component: {fileID: 3981498454722312041}
   - component: {fileID: 7288985921683129647}
-  - component: {fileID: 258281622775936132}
   m_Layer: 0
   m_Name: SettlerHut_Stilts
   m_TagString: Untagged
@@ -50,23 +49,6 @@ MonoBehaviour:
   capacity: 2
   hamlet: {fileID: 0}
   zoneId: 
---- !u!114 &258281622775936132
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 833368814014968040}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 17e98e9d7681dc14981f573ab3bcb179, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HouseWindowGlow
-  glow: {r: 1, g: 0.62, b: 0.3, a: 1}
-  intensity: 2.5
-  homeRadius: 10
-  maxCameraDistance: 180
-  interval: 2
 --- !u!1 &2649313275454918192
 GameObject:
   m_ObjectHideFlags: 0
@@ -121,7 +103,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: 90385783477186699, guid: 28f77e79b5103254d9a1e510ea411d79, type: 2}
+  m_Mesh: {fileID: 6933363807039934659, guid: 28f77e79b5103254d9a1e510ea411d79, type: 2}
 --- !u!114 &2776661092422678969
 MonoBehaviour:
   m_ObjectHideFlags: 0

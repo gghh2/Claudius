@@ -14,6 +14,7 @@ namespace Claudius.EditorTools.Paths
         readonly List<GameObject> prefabs = new List<GameObject>();
         readonly Dictionary<GameObject, int> prefabIndex = new Dictionary<GameObject, int>();
         readonly Dictionary<GameObject, bool> hasCollider = new Dictionary<GameObject, bool>();
+        readonly Dictionary<int, PathPropSet.ColliderBox> boxes = new Dictionary<int, PathPropSet.ColliderBox>();
         readonly Dictionary<long, List<PathPropSet.Instance>> cells = new Dictionary<long, List<PathPropSet.Instance>>();
 
         public int Count { get; private set; }
@@ -33,7 +34,20 @@ namespace Claudius.EditorTools.Paths
                 prefabIndex[prefab] = index;
                 hasCollider[prefab] = prefab.GetComponentInChildren<Collider>(true) != null;
             }
+            // Ordinary dressing: solid only through the prefab's own colliders. A vignette piece marked solid without any
+            // (third-party logs, benches: BUG-20261214-195924, the footbridge you walked through) gets a fitted box.
             bool keep = solid && hasCollider[prefab];
+            if (solid && !keep && story != PathPropSet.NoStory)
+            {
+                if (!boxes.ContainsKey(index))
+                {
+                    Bounds b;
+                    boxes[index] = PathColliderBox.Fit(prefab, out b)
+                        ? new PathPropSet.ColliderBox { center = b.center, size = b.size }
+                        : default(PathPropSet.ColliderBox);
+                }
+                keep = boxes[index].IsSet;
+            }
             long key = PathSectionSampler.Key(Mathf.FloorToInt(position.x / chunkSize), Mathf.FloorToInt(position.z / chunkSize));
             List<PathPropSet.Instance> list;
             if (!cells.TryGetValue(key, out list)) cells[key] = list = new List<PathPropSet.Instance>();
@@ -87,6 +101,9 @@ namespace Claudius.EditorTools.Paths
                 AssetDatabase.CreateAsset(set, assetPath);
             }
             set.prefabs = new List<GameObject>(prefabs);
+            set.colliderBoxes = new List<PathPropSet.ColliderBox>(prefabs.Count);
+            for (int i = 0; i < prefabs.Count; i++)
+                set.colliderBoxes.Add(boxes.TryGetValue(i, out PathPropSet.ColliderBox box) ? box : default(PathPropSet.ColliderBox));
             set.chunks = new List<PathPropSet.Chunk>();
             var buffer = new List<byte>(Count * PathPropSet.Stride);
             int start = 0;

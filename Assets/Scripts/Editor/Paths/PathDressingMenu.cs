@@ -145,6 +145,9 @@ namespace Claudius.EditorTools.Paths
             {
                 // Extended (or all) trails: one data asset drawn with GPU instancing instead of scene objects.
                 PathPropSet set = data.Save(s.propSetPath);
+                // Zones tuned by hand (Éditer les props) win over the placers: theirs dropped, the hand props added.
+                string hand = PropHandLayer.Apply(set);
+                if (hand != null) report.AppendLine("  " + hand);
                 var renderer = root.AddComponent<PathPropRenderer>();
                 renderer.set = set;
                 renderer.drawDistance = s.dataDrawDistance;

@@ -7,15 +7,60 @@ namespace Claudius.EditorTools.WorldPopulation
 {
     /// <summary>
     /// Builds the village campfire prefab (the project has no fire asset):
-    /// stone ring, crossed logs, the shared procedural fire (<see cref="FireVfxFactory"/>),
+    /// ring of real stones (RealStone_*), leaning branches (RealStick_*), the shared procedural fire (<see cref="FireVfxFactory"/>),
     /// empty crackle AudioSource, small collider, and the <see cref="Campfire"/>
     /// component. Built once; edit the prefab freely afterwards, or rebuild it from the menu.
+    /// <see cref="Redress"/> only swaps the stones and the logs of the existing prefab: the fire, the
+    /// light, the sound, the collider and the component keep whatever was tuned by hand.
     /// </summary>
     public static class CampfirePrefabFactory
     {
         const string Folder = "Assets/Prefabs/World/Campfire";
         const string PrefabPath = Folder + "/Campfire.prefab";
-        const string StonePath = "Assets/AssetsStore/Columns ancient  ruins/Prefab/stone cube 1.prefab";
+        const string NatureFolder = "Assets/Prefabs/Props/Nature/";
+        const int StoneModels = 6, StickModels = 9;   // RealStone_1..6, RealStick_1..9
+        const float RingRadius = 0.8f;
+
+        [MenuItem("Tools/Claudius/World/Campfire - Redress Stones and Logs (keeps fire, light, collider)", priority = 61)]
+        static void RedressMenu() { Debug.Log("[WorldPop] " + Redress()); }
+
+        /// <summary>
+        /// Replaces the Stone_* and Log_* children of the existing prefab by the current dressing, in
+        /// place: nothing else in the prefab is touched. Scene instances and the crafted campfire
+        /// (CraftingAssets) follow, as they are instances of this prefab.
+        /// </summary>
+        public static string Redress()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) == null) return "Campfire prefab missing: use Rebuild Campfire Prefab.";
+            Material logMat = FireVfxFactory.LitMaterial(Folder, "Campfire_Logs", new Color(0.23f, 0.14f, 0.08f));
+            GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            try
+            {
+                int removed = 0;
+                for (int i = root.transform.childCount - 1; i >= 0; i--)
+                {
+                    Transform child = root.transform.GetChild(i);
+                    if (!child.name.StartsWith("Stone_") && !child.name.StartsWith("Log_")) continue;
+                    Object.DestroyImmediate(child.gameObject);
+                    removed++;
+                }
+                AddStones(root.transform, root.scene);
+                AddLogs(root.transform, logMat, root.scene);
+                // Dressing first, as the factory builds it: the fire, light and sound keep their order after it.
+                int dressing = 0;
+                for (int i = 0; i < root.transform.childCount; i++)
+                {
+                    Transform child = root.transform.GetChild(i);
+                    if (child.name.StartsWith("Stone_") || child.name.StartsWith("Log_")) child.SetSiblingIndex(dressing++);
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+                return "Campfire redressed: " + removed + " old pieces removed, " + dressing + " placed (" + PrefabPath + ").";
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
 
         [MenuItem("Tools/Claudius/World/Rebuild Campfire Prefab", priority = 60)]
         static void RebuildMenu()
@@ -49,7 +94,7 @@ namespace Claudius.EditorTools.WorldPopulation
                 collider.center = new Vector3(0f, 0.6f, 0f);
 
                 AddStones(root.transform, preview);
-                AddLogs(root.transform, logMat);
+                AddLogs(root.transform, logMat, preview);
 
                 FireVfxFactory.Fire fire = FireVfxFactory.Build(root.transform, Vector3.zero, FireVfxFactory.Style.Campfire);
                 Light light = FireVfxFactory.FireLight(root.transform, new Vector3(0f, 0.8f, 0f), 11f, 2.2f);
@@ -66,40 +111,106 @@ namespace Claudius.EditorTools.WorldPopulation
             }
         }
 
+        /// <summary>Ring of nine real stones, each fitted to a hand-carried size and half sunk.</summary>
         static void AddStones(Transform parent, Scene scene)
         {
-            var stone = AssetDatabase.LoadAssetAtPath<GameObject>(StonePath);
             const int count = 9;
             for (int i = 0; i < count; i++)
             {
                 float a = i * Mathf.PI * 2f / count;
+                var stone = AssetDatabase.LoadAssetAtPath<GameObject>(NatureFolder + "RealStone_" + (i % StoneModels + 1) + ".prefab");
                 GameObject s = stone != null
                     ? (GameObject)PrefabUtility.InstantiatePrefab(stone, scene)
                     : GameObject.CreatePrimitive(PrimitiveType.Cube);
                 s.name = "Stone_" + (i + 1);
                 FireVfxFactory.Adopt(s, parent);
-                s.transform.localPosition = new Vector3(Mathf.Cos(a) * 0.8f, -0.05f, Mathf.Sin(a) * 0.8f);
-                s.transform.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg + 90f + (i % 3) * 17f, 0f);
-                s.transform.localScale = Vector3.one * (stone != null ? 0.22f + (i % 2) * 0.04f : 0.3f);
-                foreach (Collider c in s.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+                s.transform.localPosition = Vector3.zero;
+                s.transform.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg + 90f + (i % 3) * 37f, 0f);
+                s.transform.localScale = Vector3.one;
+                float width = 0.38f + (i % 3) * 0.05f;   // 38 to 48 cm across
+                Bounds b = LocalBounds(s, parent);
+                float largest = Mathf.Max(b.size.x, b.size.z, 1e-4f);
+                float k = stone != null ? width / largest : 0.3f;
+                s.transform.localScale = Vector3.one * k;
+                // Centre of the footprint on the ring, a third of the height in the ground.
+                Vector3 centre = b.center * k;
+                float sink = stone != null ? b.size.y * k * 0.3f : 0.05f;
+                s.transform.localPosition = new Vector3(Mathf.Cos(a) * RingRadius - centre.x, -(b.min.y * k) - sink, Mathf.Sin(a) * RingRadius - centre.z);
+                NoPhysics(s);
             }
         }
 
-        static void AddLogs(Transform parent, Material mat)
+        /// <summary>Four branches leaning to the centre (teepee), same pose as the former cylinders.</summary>
+        static void AddLogs(Transform parent, Material fallback, Scene scene)
         {
+            const float length = 0.78f, thickness = 0.09f;
             for (int i = 0; i < 4; i++)
             {
-                GameObject log = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                Object.DestroyImmediate(log.GetComponent<Collider>());
-                log.name = "Log_" + (i + 1);
-                FireVfxFactory.Adopt(log, parent);
+                // The holder carries the teepee pose; its +Y is the axis of the log.
+                GameObject log = FireVfxFactory.Adopt(new GameObject("Log_" + (i + 1)), parent);
                 float yaw = i * 90f + 20f;
-                // Teepee: each log leans towards the center.
                 log.transform.localRotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(62f, 0f, 0f);
                 log.transform.localPosition = Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, 0.3f, -0.18f);
-                log.transform.localScale = new Vector3(0.11f, 0.38f, 0.11f);
-                log.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+                var stick = AssetDatabase.LoadAssetAtPath<GameObject>(NatureFolder + "RealStick_" + ((i * 2) % StickModels + 1) + ".prefab");
+                if (stick == null)
+                {
+                    GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    Object.DestroyImmediate(cylinder.GetComponent<Collider>());
+                    cylinder.name = "Wood";
+                    cylinder.transform.SetParent(log.transform, false);
+                    cylinder.transform.localScale = new Vector3(0.11f, length * 0.5f, 0.11f);
+                    cylinder.GetComponent<MeshRenderer>().sharedMaterial = fallback;
+                    continue;
+                }
+
+                var wood = (GameObject)PrefabUtility.InstantiatePrefab(stick, scene);
+                wood.name = "Wood";
+                wood.transform.SetParent(log.transform, false);
+                wood.transform.localPosition = Vector3.zero;
+                wood.transform.localScale = Vector3.one;
+                // Longest side of the branch along the holder's +Y.
+                wood.transform.localRotation = Quaternion.identity;
+                Bounds b = LocalBounds(wood, log.transform);
+                Quaternion turn = Quaternion.identity;
+                if (b.size.x >= b.size.y && b.size.x >= b.size.z) turn = Quaternion.Euler(0f, 0f, 90f);
+                else if (b.size.z >= b.size.y && b.size.z >= b.size.x) turn = Quaternion.Euler(-90f, 0f, 0f);
+                wood.transform.localRotation = turn;
+                b = LocalBounds(wood, log.transform);
+                float k = length / Mathf.Max(b.size.y, 1e-4f);
+                // A thin branch is thickened (sideways only) so it reads as firewood.
+                float side = Mathf.Max(b.size.x, b.size.z) * k;
+                float fat = side > 1e-4f ? Mathf.Clamp(thickness / side, 1f, 3f) : 1f;
+                // Sideways thickening is done on the holder axes X and Z: scale the holder, not the turned model.
+                log.transform.localScale = new Vector3(fat, 1f, fat);
+                wood.transform.localScale = Vector3.one * k;
+                wood.transform.localPosition = -(b.center * k);
+                NoPhysics(wood);
             }
+        }
+
+        /// <summary>Renderer bounds of <paramref name="go"/> in the space of <paramref name="space"/> (identity when it sits at its origin, unrotated).</summary>
+        static Bounds LocalBounds(GameObject go, Transform space)
+        {
+            var bounds = new Bounds();
+            bool any = false;
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                Bounds w = r.bounds;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = w.center + Vector3.Scale(w.extents, new Vector3((c & 1) == 0 ? -1f : 1f, (c & 2) == 0 ? -1f : 1f, (c & 4) == 0 ? -1f : 1f));
+                    Vector3 local = space.InverseTransformPoint(corner);
+                    if (!any) { bounds = new Bounds(local, Vector3.zero); any = true; } else bounds.Encapsulate(local);
+                }
+            }
+            return any ? bounds : new Bounds(Vector3.zero, Vector3.one * 0.3f);
+        }
+
+        /// <summary>Dressing only: the campfire keeps its single capsule collider.</summary>
+        static void NoPhysics(GameObject go)
+        {
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
         }
     }
 }

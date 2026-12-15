@@ -19,6 +19,8 @@ public class FlyerRenderer : System.IDisposable
     static readonly int AnimSpeed = Animator.StringToHash("Speed");
     static readonly int AnimPerched = Animator.StringToHash("Perched");
     static readonly int AnimTakeOff = Animator.StringToHash("TakeOff");
+    static readonly int AnimDive = Animator.StringToHash("Dive");
+    static readonly int AnimFold = Animator.StringToHash("Fold");
 
     static Mesh quad;
 
@@ -46,7 +48,7 @@ public class FlyerRenderer : System.IDisposable
         public Renderer[][] renderers;
         public bool[] flapShader;
         public bool[] wasPerched;
-        public bool hasFlap, hasFlapSpeed, hasSpeed, hasPerched, hasTakeOff;
+        public bool hasFlap, hasFlapSpeed, hasSpeed, hasPerched, hasTakeOff, hasDive, hasFold;
     }
 
     public FlyerRenderer(FlyingCreatureConfig config, int capacity, Transform poolParent)
@@ -254,6 +256,8 @@ public class FlyerRenderer : System.IDisposable
                     if (set.hasSpeed) a.SetFloat(AnimSpeed, b.velocity.magnitude);
                     if (set.hasPerched) a.SetBool(AnimPerched, perched);
                     if (set.hasTakeOff && set.wasPerched[i] && !perched) a.SetTrigger(AnimTakeOff);
+                    if (set.hasDive) a.SetBool(AnimDive, b.state == FlyerState.Diving);
+                    if (set.hasFold) a.SetFloat(AnimFold, b.fold);
                 }
                 set.wasPerched[i] = perched;
                 if (set.flapShader[i])
@@ -299,6 +303,8 @@ public class FlyerRenderer : System.IDisposable
                     else if (p.nameHash == AnimSpeed) set.hasSpeed = true;
                     else if (p.nameHash == AnimPerched) set.hasPerched = true;
                     else if (p.nameHash == AnimTakeOff) set.hasTakeOff = true;
+                    else if (p.nameHash == AnimDive) set.hasDive = true;
+                    else if (p.nameHash == AnimFold) set.hasFold = true;
                 }
             }
         }

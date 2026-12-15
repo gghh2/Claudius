@@ -18,7 +18,8 @@ public static class FaunaLore
     static readonly CreatureSpeciesId[] KnownSpecies =
     {
         CreatureSpeciesId.Velociraptor, CreatureSpeciesId.TRex, CreatureSpeciesId.Brachiosaurus,
-        CreatureSpeciesId.Bear, CreatureSpeciesId.Rabbit
+        CreatureSpeciesId.Bear, CreatureSpeciesId.Rabbit, CreatureSpeciesId.Protoceratops,
+        CreatureSpeciesId.Triceratops, CreatureSpeciesId.Ankylosaurus
     };
 
     static string SpeciesDescription(CreatureSpeciesId species)
@@ -29,6 +30,9 @@ public static class FaunaLore
             case CreatureSpeciesId.TRex:          return "énorme, plus lent, au rugissement terrifiant ; on fuit dès qu'on l'entend";
             case CreatureSpeciesId.Brachiosaurus: return "géants herbivores au long cou, paisibles et inoffensifs";
             case CreatureSpeciesId.Bear:          return "solitaires et costauds, ils chassent les lapins, mangent des plantes et les restes des carcasses";
+            case CreatureSpeciesId.Protoceratops: return "petits herbivores trapus à bec et collerette, en hardes ; trop lents pour fuir, ils font front ensemble et mordent ; la proie des raptors";
+            case CreatureSpeciesId.Triceratops:   return "grands herbivores à trois cornes, en hardes ; ils menacent puis chargent qui s'approche trop";
+            case CreatureSpeciesId.Ankylosaurus:  return "herbivores cuirassés, lents et solitaires ; leur queue en massue brise les os de qui passe derrière eux";
             case CreatureSpeciesId.Rabbit:        return "petits, rapides et très prolifiques ; la proie favorite des raptors et des ours";
             default:                              return "";
         }

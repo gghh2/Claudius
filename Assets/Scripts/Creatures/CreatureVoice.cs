@@ -23,6 +23,8 @@ public class CreatureVoice : MonoBehaviour
     [Tooltip("Silence minimal (s) entre deux cris d'ambiance de N'IMPORTE QUELLE creature : evite les cris qui s'enchainent.")]
     [SerializeField] float globalCryGap = 8f;
     [Range(0f, 1f)] [SerializeField] float volume = 0.9f;
+    [Tooltip("Hauteur de la voix (multiplicateur). Sert a reprendre les cris d'une autre espece en attendant les siens (1 = tel quel).")]
+    [Range(0.4f, 2.5f)] [SerializeField] float pitch = 1f;
 
     [Header("Tremblement de camera au cri")]
     [Tooltip("Intensite (0-1) du tremblement a bout portant quand la creature rugit (0 = aucun).")]
@@ -126,7 +128,7 @@ public class CreatureVoice : MonoBehaviour
         if (clip == null) return 0f;
 
         float sfxVolume = SoundEffectsManager.Instance != null ? SoundEffectsManager.Instance.masterVolume : 1f;
-        audioSource.pitch = Random.Range(0.92f, 1.08f);
+        audioSource.pitch = pitch * Random.Range(0.92f, 1.08f);
         audioSource.PlayOneShot(clip, volume * sfxVolume);
         lastCryTimeAnyCreature = Time.time;
 

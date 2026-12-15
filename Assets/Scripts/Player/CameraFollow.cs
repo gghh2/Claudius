@@ -208,6 +208,7 @@ public class CameraFollow : MonoBehaviour
     {
         // Something takes the camera over: never leave it in first person
         // with a hidden head and a tiny near plane.
+        EndScopeView();
         if (Mode == ViewMode.FirstPerson) SetViewMode(ViewMode.ThirdPerson);
     }
 
@@ -299,7 +300,7 @@ public class CameraFollow : MonoBehaviour
 
     void HandleViewToggle()
     {
-        if (!Input.GetKeyDown(viewToggleKey) || IsLookBlocked()) return;
+        if (scope.active || !Input.GetKeyDown(viewToggleKey) || IsLookBlocked()) return;
         SetViewMode(Mode == ViewMode.ThirdPerson ? ViewMode.FirstPerson : ViewMode.ThirdPerson);
     }
 
@@ -341,6 +342,68 @@ public class CameraFollow : MonoBehaviour
         // Held torch placed in the view (lower left) while in first person.
         if (target.GetComponent<FirstPersonHeldItem>() == null) target.gameObject.AddComponent<FirstPersonHeldItem>();
         return firstPersonBody;
+    }
+
+    // ===== Scope view (binoculars) =====
+
+    /// <summary>Third-person state kept while the binoculars borrow the first-person view.</summary>
+    struct ScopeState
+    {
+        public bool active, fromThirdPerson;
+        public float yaw, pitch, fixedDistance, targetSize, collisionRatio, lastObstructionTime, pivotYVelocity;
+        public Vector3 pivot;
+        public bool pivotInitialized;
+    }
+    ScopeState scope;
+
+    /// <summary>Downward tilt (degrees) of the scope view taken from a third-person camera.</summary>
+    const float ScopeLookDownDegrees = 5f;
+
+    /// <summary>True while the binoculars hold the view (<see cref="BeginScopeView"/>).</summary>
+    public bool InScopeView => scope.active;
+
+    /// <summary>
+    /// Binoculars: looks through the player's eyes. From third person, the view keeps the camera's heading,
+    /// nearly level (the orbit looks down at the player, not at the distance), and the third-person state is
+    /// kept for <see cref="EndScopeView"/>. Already in first person: nothing changes.
+    /// </summary>
+    public void BeginScopeView()
+    {
+        if (scope.active || target == null) return;
+        InitializeAngles();
+        scope = new ScopeState
+        {
+            active = true,
+            fromThirdPerson = Mode == ViewMode.ThirdPerson,
+            yaw = yaw, pitch = pitch, fixedDistance = fixedDistance, targetSize = targetSize,
+            collisionRatio = collisionRatio, lastObstructionTime = lastObstructionTime,
+            pivot = pivot, pivotYVelocity = pivotYVelocity, pivotInitialized = pivotInitialized
+        };
+        if (!scope.fromThirdPerson) return;
+        Vector3 forward = transform.forward;
+        if (new Vector2(forward.x, forward.z).sqrMagnitude > 1e-6f) yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+        pitch = ScopeLookDownDegrees;
+        SetViewMode(ViewMode.FirstPerson);
+    }
+
+    /// <summary>Back to the exact third-person view of <see cref="BeginScopeView"/> (angles, distance, pivot).</summary>
+    public void EndScopeView()
+    {
+        if (!scope.active) return;
+        ScopeState s = scope;
+        scope = default;
+        if (!s.fromThirdPerson) return;
+        SetViewMode(ViewMode.ThirdPerson);
+        yaw = s.yaw;
+        pitch = s.pitch;
+        fixedDistance = s.fixedDistance;
+        targetSize = s.targetSize;
+        collisionRatio = s.collisionRatio;
+        lastObstructionTime = s.lastObstructionTime;
+        pivot = s.pivot;
+        pivotYVelocity = s.pivotYVelocity;
+        pivotInitialized = s.pivotInitialized;   // UpdatePivot snaps anyway if the player moved far
+        if (target != null) PlaceCamera(false);
     }
 
     void HandleMouseLook()

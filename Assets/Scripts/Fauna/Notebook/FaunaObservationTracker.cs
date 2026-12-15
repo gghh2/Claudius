@@ -13,9 +13,35 @@ using UnityEngine;
 /// an active OBSERVE quest it would fulfil (<see cref="Novelty"/>). Otherwise
 /// the HUD briefly says « déjà noté dans le carnet » (<see cref="Status.Known"/>)
 /// and nothing is recorded: no observing the same herd in a loop.
+///
+/// Never automatic (BUG-20261215-143815, user decision A + B):
+///   - the gauge runs only while the player HOLDS <see cref="ObserveKey"/>, with the animal in the central
+///     third of the screen, big enough (<see cref="MinApparentSize"/> of the screen height) and in clear sight;
+///     binoculars (held on the same key) narrow the view, so farther / smaller animals pass;
+///   - otherwise a hint only: « Quelque chose bouge » for a visible animal with something new to note
+///     (<see cref="Status.Spotted"/>), « Vous entendez quelque chose… » (<see cref="Cue"/>) for an unnoted
+///     species close by but out of sight. Nothing is recorded.
+/// OBSERVE quests go through the same rule (<see cref="MatchingQuest"/>).
 /// </summary>
 public class FaunaObservationTracker : MonoBehaviour
 {
+
+    /// <summary>Held to observe (and to look through the binoculars when owned). Free in gameplay (pause menu only).</summary>
+    public const KeyCode ObserveKey = KeyCode.O;
+    /// <summary>Dev / tests only: behaves as if the observe key were held (tracker and binoculars).</summary>
+    public static bool SimulatedHold;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetSimulatedHold() => SimulatedHold = false;
+    /// <summary>Visible centre of the animal within this central part of the screen (viewport units).</summary>
+    const float CentralMin = 1f / 3f, CentralMax = 2f / 3f;
+    /// <summary>Apparent size (largest of height / width, in screen heights) needed to observe.</summary>
+    const float MinApparentSize = 0.03f;
+    /// <summary>An unnoted species this close but unseen is heard (m).</summary>
+    const float HearRadius = 30f;
+    /// <summary>Same species heard again only after this delay (s).</summary>
+    const float HearCooldown = 180f;
+    const float CueDuration = 4f;
 
     const float EvaluateInterval = 0.2f;
     const float NewSpeciesDuration = 4f;
@@ -39,8 +65,9 @@ public class FaunaObservationTracker : MonoBehaviour
     /// <summary>Score bonus (viewport units) for a creature with something new to show.</summary>
     const float NoveltyPreference = 0.25f;
 
-    /// <summary>Known: in view but nothing new to note (no gauge).</summary>
-    public enum Status { Idle, Observing, Noticed, Danger, Known }
+    /// <summary>Known: in view but nothing new to note (no gauge). Spotted: something new in view, the key is not
+    /// held (« Quelque chose bouge »). Unclear: key held but too small or off-centre.</summary>
+    public enum Status { Idle, Observing, Noticed, Danger, Known, Spotted, Unclear }
 
     /// <summary>Creature being observed (null if none).</summary>
     public CreatureBrain Target { get; private set; }
@@ -53,6 +80,11 @@ public class FaunaObservationTracker : MonoBehaviour
     /// <summary>Novelty of the last completed observation (toast), with its species.</summary>
     public string LastNovelty { get; private set; }
     public CreatureSpeciesId LastNoveltySpecies { get; private set; }
+    /// <summary>Hint line (« Vous entendez quelque chose dans les fourrés, au nord… ») shown until <see cref="CueUntil"/>.</summary>
+    public string Cue { get; private set; }
+    public float CueUntil { get; private set; }
+    /// <summary>The observe key is held (and nobody is typing).</summary>
+    public bool Holding { get; private set; }
 
     readonly Dictionary<int, Renderer[]> renderersCache = new Dictionary<int, Renderer[]>();
     readonly Dictionary<int, Transform[]> bonesCache = new Dictionary<int, Transform[]>();
@@ -61,6 +93,10 @@ public class FaunaObservationTracker : MonoBehaviour
     readonly List<string> candidateBehaviours = new List<string>();
     readonly Dictionary<CreatureSpeciesId, float> knownShownSince = new Dictionary<CreatureSpeciesId, float>();
     readonly RaycastHit[] hits = new RaycastHit[16];
+    readonly Dictionary<CreatureSpeciesId, float> lastHeard = new Dictionary<CreatureSpeciesId, float>();
+    readonly Vector3[] corners = new Vector3[8];
+    /// <summary>The current target is centred, big enough and in sight (last evaluation).</summary>
+    bool framed;
 
     Transform player;
     Binoculars binoculars;
@@ -77,8 +113,11 @@ public class FaunaObservationTracker : MonoBehaviour
         if (!CanObserveNow())
         {
             ResetObservation();
+            Holding = false;
             return;
         }
+
+        Holding = (Input.GetKey(ObserveKey) || SimulatedHold) && !UIInputUtils.IsTypingInInputField();
 
         if (Time.time >= nextEvaluateTime)
         {
@@ -89,12 +128,15 @@ public class FaunaObservationTracker : MonoBehaviour
         if (Target == null) return;
 
         bool valid = Time.time - lastValidTime < EvaluateInterval * 1.5f;
-        if (CurrentStatus == Status.Known || CurrentStatus == Status.Idle)
+        if (CurrentStatus == Status.Known || CurrentStatus == Status.Idle
+            || CurrentStatus == Status.Spotted || CurrentStatus == Status.Unclear)
         {
+            Progress = Mathf.Max(0f, Progress - DecayPerSecond * Time.deltaTime);
             if (!valid && Time.time - lastValidTime > LostTargetGrace) ResetObservation();
             return;
         }
-        if (valid && CurrentStatus != Status.Danger)
+        // Released, or no longer framed: the gauge drains, nothing is noted.
+        if (valid && Holding && framed && CurrentStatus != Status.Danger)
         {
             float duration = FaunaNotebook.Instance != null && FaunaNotebook.Instance.Knows(TargetSpecies)
                 ? KnownSpeciesDuration : NewSpeciesDuration;
@@ -131,6 +173,8 @@ public class FaunaObservationTracker : MonoBehaviour
         float bestScore = float.MaxValue;
         float bestDistance = 0f, bestRange = 0f;
         string bestNovelty = null;
+        Vector2 bestCentre = Vector2.zero;
+        Bounds bestBounds = default;
 
         IReadOnlyList<CreatureBrain> creatures = CreatureBrain.Active;
         for (int i = 0; i < creatures.Count; i++)
@@ -157,10 +201,11 @@ public class FaunaObservationTracker : MonoBehaviour
             if (score < bestScore)
             {
                 bestScore = score; best = c; bestDistance = distance; bestRange = range; bestNovelty = novelty;
+                bestCentre = visibleCentre; bestBounds = bounds;
             }
         }
 
-        if (best == null) return;
+        if (best == null) { TryHear(); return; }
         if (best != Target)
         {
             if (Target != null && Progress > 0.15f && Time.time - lastValidTime < LostTargetGrace) return; // keep the current one
@@ -171,9 +216,18 @@ public class FaunaObservationTracker : MonoBehaviour
         lastDistance = bestDistance;
         lastRange = bestRange;
 
+        framed = InCentralThird(bestCentre) && ApparentSize(cam, bestBounds) >= MinApparentSize;
+
         CreaturePerception perception = best.GetComponent<CreaturePerception>();
         if (FaunaBehaviourReader.IsHuntingPlayer(best)) CurrentStatus = Status.Danger;
-        else if (bestNovelty == null) { ShowKnown(); return; }
+        else if (bestNovelty == null)
+        {
+            // « déjà noté » only when the player tries; never a message for a mere glance.
+            if (Holding) ShowKnown(); else { CurrentStatus = Status.Idle; Progress = 0f; Novelty = null; }
+            return;
+        }
+        else if (!Holding) { CurrentStatus = Status.Spotted; Novelty = bestNovelty; return; }
+        else if (!framed) { CurrentStatus = Status.Unclear; Novelty = bestNovelty; return; }
         else if (FaunaBehaviourReader.HasNoticedPlayer(best, perception)) { CurrentStatus = Status.Noticed; everNoticed = true; }
         else CurrentStatus = Status.Observing;
 
@@ -216,6 +270,62 @@ public class FaunaObservationTracker : MonoBehaviour
         return null;
     }
 
+    static bool InCentralThird(Vector2 viewport) =>
+        viewport.x >= CentralMin && viewport.x <= CentralMax && viewport.y >= CentralMin && viewport.y <= CentralMax;
+
+    /// <summary>Largest on-screen extent of the bounds (height, or width scaled by the aspect), in screen heights.</summary>
+    float ApparentSize(Camera cam, Bounds b)
+    {
+        Vector3 c = b.center, e = b.extents;
+        int n = 0;
+        for (int i = 0; i < 8; i++)
+            corners[n++] = c + new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z);
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        int front = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 vp = cam.WorldToViewportPoint(corners[i]);
+            if (vp.z <= 0f) continue;
+            front++;
+            minX = Mathf.Min(minX, vp.x); maxX = Mathf.Max(maxX, vp.x);
+            minY = Mathf.Min(minY, vp.y); maxY = Mathf.Max(maxY, vp.y);
+        }
+        if (front == 0) return 0f;
+        return Mathf.Max(maxY - minY, (maxX - minX) * cam.aspect);
+    }
+
+    /// <summary>
+    /// Nothing in view: an unnoted species close by is heard (rough direction), once per species per
+    /// <see cref="HearCooldown"/>. Never recorded.
+    /// </summary>
+    void TryHear()
+    {
+        if (Time.time < CueUntil || FaunaNotebook.Instance == null) return;
+        IReadOnlyList<CreatureBrain> creatures = CreatureBrain.Active;
+        for (int i = 0; i < creatures.Count; i++)
+        {
+            CreatureBrain c = creatures[i];
+            if (c == null || !c.isActiveAndEnabled || (c.Life != null && c.Life.IsDead)) continue;
+            CreatureSpeciesId species = FaunaNotebook.SpeciesOf(c);
+            if (species == CreatureSpeciesId.Unknown || FaunaNotebook.Instance.Knows(species)) continue;
+            Vector3 d = c.transform.position - player.position;
+            if (d.sqrMagnitude > HearRadius * HearRadius) continue;
+            if (lastHeard.TryGetValue(species, out float t) && Time.time - t < HearCooldown) continue;
+            lastHeard[species] = Time.time;
+            Cue = $"Vous entendez quelque chose dans les fourrés, {Direction(d)}…";
+            CueUntil = Time.time + CueDuration;
+            return;
+        }
+    }
+
+    static string Direction(Vector3 d)
+    {
+        float a = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+        if (a < 0f) a += 360f;
+        string[] names = { "au nord", "au nord-est", "à l'est", "au sud-est", "au sud", "au sud-ouest", "à l'ouest", "au nord-ouest" };
+        return names[Mathf.RoundToInt(a / 45f) % 8];
+    }
+
     /// <summary>Nothing new: no gauge, a short « déjà noté » then silence for this species.</summary>
     void ShowKnown()
     {
@@ -246,6 +356,7 @@ public class FaunaObservationTracker : MonoBehaviour
         Progress = 0f;
         CurrentStatus = Status.Idle;
         Novelty = null;
+        framed = false;
         behaviours.Clear();
     }
 

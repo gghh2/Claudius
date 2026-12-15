@@ -20,6 +20,8 @@ public class CreatureLife : MonoBehaviour
     static readonly int SleepParam = Animator.StringToHash("Sleep");
     static readonly int EatParam = Animator.StringToHash("Eat");
     static readonly int DeadParam = Animator.StringToHash("Dead");
+    static readonly int HitParam = Animator.StringToHash("Hit");
+    static readonly int DisplayParam = Animator.StringToHash("Display");
 
     /// <summary>Live animals (iterate by index).</summary>
     public static IReadOnlyList<CreatureLife> Active => active;
@@ -68,6 +70,9 @@ public class CreatureLife : MonoBehaviour
     }
 
     public bool FleesFromPlayer => IsBound && Profile.fleesFromPlayer;
+
+    /// <summary>Adult of a species that stands its ground (EcosystemSpeciesProfile.defence); its young flee.</summary>
+    public bool Defends => IsBound && !IsDead && Profile.defence != EcosystemDefence.None && !IsJuvenile;
 
     /// <summary>Size of this individual (stable: derived from its id), around 1.</summary>
     float IndividualSize
@@ -181,6 +186,12 @@ public class CreatureLife : MonoBehaviour
         if (animator != null && HasParam(EatParam)) animator.SetBool(EatParam, eating);
     }
 
+    /// <summary>Threat display (BattleIdle) while the animal stands its ground, if the animator has it.</summary>
+    public void SetDisplay(bool on)
+    {
+        if (animator != null && HasParam(DisplayParam)) animator.SetBool(DisplayParam, on);
+    }
+
     /// <summary>The animator has an Eat animation (otherwise the brain mimes it with Attack).</summary>
     public bool HasEatAnimation => HasParam(EatParam);
 
@@ -282,6 +293,58 @@ public class CreatureLife : MonoBehaviour
         return bestSq < float.MaxValue;
     }
 
+    float nextDefendCheck;
+    HuntTarget defendTarget;
+
+    /// <summary>
+    /// For a defending adult: the nearest predator that eats its kind (within defendRadius, or within
+    /// fleeRadius if it is hunting), or the player within defendRadius (stealth shortens it).
+    /// </summary>
+    public bool TryGetDefendTarget(out HuntTarget target)
+    {
+        if (Time.time >= nextDefendCheck)
+        {
+            nextDefendCheck = Time.time + ThreatCheckInterval;
+            defendTarget = FindDefendTarget();
+        }
+        if (defendTarget != null && !defendTarget.IsHuntable) defendTarget = null;
+        target = defendTarget;
+        return target != null;
+    }
+
+    HuntTarget FindDefendTarget()
+    {
+        if (!Defends) return null;
+        Vector3 me = transform.position;
+        HuntTarget best = null;
+        float bestSq = float.MaxValue;
+        float defendSq = Profile.defendRadius * Profile.defendRadius;
+        float huntedSq = Mathf.Max(Profile.defendRadius, Profile.fleeRadius);
+        huntedSq *= huntedSq;
+        for (int i = 0; i < active.Count; i++)
+        {
+            CreatureLife other = active[i];
+            if (other == this || other.IsDead || !other.IsBound || other.IsJuvenile || !other.CanEat(this)) continue;
+            float d = (other.transform.position - me).sqrMagnitude;
+            bool hunting = other.Brain != null && other.Brain.IsHunting;
+            if (d > (hunting ? huntedSq : defendSq) || d >= bestSq) continue;
+            var t = other.GetComponent<CreatureHuntTarget>();
+            if (t == null || !t.IsHuntable) continue;
+            bestSq = d;
+            best = t;
+        }
+        IReadOnlyList<HuntTarget> targets = HuntTarget.Active;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            HuntTarget t = targets[i];
+            if (!t.IsPlayer || !t.IsHuntable) continue;
+            float r = Profile.defendRadius * t.DetectionScale;
+            float d = (t.Position - me).sqrMagnitude;
+            if (d < r * r && d < bestSq) { bestSq = d; best = t; }
+        }
+        return best;
+    }
+
     /// <summary>Herd alarm: mates of the same territory close by run away too.</summary>
     public void AlertHerd(Vector3 threat)
     {
@@ -369,6 +432,9 @@ public class CreatureLife : MonoBehaviour
         return ApplyDamage(hit, biter != null ? biter.Life : null);
     }
 
+    /// <summary>An animal killed by a human blow (player or NPC hunter): the victim and the blow (HamletThreats).</summary>
+    public static event System.Action<CreatureLife, DamageInfo> KilledByHuman;
+
     bool ApplyDamage(DamageInfo hit, CreatureLife killer)
     {
         if (!IsBound || IsDead || hit.amount <= 0f) return false;
@@ -377,10 +443,11 @@ public class CreatureLife : MonoBehaviour
         Record.health -= hit.amount / EffectiveToughness;
         if (Record.health <= 0f)
         {
-            if (hit.ByHuman) Die(EcosystemDeathCause.Hunted, CreatureSpeciesId.Unknown, null, true);
+            if (hit.ByHuman) { Die(EcosystemDeathCause.Hunted, CreatureSpeciesId.Unknown, null, true); KilledByHuman?.Invoke(this, hit); }
             else Die(EcosystemDeathCause.Predation, killer != null ? killer.Species : CreatureSpeciesId.Unknown, killer);
             return true;
         }
+        if (animator != null && HasParam(HitParam)) animator.SetTrigger(HitParam);
         if (Brain != null)
         {
             if (hit.ByHuman) Brain.OnAttacked(hit.attacker, hit.origin);
@@ -446,6 +513,7 @@ public class CreatureLife : MonoBehaviour
         {
             if (HasParam(SleepParam)) animator.SetBool(SleepParam, false);
             if (HasParam(EatParam)) animator.SetBool(EatParam, false);
+            if (HasParam(DisplayParam)) animator.SetBool(DisplayParam, false);
             animator.SetTrigger(DeadParam);
         }
         else

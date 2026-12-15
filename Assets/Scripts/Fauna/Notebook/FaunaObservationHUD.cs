@@ -35,19 +35,39 @@ public class FaunaObservationHUD : MonoBehaviour
     void Update()
     {
         if (root == null || tracker == null) return;
-        bool show = tracker.Target != null && tracker.CurrentStatus != FaunaObservationTracker.Status.Idle;
+        bool status = tracker.Target != null && tracker.CurrentStatus != FaunaObservationTracker.Status.Idle;
+        bool cue = !status && !string.IsNullOrEmpty(tracker.Cue) && Time.time < tracker.CueUntil;
+        bool show = status || cue;
         float targetAlpha = show ? 1f : 0f;
         group.alpha = Mathf.MoveTowards(group.alpha, targetAlpha, Time.unscaledDeltaTime * 4f);
         if (!show) return;
 
         UITheme theme = UITheme.Current;
+        string key = ControlsReference.KeyName(FaunaObservationTracker.ObserveKey);
+        if (cue)
+        {
+            // Heard, not seen (BUG-20261215-143815): a hint, never a note.
+            bar.SetActive(false);
+            label.text = tracker.Cue;
+            label.color = theme.textMuted;
+            return;
+        }
         bool known = FaunaNotebook.Instance != null && FaunaNotebook.Instance.Knows(tracker.TargetSpecies);
         string subject = known ? CreatureSpecies.SingularName(tracker.TargetSpecies) : "créature inconnue";
         // What this observation will add (a new species needs no explanation).
         string novelty = known && !string.IsNullOrEmpty(tracker.Novelty) ? $" ({tracker.Novelty})" : "";
-        bar.SetActive(tracker.CurrentStatus != FaunaObservationTracker.Status.Known);
+        bar.SetActive(tracker.CurrentStatus != FaunaObservationTracker.Status.Known
+                      && tracker.CurrentStatus != FaunaObservationTracker.Status.Spotted);
         switch (tracker.CurrentStatus)
         {
+            case FaunaObservationTracker.Status.Spotted:
+                label.text = $"Quelque chose bouge…  [{key}] (maintenir) Observer";
+                label.color = theme.textMuted;
+                break;
+            case FaunaObservationTracker.Status.Unclear:
+                label.text = $"Observation : {subject} — trop loin ou mal cadré : approchez-vous et centrez-le";
+                label.color = theme.textMuted;
+                break;
             case FaunaObservationTracker.Status.Known:
                 label.text = $"{FaunaSpeciesRegistry.DisplayName(tracker.TargetSpecies)} : déjà noté dans le carnet";
                 label.color = theme.textMuted;

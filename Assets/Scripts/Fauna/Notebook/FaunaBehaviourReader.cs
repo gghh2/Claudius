@@ -15,6 +15,7 @@ public static class FaunaBehaviourReader
     public const string Hunts = "hunts";
     public const string Flees = "flees";
     public const string Alert = "alert";
+    public const string Defends = "defends";
     public const string Drinks = "drinks";
     public const string Herd = "herd";
     public const string Pack = "pack";
@@ -23,7 +24,7 @@ public static class FaunaBehaviourReader
     public const string Killed = "killed";
 
     /// <summary>Display order in the notebook.</summary>
-    public static readonly string[] Ordered = { Hunts, Eats, Drinks, Roams, Rests, Sleeps, Alert, Flees, Pack, Herd, WithYoung, Killed };
+    public static readonly string[] Ordered = { Hunts, Eats, Drinks, Roams, Rests, Sleeps, Alert, Defends, Flees, Pack, Herd, WithYoung, Killed };
 
     /// <summary>Distance (m) to a territory's water point under which the creature is drinking.</summary>
     const float DrinkRadius = 6f;
@@ -43,6 +44,7 @@ public static class FaunaBehaviourReader
             case Hunts:     return "chasse";
             case Flees:     return "fuit";
             case Alert:     return "aux aguets";
+            case Defends:   return "fait front";
             case Drinks:    return "boit";
             case Herd:      return "en troupeau";
             case Pack:      return "en meute";
@@ -77,6 +79,9 @@ public static class FaunaBehaviourReader
             case CreatureBrain.State.Flee:
                 AddUnique(into, Flees);
                 break;
+            case CreatureBrain.State.Defend:
+                AddUnique(into, Defends);
+                break;
             case CreatureBrain.State.Chase:
             case CreatureBrain.State.Attack:
             case CreatureBrain.State.Alert:
@@ -97,6 +102,7 @@ public static class FaunaBehaviourReader
         if (perception != null && perception.Target != null && perception.Target.IsPlayer && perception.CanSeeTarget) return true;
         // A non-hunting alert or a flight near the player is a reaction to the player.
         CreatureBrain.State s = creature.CurrentState;
+        if (s == CreatureBrain.State.Defend) return creature.DefendTarget != null && creature.DefendTarget.IsPlayer;
         return (s == CreatureBrain.State.Alert && !creature.IsHunting) || s == CreatureBrain.State.Flee;
     }
 

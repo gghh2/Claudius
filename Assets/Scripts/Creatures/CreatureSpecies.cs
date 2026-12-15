@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>Especes de creatures connues du jeu.</summary>
-public enum CreatureSpeciesId { Unknown, Velociraptor, TRex, Brachiosaurus, Rabbit, Bear }
+public enum CreatureSpeciesId { Unknown, Velociraptor, TRex, Brachiosaurus, Rabbit, Bear, Protoceratops, Triceratops, Ankylosaurus }
 
 /// <summary>
 /// Identification de l'espece d'une creature a partir du nom de son objet
@@ -24,6 +24,9 @@ public static class CreatureSpecies
         if (n.Contains("brachio")) return CreatureSpeciesId.Brachiosaurus;
         if (n.Contains("rabbit") || n.Contains("lapin")) return CreatureSpeciesId.Rabbit;
         if (n.StartsWith("bear")) return CreatureSpeciesId.Bear;
+        if (n.Contains("protocera")) return CreatureSpeciesId.Protoceratops;
+        if (n.Contains("tricera")) return CreatureSpeciesId.Triceratops;
+        if (n.Contains("ankylo")) return CreatureSpeciesId.Ankylosaurus;
         return CreatureSpeciesId.Unknown;
     }
 
@@ -37,6 +40,9 @@ public static class CreatureSpecies
             case CreatureSpeciesId.Brachiosaurus: return "brachiosaures";
             case CreatureSpeciesId.Rabbit:        return "lapins";
             case CreatureSpeciesId.Bear:          return "ours";
+            case CreatureSpeciesId.Protoceratops: return "protocératops";
+            case CreatureSpeciesId.Triceratops:   return "tricératops";
+            case CreatureSpeciesId.Ankylosaurus:  return "ankylosaures";
             default:                              return "bêtes sauvages";
         }
     }
@@ -51,6 +57,9 @@ public static class CreatureSpecies
             case CreatureSpeciesId.Brachiosaurus: return "un brachiosaure";
             case CreatureSpeciesId.Rabbit:        return "un lapin";
             case CreatureSpeciesId.Bear:          return "un ours";
+            case CreatureSpeciesId.Protoceratops: return "un protocératops";
+            case CreatureSpeciesId.Triceratops:   return "un tricératops";
+            case CreatureSpeciesId.Ankylosaurus:  return "un ankylosaure";
             default:                              return "une bête sauvage";
         }
     }

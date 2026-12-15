@@ -655,6 +655,7 @@ public class FlyerFlock
             b.state = FlyerState.Skimming;
             b.stateTimer = Config.skimDuration;
             b.splashTimer = 0f;
+            FishStocks.TakeByFlyer(b.position);   // the dive takes a fish now and then (SPEC_peche, user decision 6)
             return;
         }
         if (b.stateTimer > 15f) { b.state = FlyerState.Flying; return; }

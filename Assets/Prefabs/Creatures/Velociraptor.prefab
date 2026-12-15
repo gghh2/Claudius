@@ -179,6 +179,9 @@ MonoBehaviour:
   fleeDuration: 5
   maxEatDuration: 45
   tearInterval: {x: 1.2, y: 2.5}
+  defendCalmDelay: 4
+  defendBlowCooldown: 2.5
+  chargeSpeedMultiplier: 2
 --- !u!136 &4712504263280852930
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -198,10 +201,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.28077826
-  m_Height: 2.3611274
+  m_Radius: 0.35704106
+  m_Height: 2.976262
   m_Direction: 2
-  m_Center: {x: 0, y: 0.8713277, z: -0.2557304}
+  m_Center: {x: 0, y: 0.6347188, z: -0.21473482}
 --- !u!54 &2411148971483052038
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -242,12 +245,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CharacterFootsteps
   soundBank: {fileID: 11400000, guid: 60ec26d7da172a34ab0873dc635f4f43, type: 2}
-  strideLength: 0.55
+  strideLength: 1.2
   minStepInterval: 0.26
   movingThreshold: 0.3
   feet:
-  - {fileID: 1255737877182035707}
-  - {fileID: 6541288183629343240}
+  - {fileID: 1071935247325347703}
+  - {fileID: 5006199447978187394}
   footContactFraction: 0.2
   minFootLift: 0.08
   volume: 0.45
@@ -280,8 +283,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CreatureLocomotion
   animator: {fileID: 869146965500295854}
-  walkSpeed: 1.1
-  runSpeed: 3.9
+  walkSpeed: 0.73
+  runSpeed: 2.9
   turnSpeed: 180
   acceleration: 2
   groundMask:
@@ -307,7 +310,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 54a2be543602cfa41a3a96017c56f6bd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CreaturePerception
-  eye: {fileID: 0}
+  eye: {fileID: 8975104009456682027}
   viewDistance: 22
   fieldOfView: 150
   awarenessRadius: 6
@@ -345,11 +348,12 @@ MonoBehaviour:
   idleSoundChance: 0.7
   globalCryGap: 8
   volume: 0.8
+  pitch: 1
   roarShakeStrength: 0
   roarShakeRadius: 20
   faunaAlarmRadius: 35
-  jawBone: {fileID: 0}
-  headBone: {fileID: 0}
+  jawBone: {fileID: 7936670001750548652}
+  headBone: {fileID: 8975104009456682027}
   roarJawAngle: 30
   roarHeadLift: 12
   roarShakeAngle: 9
@@ -369,7 +373,7 @@ MonoBehaviour:
   renderMode: 0
   quadMaterial: {fileID: 2100000, guid: 1ed823518ff829d458fd917429435c31, type: 2}
   decalMaterial: {fileID: 2100000, guid: d7482cfca47fca545a3252a982fcf645, type: 2}
-  printSize: {x: 0.3, y: 0.3}
+  printSize: {x: 0.3, y: 0.39000002}
   projectionDepth: 0.3
   sizeJitter: 0.06
   yawJitter: 8
@@ -377,10 +381,10 @@ MonoBehaviour:
   manusFeet: []
   manusQuadMaterial: {fileID: 0}
   manusDecalMaterial: {fileID: 0}
-  manusPrintSize: {x: 0.7, y: 0.7}
-  maxPrints: 24
-  lifetime: 90
-  fadeDuration: 60
+  manusPrintSize: {x: 0.18, y: 0.18}
+  maxTrackPrints: 160
+  trackLifetime: 300
+  trackFadeDuration: 120
   maxDistanceFromCamera: 120
   waterLevel: 1.5
   waterMargin: 0.05
@@ -456,9 +460,9 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 869146965500295854}
   m_SourcePrefab: {fileID: 100100000, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
---- !u!4 &1255737877182035707 stripped
+--- !u!4 &1071935247325347703 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: -6223220380387994169, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
+  m_CorrespondingSourceObject: {fileID: 3904532463409208395, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
   m_PrefabInstance: {fileID: 4093746751179105084}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &3751077561002466925 stripped
@@ -476,7 +480,7 @@ Animator:
   m_GameObject: {fileID: 3751077561002466925}
   m_Enabled: 1
   m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: 31b581fe464b9d14190c73b7c067a037, type: 2}
+  m_Controller: {fileID: 9100000, guid: 3e29008ac6ca7804bb643eab73ad5eb7, type: 2}
   m_CullingMode: 1
   m_UpdateMode: 0
   m_ApplyRootMotion: 0
@@ -493,8 +497,18 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
   m_PrefabInstance: {fileID: 4093746751179105084}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &6541288183629343240 stripped
+--- !u!4 &5006199447978187394 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: 7064100563731826996, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
+  m_CorrespondingSourceObject: {fileID: 9058567496102033854, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
+  m_PrefabInstance: {fileID: 4093746751179105084}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7936670001750548652 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -2960167137967635568, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
+  m_PrefabInstance: {fileID: 4093746751179105084}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8975104009456682027 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4918512917548705559, guid: 4860d1dc8bf3eab419b2a421327ac81e, type: 3}
   m_PrefabInstance: {fileID: 4093746751179105084}
   m_PrefabAsset: {fileID: 0}

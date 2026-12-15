@@ -40,3 +40,47 @@ Faites des sons **secs, sans réverbération** : le jeu ajoute lui-même la dist
 | S21 | basse | Herboristerie (mortier et pilon) | `stone mortar and pestle grinding dried herbs, short` | Village |
 | S22 | basse | Poste de garde : cloche d'alarme en bronze | `small bronze alarm bell rung by hand, three strikes, outdoors` | Village |
 | S23 | basse | Ponton de bois sous les pas, en boucle | `footsteps on wooden pier planks over water, creaks` | Village |
+
+### Pêche (2026-12-15, pour `SPEC_peche.md`)
+
+| # | Priorité | Son | Prompt | Dossier |
+|---|---|---|---|---|
+| S24 | haute | Lancer de ligne | `fishing rod cast, line whoosh, small lure plop into calm water` | Survival |
+| S25 | haute | Touche (le bouchon plonge) | `fishing bobber dipping under water, small sharp plop` | Survival |
+| S26 | moyenne | Remontée à la main | `pulling a fishing line by hand, wet line, fish splashing at surface` | Survival |
+| S27 | moyenne | Poisson qui se débat hors de l'eau | `small fish flapping on wet stones, short` | Survival |
+| S28 | basse | Coup de foëne dans l'eau | `wooden fishing spear thrust into shallow water, splash` | Survival |
+| S29 | basse | Ligne qui casse | `thin fishing line snapping, twang` | Survival |
+| S30 | basse | Poisson qui saute (ambiance) | `fish jumping out of a pond and falling back, distant splash` | Ambience |
+
+**Sons provisoires (2026-12-15, lot pêche) :** en attendant S24 à S30, `Resources/Survival/FishingAssets`
+utilise des sons secs déjà présents : S24 et S28 = `Sounds/FX/step_water_1`, S25 et S30 = `step_water_2`,
+S26 = `step_water_3`, S27 = `step_water_4`, S29 = `no_surface_default`. Déposer les vrais fichiers dans
+`Assets/Sounds/Survival/` (noms contenant `cast`, `bobber`, `reel`, `flap`, `fish_spear`, `snap`, `fish_jump`),
+puis relancer *Tools/Claudius/Survival/Fishing assets - Build* : ils remplacent les provisoires.
+
+### Nouveaux dinosaures (2026-12-15, protocératops, tricératops, ankylosaure)
+
+**S31 à S43 : provisoire : sons de base.** En attendant ces fichiers, chaque espèce emprunte des sons existants, posés par le menu `Tools/Claudius/Fauna/Dinosaurs - Build Animators, Prefabs And Config` :
+
+- Protocératops : cris du vélociraptor, hauteur ×0,8, pas `RaptorFootstepBank`.
+- Tricératops : cris du T-Rex, hauteur ×1,25, pas `HeavyFootstepBank`.
+- Ankylosaure : grognements du T-Rex (idle), hauteur ×1,6, pas `HeavyFootstepBank`. Le dossier `Brachiosaurus` est vide, donc on ne peut pas reprendre ses sons.
+
+Pour poser les vrais sons, assigner les clips sur le `CreatureVoice` du prefab et remettre `pitch` à 1. Le menu ne touche plus une voix dont les listes sont remplies. Ce sont des voix d'animaux réels, sèches : pas de rugissement de film.
+
+| # | Priorité | Son | Prompt | Dossier |
+|---|---|---|---|---|
+| S31 | haute | Protocératops : grognement (2 à 3 variantes) | `small stocky herbivore reptile grunt, short low snort and throaty croak, like a large tortoise or pig, dry` | Dinosaurs |
+| S32 | haute | Protocératops : cri d'alarme de la harde | `herd animal alarm call, sharp hoarse honk repeated twice, medium-sized reptile, dry` | Dinosaurs |
+| S33 | moyenne | Protocératops : coup de bec | `parrot-like beak snapping shut on flesh, hard click with a grunt, short` | Dinosaurs |
+| S34 | moyenne | Protocératops : mort | `medium animal dying, long weak groan fading into a last breath, dry` | Dinosaurs |
+| S35 | haute | Tricératops : mugissement | `huge herbivore bellow, deep resonant low moan like an elephant seal mixed with a bull, dry` | Dinosaurs |
+| S36 | haute | Tricératops : souffle de menace | `large animal threat snort, heavy nostril blast and low rumbling huff, head shake, dry` | Dinosaurs |
+| S37 | haute | Tricératops : charge (galop lourd) | `heavy animal charging, thundering heavy footfalls accelerating on dirt, snorting breath, dry` | Dinosaurs |
+| S38 | moyenne | Tricératops : impact de cornes | `massive horn impact, heavy dull thud of bone hitting a body, cracking, dry` | Dinosaurs |
+| S39 | moyenne | Tricératops : mort | `giant animal dying, deep long groan, heavy body collapsing to the ground, dry` | Dinosaurs |
+| S40 | moyenne | Ankylosaure : grognement grave | `very low guttural grunt of a big armored reptile, short rumbling exhale, dry` | Dinosaurs |
+| S41 | haute | Ankylosaure : balayage de la queue | `heavy club swinging through air, slow powerful whoosh, armor plates rattling, dry` | Dinosaurs |
+| S42 | haute | Ankylosaure : impact de la massue | `heavy bone club hitting a body, deep crunching thud, dry, no reverb` | Dinosaurs |
+| S43 | moyenne | Ankylosaure : mort | `large armored animal dying, low groan, heavy armored body thudding down, plates clacking, dry` | Dinosaurs |

@@ -331,7 +331,7 @@ Plus de navette : le joueur n'a pas de base fixe. Lieux de repos, du meilleur au
 |---|---|---|---|
 | Lit d'une maison | Shelter | 100 % (+12,5/h), PV +8/h | lit loué à un PNJ (aubergiste, intendant : 10 cr la nuit, analyse IA `[SHOP]`) ou `NPCHome` avec lit libre attribué par une quête ; les PNJ gardent la priorité sur les lits |
 | Campement monté | Camp | 90 % (+11/h), PV +6/h | `tente` + `sac_de_couchage` dans l'inventaire ; « Monter le campement (E) » sur sol plat et sec, hors village ; un seul campement à la fois (remonter ailleurs le déplace) |
-| Près d'un feu | Campfire | 80 % (+10/h) | à < 6 m d'un `Campfire` de hameau ou du **feu du joueur** (`silex_et_amadou` + campement, s'éteint au matin) |
+| Près d'un feu | Campfire | 80 % (+10/h) | à < 6 m d'un `Campfire` de hameau ou du **feu du joueur** (recette « Feu de camp » §1.12 : `silex_et_amadou` + 1 fagot ; brûle 4 h de jeu) |
 | À même le sol | Outdoors | 55 % (+7/h) | partout ailleurs ; refusé si un prédateur est à < 60 m |
 
 - **Lieu de repos** = dernier lit, campement ou feu où le joueur a dormi ≥ 4 h : c'est le point de
@@ -369,6 +369,54 @@ public class ShopStock                       // par boutique : quantités, réas
 - **Rachat** : onglet « Vendre » de `ShopUI`. Prix de rachat = 40 % du prix de vente (armes,
   équipement), barème §2.2 pour viande et trophées ; un marchand n'achète que ce que son rôle accepte.
 - Sauvegarde : `LootSaveData` (ids pillés + date), `ShopStockSaveData` par PNJ marchand.
+
+### 1.12 Ramassage et fabrication (lots C1 / C2, posés le 2026-12-14)
+
+**Ramassage (C1).** Des points de collecte en **données** (`GatherNodeSet`, `Resources/World/GatherNodes`),
+posés à côté des props existants (décor des sentiers, vignettes, hameaux, un peu d'arbres du terrain)
+par `Tools/Claudius/World/Gather Nodes` (règles : `Assets/Settings/Paths/GatherNodeRules.asset`),
+plus denses près des hameaux. En jeu, `GatherNodes` : maintenir E 2,5 s à genoux (`HuntInteraction`,
+action `Gather`), rendement aléatoire, repousse en temps de jeu continu, points vidés sauvés par id stable.
+
+| Matière | Id | Rendement | Repousse | Revente (`ShopGoods`) |
+|---|---|---|---|---|
+| Branche | `branche` | 1-3 | 24 h | 1 cr, +0,5 bois au hameau |
+| Fibre | `fibre_vegetale` | 1-3 | 18 h | non |
+| Silex | `silex` | 1-2 | 72 h | non |
+| Herbes (lumineuses, **la nuit seulement**, 19 h - 6 h) | `herbes_medicinales` | 1-2 | 36 h | 4 cr, +1 herbe |
+| Résine | `resine` | 1 | 48 h | non |
+
+Fabriqués : `fagots_de_bois` (5 cr, +2 bois), `cuir` (14 cr, +2 peaux).
+
+**Fabrication (C2).** `CraftingCatalog` (recettes), `CraftService` (API du panneau « Fabrication »,
+agent UI), `CraftStations`. Toutes les recettes sont connues dès le départ. Les entrées sont prises
+d'un coup à la fin du travail chronométré (tout ou rien), jamais un objet de quête. S'éloigner
+de 2,5 m, être blessé ou mourir annule sans rien prendre.
+
+| Recette | Entrées | Poste | Sortie / effet |
+|---|---|---|---|
+| Fagot | 4 branches | main | `fagots_de_bois` |
+| Flèches | 1 branche, 1 silex, 1 fibre | main | 4 `fleche` |
+| Lance | 2 branches, 1 silex, 2 fibres | main | `lance` (équipement) |
+| Bandage | 3 fibres | main | `bandage` : +15 PV |
+| Feu de camp | 1 fagot (`silex_et_amadou` gardé) | main | `Campfire` devant le joueur, 4 h de jeu, puis éteint ; retiré 24 h après son extinction (un fagot le ranime et remet le compte à zéro ; l'invite affiche le compte à rebours) ; 6 au plus ; sauvé |
+| Cataplasme | 2 herbes, 1 fibre | feu | `cataplasme` : +35 PV sur 2 h (`PlayerVitals.HealOverTime`, sauvé) |
+| Infusion | 1 herbe, 1 charge de gourde | feu | `infusion_tonique` |
+| Viande séchée | 2 viandes grillées, 1 herbe | feu | `provisions_de_route` |
+| Sac de couchage | 1 peau d'ours, ou 4 peaux de lapin + 2 fibres | séchoir | `sac_de_couchage` |
+| Cuir tanné | 2 peaux de lapin | séchoir | `cuir` |
+| Pointes de fer | 1 griffe ou 1 dent | forge | 4 `fleche_ferree` (dégâts ×1,3, tirées en premier) ; 2 cr à l'artisan + 1 bois de la réserve du hameau |
+
+- **Postes** : main (partout) ; feu = un feu qui brûle à < 3 m (hameau ou joueur) ; forge = zone
+  Engineering à < 25 m **et** un forgeron (ou rétameur, armurier) à < 8 m ; séchoir = prop `Hamlet_HideRack` à < 4 m.
+- **Feux éteints** (BUG-20261214-195259) : près d'un feu, le joueur lit toujours pourquoi on ne
+  cuit pas (« pas de bois : apportez un fagot », « couvert par les villageois », « rien à griller ») ;
+  un fagot ranime un feu de hameau (+2 bois dans la réserve) ou le feu du joueur (+4 h).
+- Nourriture des boutiques IA (« viande sèche ») : mangeable comme ration générique (satiété 25).
+- Dialogue : forgeron, tanneur, guérisseur savent ce qui se fabrique chez eux (`CraftingCatalog.ArtisanLine`).
+- Herbes lumineuses (BUG-20261215-093800) : de 19 h à 6 h seulement ; le jour, visuel caché, ni invite ni cueillette (`MaterialCatalog.InSeason`).
+- Console : `craft list | stations | gather | feux | <id>`.
+- Plus tard (BACKLOG) : apprentissage des recettes auprès des PNJ, carburant de torche, pièges, cuir et armure.
 
 ## 2. Équilibrage (heures de jeu ; 1 h de jeu = 1 min réelle)
 

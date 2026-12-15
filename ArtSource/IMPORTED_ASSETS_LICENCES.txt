@@ -1,0 +1,95 @@
+Imported third-party assets (2026-12-12): sources and licences
+==============================================================
+All of these were downloaded by the user from cgtrader.com as free assets under the CGTrader
+royalty-free licence (confirmed by the user on 2026-12-12).
+
+RealStones  (Downloads/stones.fbx + Textures.rar)
+  Unity: Assets/Prefabs/Props/Nature/RealStone_1..6, mat Assets/Materials/Imported/RealStones.mat
+  Blender: ArtSource/Props/Nature/RealStones/RealStones.blend
+  CGTrader free, royalty-free. No licence file was in the package.
+
+Pyrrosia lingua  (Downloads/New_Plant_High_detail_Pyrrosia_Lingua02+blender.rar)
+  Unity: Assets/Prefabs/Vegetation/Imported/Pyrrosia_A..C
+  Blender: ArtSource/Vegetation/Pyrrosia/Pyrrosia.blend (reduced from 3 patches of ~560k tris)
+  CGTrader free, royalty-free. No licence file was in the package.
+
+Sticks  (Downloads/sticks_(BLEND).blend)
+  Unity: Assets/Prefabs/Props/Nature/RealStick_1..9, RealStickPile
+  Blender: ArtSource/Props/Nature/Sticks/Sticks.blend
+  CGTrader free, royalty-free. Textures came separately (Downloads/Textures.zip, 4K, same licence).
+  They were reduced to 2K in Assets/Textures/Imported/Sticks/ (Normal_GL, with a packed mask map).
+
+Trees  (Downloads/tree+asset.rar -> "tree asset.blend")
+  Unity: Assets/Prefabs/Vegetation/Imported/RealTree_A..C
+  Blender: ArtSource/Vegetation/RealTrees/RealTrees.blend
+  CGTrader free pack by "cgressource". The text block inside the .blend says: "you can use that for
+  personnal and commercial purpose, you don't need to give us credit".
+  Bark textures: Poly Haven tree_bark_03 (CC0). Leaf card: the pack's own "Tree Branch.png".
+  The pack's other leaf image, "pngegg.png" (pngegg.com, usually non-commercial), is NOT used.
+
+Not imported
+  Blender+2.9++forest.blend: Quixel Megascans assets (Aset_* / _VarN_LOD0). The free Megascans
+    licence was Unreal-only, so these are not cleared for Unity.
+  untitled.blend: Botaniq (*_bqm) grass/daisy instances, with no textures included.
+
+
+Handwriting fonts for the fauna notebook (2026-12-13)
+=====================================================
+Fournies par l'utilisateur, licence commerciale à vérifier avant distribution.
+Only the font files were copied; the zip archives stay in the user's Downloads.
+
+Adelia  (Downloads/adelia_3.zip -> adelia.ttf)
+  Unity: Assets/Fonts/Handwriting/adelia.ttf, TMP asset Assets/Resources/Fauna/Fonts/Adelia SDF.asset
+  Author: Carroline (Carroline Herrera). Used for the notebook titles and for digits.
+
+Aquiline Two  (Downloads/aquiline_two.zip -> AquilineTwo.ttf)
+  Unity: Assets/Fonts/Handwriting/AquilineTwo.ttf, TMP asset Assets/Resources/Fauna/Fonts/AquilineTwo SDF.asset
+  Authors: Manfred Klein, CybaPee. Used for the notebook body text.
+
+Protoceratops  (Sketchfab, downloaded by the user on 2026-12-15, GLB 2k)
+  "protoceratops" (https://skfb.ly/pKK7Q) by Made_Rex is licensed under Creative Commons
+  Attribution (http://creativecommons.org/licenses/by/4.0/).
+  CC-BY 4.0: the credit line above MUST appear in the game's credits before any distribution.
+  Use: domesticated pack animal of the colonists + wild herds (fauna).
+
+Brachiosaurus, T-Rex, Triceratops  (Sketchfab, downloaded by the user on 2026-12-15, GLB 2k)
+  By Made_Rex, Creative Commons Attribution 4.0 (confirmed by the user on 2026-12-15).
+  Brachiosaurus and T-Rex REPLACE the 2026-12-12 CGTrader models; Triceratops is a new species.
+  Credit lines to show in-game: "<title>" by Made_Rex, CC-BY 4.0 (exact Sketchfab URLs to add).
+
+Ankylosaurus  (Sketchfab, downloaded by the user on 2026-12-15) - new species.
+  By Made_Rex, CC-BY 4.0 (confirmed by the user on 2026-12-15).
+
+Velociraptor  (Sketchfab, downloaded by the user on 2026-12-15) - REPLACES the 2026-12-12 model.
+  By Made_Rex, CC-BY 4.0 (confirmed by the user on 2026-12-15).
+
+Leather Saddle  (Sketchfab, downloaded by the user on 2026-12-15)
+  "Leather Saddle" (https://skfb.ly/oOz6U) by jjmsmith01 is licensed under Creative Commons
+  Attribution (http://creativecommons.org/licenses/by/4.0/).
+  Use: pack saddle / harness on the domesticated Protoceratops (to adapt to a quadruped back).
+
+Flying Pterodactyl  (Sketchfab, downloaded by the user on 2026-12-15) - REPLACES our own Pterosaur.
+  "Flying Pterodactyl" (https://skfb.ly/pGLxy) by seth the yutyrannus is licensed under Creative
+  Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+Stylized fishing rod | Sea Land  (Sketchfab, downloaded by the user on 2026-12-15)
+  "Stylized fishing rod | Sea Land" (https://skfb.ly/6RACF) by Vladislav Horiainov is licensed under
+  Creative Commons Attribution-NonCommercial (http://creativecommons.org/licenses/by-nc/4.0/).
+  !! NON-COMMERCIAL: must be replaced before any paid / commercial release.
+  Use: fishing rod held by the player and NPC fishers.
+
+Wooden archery recurve bow - Low Poly  (Sketchfab, downloaded by the user on 2026-12-15)
+  "Wooden archery recurve bow - Low Poly" (https://skfb.ly/6yVYP) by Harry McNeill is licensed under
+  Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  Use: player bow (in hand / on the back).
+
+Arrow  (Sketchfab, downloaded by the user on 2026-12-15)
+  "Arrow" (https://skfb.ly/6AZWH) by Teslov is licensed under Creative Commons Attribution
+  (http://creativecommons.org/licenses/by/4.0/).
+  Use: arrow projectile, arrows in the quiver / items.
+
+Creel Basket  (Sketchfab, downloaded by the user on 2026-12-15)
+  CC0 Public Domain (no attribution required). Use: back basket ("hotte") of the player and NPC gatherers.
+
+Prehistoric spear - artifacts low poly  (Sketchfab, downloaded by the user on 2026-12-15)
+  CC0 Public Domain according to the user (no attribution required). Use: spear (hand / back), NPC hunters.

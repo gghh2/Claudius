@@ -117,6 +117,20 @@
 - **Abstraction IA** — `IAIProvider` : le moteur d'IA (OpenAI cloud, mock de
   test, futur LLM local) est interchangeable via `AIService.Provider`, sans
   toucher au code de jeu.
+- **Scène vitrine des assets** — *Tools/Claudius/Docs/Construire la scène vitrine* régénère
+  `Assets/Scenes/AssetShowcase.unity` (non versionnée) : tous les prefabs rangés en allées par
+  thème, étiquette nom + pack + drapeau rose si matériau non URP, tableau des icônes d'objets,
+  panneau « absent sur cette machine » pour un pack manquant. Rangement en données
+  (`Assets/Settings/Docs/AssetShowcaseRules.asset`) ; un avertissement console et l'entrée
+  « Scène vitrine (à reconstruire) » signalent tout prefab ajouté ou retiré.
+- **Éditer les props (données)** *(2026-12-15, à valider par l'utilisateur)* —
+  *Tools/Claudius/World/Éditer les props (données)...* : ouvre une zone ronde des props instanciés
+  (hameaux : potagers, séchoirs, champignons... ; sentiers : bâtons, pierres, saynètes) en vrais
+  prefabs temporaires dans une scène à part, à retoucher avec les outils normaux, palette et
+  « Poser au sol ». Valider écrit une couche « à la main » (`handRegions` / `handProps` du
+  `PathPropSet`) que *Hamlet dressing* et *Dress Paths* réappliquent après chaque passage ;
+  copie de sauvegarde dans `Library/ClaudiusDev/PropEditBackups/` et Ctrl+Z. Annuler ne change
+  rien. Guide : `reference/GUIDE_editer_les_props.md`.
 
 ## Rendu
 

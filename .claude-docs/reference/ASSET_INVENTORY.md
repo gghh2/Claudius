@@ -2,8 +2,11 @@
 
 > **But :** inventaire de tous les props et assets 3D disponibles, pour planifier les lieux
 > (hameaux, saynètes de bord de chemin, points d'intérêt).
-> **Date du relevé :** 2026-12-14 (relevé sur fichiers, sans ouvrir Unity).
+> **Date du relevé :** 2026-12-14 (relevé sur fichiers, sans ouvrir Unity) ; mis à jour le 2026-12-15
+> (dinosaures, ptérodactyle, selle, lanterne à main, clôture basse, abri en bois, ménage des vieux arbres).
 > **Règle :** mettre à jour à chaque ajout de pack ou d'asset généré.
+> **Règle vitrine :** relancer la vitrine à chaque ajout d'assets, menu
+> `Tools/Claudius/Docs/Construire la scène vitrine` (puis ranger ce qui tombe dans « À classer »).
 > Style jugé d'après les noms, textures et tailles de maillage : à confirmer à l'œil en scène.
 
 ## Lecture rapide
@@ -185,7 +188,7 @@ Dossiers et scènes trouvés en plus de la liste attendue :
 - `Assets/RPG MEDIEVAL PROPS/` · 50 prefabs (25 objets × 2 pipelines) · 625 Mo
 - Utiliser uniquement `UNIVERSAL RENDER PIPELINE/Prefabs/`.
 - **Contenants :** `Barel1`, `Barel2Open`, `Bucket`, `BucketLarge`, `Crate1`, `Crate2`,
-  `Crate2Open`, `Trunk` (coffre ou tronc : à vérifier).
+  `Crate2Open`, `Trunk` (c'est une **souche d'arbre**, pas un coffre : vu dans la vitrine).
 - **Outils :** `Axe1`, `Hammer`, `Pickaxe`.
 - **Clôtures et bois :** `Fence1`, `Fence2`, `FencePost`, `PlanksPile`, `Rope`.
 - **Roches :** `Rock`, `RockMedium`, `RockBig`.
@@ -249,11 +252,24 @@ Dossiers et scènes trouvés en plus de la liste attendue :
 ## 2. Sources existantes
 
 ### Prefabs du projet
-- `Assets/Prefabs/Props/Rustic/` (20) : `Forge_Shelter`, `Granary_Raised`, `Grange_Barn`,
+- `Assets/Prefabs/Props/Rustic/` (22) : `Forge_Shelter`, `Granary_Raised`, `Grange_Barn`,
   `Healer_Corner`, `Herbalist_Workshop`, `Poste_Pontoon`, `Poste_Watchtower`,
   `Hamlet_BarrelsBaskets`, `Hamlet_Chimney`, `Hamlet_CookTripod`, `Hamlet_HideRack`,
   `Hamlet_Palisade4m`, `Hamlet_VegBed`, `Hamlet_WallLantern`, `Prop_Cart`, `Prop_CratesSacks`,
-  `Prop_Firewood`, `Prop_HayBales`, `GlowMushrooms`, `MushroomTree_Giant`.
+  `Prop_Firewood`, `Prop_HayBales`, `GlowMushrooms`, `MushroomTree_Giant`, et depuis le 2026-12-15 :
+  `Hand_Lantern` (lanterne à main des PNJ la nuit, 0,32 m, même famille que la murale ; pendue par
+  `NPCToolProps.lantern`) et `Hamlet_LowFence2m` (clôture basse de 2 m, deux poteaux, deux lisses
+  ligaturées ; pas encore posée dans le monde). `Grange_Barn` a maintenant un intérieur ouvert
+  (plancher, entraits), aménagé en salle commune par « Interior dressing - Place (barn hall) ».
+- `Assets/Models/Props/Rustic/Saddle/` : `LeatherSaddle.fbx` (selle de cuir, PBR, textures base /
+  normal / métal-lissage). Modèle seul, pas encore de prefab ; source `ArtSource/Props/Rustic/Saddle/`.
+- `Assets/Prefabs/Props/Fishing/FishingRod` (2026-12-15) : canne à pêche en bois à moulinet, 2,3 m,
+  624 triangles, modèle `Assets/Models/Props/Fishing/FishingRod.fbx` (source
+  `ArtSource/Fishing/FishingRod/`). Tenue par le joueur et les PNJ pêcheurs via **une seule**
+  référence, `NPCToolProps.rod`. Style peint « stylisé », et licence **CC-BY-NC 4.0** (« Stylized
+  fishing rod | Sea Land », Vladislav Horiainov) : à remplacer avant toute sortie commerciale.
+- Ponton de pêche posé dans `Game.unity` le 2026-12-15 : racine `FishingPontoon` (un `Poste_Pontoon`
+  et deux `FishingPost`), à la rive du hameau de la Maison du charpentier (Gué de la rivière).
 - `Assets/Prefabs/Props/Nature/` (27) : `Cliff_Ledge`, `Cliff_Slab`, `Cliff_Spire`,
   `Cliff_StrataBand`, `JungleLogFallen`, `JungleMossSlab`, `JungleRibcage`,
   `JungleRiverStones`, `JungleRootsExposed`, `JungleStrataRock`, `JungleStump`,
@@ -263,7 +279,8 @@ Dossiers et scènes trouvés en plus de la liste attendue :
 - `Assets/Prefabs/Props/Paths/` (8) : `PathFlag_A/B/C`, `PathLeafLitter_A`, `PathPaving_A`,
   `PathStep_A/B/C`.
 - `Assets/Prefabs/Buildings/Settler/` (4) : `SettlerHut_Round`, `SettlerHut_Stilts`,
-  `SettlerLanternPost`, `SettlerShelter_Tin`.
+  `SettlerLanternPost`, `SettlerShelter_Tin` (refait le 2026-12-15 en abri de planches et chaume, plus
+  de tôle ; le nom est gardé pour les GUID).
 - `Assets/Prefabs/Buildings/` (3 + 1) : `Celtic_Stone_Cross_…`, `Gothic_stone__Sarcophagus_…`,
   `Stone_Obelisk_Monumen_…`, `Magic Tower/Magic_tower`.
 - `Assets/Prefabs/World/Campfire/` (1) : `Campfire`.
@@ -272,8 +289,16 @@ Dossiers et scènes trouvés en plus de la liste attendue :
   `JungleFiddlehead`, `JungleGiant`, `JungleGunnera`, `JungleHorsetail`, `JungleMossClump`,
   `JunglePalm`, `JungleRockCluster`, `JungleTreeFern`), `Generated` (67 prefabs `_TR` pour le
   terrain : herbes, fougères, buissons, bâtons, pierres, rochers, plantes alien).
-- Autres dossiers de prefabs : `Rocks` (37), `Trees` (64), `Plants` (11), `Creatures` (5 + 2
-  volants), `Quest` (7), `Vehicles` (`Shuttle`), `Water` (`Waterfall`).
+- Autres dossiers de prefabs : `Rocks` (37), `Plants/Jungle` (`Plant alpha 1-6`),
+  `Creatures` (8 + 3 volants, voir ci-dessous), `Quest` (7), `Vehicles` (`Shuttle`), `Water` (`Waterfall`).
+- **Faune, `Assets/Prefabs/Creatures/`** (modèles dans `Assets/Models/Dinosaurs/<nom>/` : FBX animé,
+  contrôleur d'animation, textures base / normal / métal-lissage) : `TRex`, `Velociraptor`,
+  `Brachiosaurus` (remplacés le 2026-12-15), `Ankylosaurus`, `Protoceratops`, `Triceratops` (nouveaux),
+  plus `Bear` et `Rabbit`. Volants dans `Creatures/Flyers/` : `Pterodactyl` (nouveau, modèle dans
+  `Assets/Models/Fauna/Pterodactyl/`), `Pterosaur`, `SmallBird`.
+- Supprimés le 2026-12-15 (aucune référence, validé par l'utilisateur) : `Prefabs/Trees/` (64 vieux
+  arbres), `Prefabs/Plants/Plane.*` (11), `Terrain/WorldGame_Original.asset`. Copie de secours hors
+  dépôt : `Library/ClaudiusDev/DeletedAssets_2026-12-15/`.
 
 ### Assets/AssetsStore/
 | Pack | Contenu | Note |
@@ -319,11 +344,12 @@ Dossiers et scènes trouvés en plus de la liste attendue :
 | Armes | Gardening `Knife_001-003`, haches ; Tavern `Axe_01`, `Shield_01` | **Aucun arc, lance, épieu, piège** |
 | Rochers | Dnk_Dev `P_Rock_01-03` ; RockFREE `rock1-6` ; RPG `Rock*` ; Rocks and Boulders 2 ; `RealStone_*` | |
 | Falaises | Dzeruza `SM_Cliff_L1-L4` (SR) ; `Cliff_Ledge`, `Cliff_Slab`, `Cliff_Spire`, `Cliff_StrataBand` | Dzeruza à convertir |
-| Clôtures, palissades | RPG `Fence1`, `Fence2`, `FencePost` ; `Hamlet_Palisade4m` ; Easy3D `Fence*` | |
+| Clôtures, palissades | RPG `Fence1`, `Fence2`, `FencePost` ; `Hamlet_Palisade4m`, `Hamlet_LowFence2m` ; Easy3D `Fence*` | |
 | Planches, bois d'œuvre | RPG `PlanksPile` ; Ata Khani `Wooden_Plank_01-05` ; RainFall `Log` ; `Prop_Firewood` | |
 | Échelles, échafaudages | Ata Khani `Ladder_A/B`, `Scaffold_01-04` | |
 | Corde | RPG `Rope` | |
-| Lanternes | `Hamlet_WallLantern`, `SettlerLanternPost` ; Tavern `Lamp_01`, `Chandelier_01` | Lampes Ata Khani à vérifier |
+| Lanternes | `Hand_Lantern` (à la main), `Hamlet_WallLantern`, `SettlerLanternPost` ; Tavern `Lamp_01` (lustre-roue à bougies, à pendre au plafond), `Chandelier_01` (bougeoir de table) | Lampes Ata Khani : lampes d'égout, shader rose, hors ton |
+| Faune, montures | `TRex`, `Velociraptor`, `Brachiosaurus`, `Ankylosaurus`, `Protoceratops`, `Triceratops`, `Pterodactyl` ; `LeatherSaddle.fbx` | Selle sans prefab |
 | Feu, foyer | `Campfire`, `Hamlet_CookTripod`, `Hamlet_Chimney` ; Tavern `Fireplace_01/02` | |
 | Nourriture | — | **Aucun asset réaliste** (`Food_01-06` trop cartoon) |
 | Étal de marché | Tavern `Bar_01_mod`, `Bar_02_mod` en comptoir | **Aucun étal avec auvent** |
@@ -355,7 +381,7 @@ Pour tous : déplacer le dossier sous `Assets/AssetsStore/` **depuis Unity** (po
 | LowPolyMedievalPropsLite | Trop cartoon : ne pas utiliser, candidat à la suppression (sinon importer le `.unitypackage` URP fourni). |
 | MedievalTavernPack | Convertir 42 matériaux (Standard Specular) en URP Lit. Supprimer `Scenes/`. |
 | Project1 (Blacksmith's Tools) | Convertir 1 matériau en URP Lit (ou importer le package URP fourni). Supprimer `AlternativePipeline/` (203 Mo) et la scène de démo. Ajouter des colliders (6 prefabs). Renommer le dossier. |
-| RPG MEDIEVAL PROPS | Supprimer `HD RENDER PIPELINE/` (doublon) et `DEMO URP.unity`. Vérifier `Trunk`. Décider du sort des cristaux. |
+| RPG MEDIEVAL PROPS | Supprimer `HD RENDER PIPELINE/` (doublon) et `DEMO URP.unity`. `Trunk` est une souche (ne pas s'en servir comme coffre). Décider du sort des cristaux. |
 | RainFall BenchAsset | Supprimer `HDRP/` et `Scene/`. Ajouter des colliders (6 prefabs). |
 | RawWoodenFurnitureFree | Convertir 7 matériaux en URP Lit. Ajouter des colliders (6 prefabs). Supprimer `Scenes/`. |
 | RockFREE | Convertir 7 matériaux en URP Lit. Supprimer `rockFree.unity`, `rockFree/` (22,7 Mo), `Textures/Skyboxes/`, les textures de terrain si inutiles, et `Assets/_TerrainAutoUpgrade/`. |

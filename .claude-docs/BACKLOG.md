@@ -507,7 +507,7 @@ utilise les couleurs du thème.
   certaines saynètes, mentions PNJ via `LoreLibrary`, points d'intérêt sur la carte (clé = id de saynète dans
   l'octet `story` de `PathProps.asset`) ; (b) convertir en URP Gardening Tools (couteau, pelle, scie) et Baskets :
   le placer les saute tant qu'ils sont roses ; (c) vraie croix de tombe et borne gravée (aujourd'hui de fortune :
-  bâtons liés, roche étirée) ; (d) beaucoup de candidats refusés pour la pente (jungle en relief) : campement, carcasse, abri sous-représentés ; (e) ✅ herbe des anciens emplacements de réglage : 20 taches (111 cellules) regarnies le 14 déc. (menu Vignettes > Restore Grass) ; (g) passage de géant faible (lit comme un chablis) : ajouter empreintes ou végétation couchée ; passerelle du ravin (1447, 205) : un pieu paraît suspendu sur la paroi ; (f) `Scrap_LandingGear.prefab` inutilisé (le maillage du train couvre toute la coque), à supprimer. ; (h) revue des captures (tableau « Vignettes des sentiers », 14 déc.) : faibles = cache de chasseur (trop petite, dispersée), tombe (minuscule et sombre sous canopée), fragments d'épave (la porte à plaque grise se lit comme une pierre tombale moderne), passage de géant ; à améliorer = charrette (la charrette reste une caisse, pas de roue), borne (trop mince, sans nom), abri (le séchoir ressemble à un panneau), offrande (à juger de nuit). ; (m) lot ChatGPT (37 histoires, 23 posées, 14 sans place) : 15 faibles sur 23 à la revue, surtout cachées par les grandes plantes du terrain ou trop petites ; bug : rocher flottant dans « La borne renversée » ; bonnes : chargement perdu, banc des deux anciens, faux tombeau. ; (i) lot ChatGPT (37 scènes, ids 14-50, `PathVignetteImport` depuis `specs/vignettes_chatgpt_v1.jsonl`, 15 déc.) : 23 posées sur 37 ; 14 à 0 copie faute de place (150 m de toute scène, 600 m des jumelles) : panier trop haut, fausse piste, forge, clôture franchie, lanterne renversée, corde de secours, garde et champignons, outils dans la mare, tronc scellé, camp du fugueur, pont en construction, dernier bois, cercle de garde, mauvais cadeau. Pistes : réduire les copies des cairns et bornes, ou baisser à 120 m ; (j) de grandes plantes à feuilles (arbres du terrain, pas l'habillage) masquent plusieurs scènes depuis le sentier : dégager les petits arbres du terrain entre la scène et le sentier ; (k) `WoodenBench` (RainFall) est teinté orange, hors ton : ne pas l'utiliser ; (l) le panneau `Wooden Sign` (Easy3D) se lit comme un piquet mince.
+  bâtons liés, roche étirée) ; (d) beaucoup de candidats refusés pour la pente (jungle en relief) : campement, carcasse, abri sous-représentés ; (e) ✅ herbe des anciens emplacements de réglage : 20 taches (111 cellules) regarnies le 14 déc. (menu Vignettes > Restore Grass) ; (g) passage de géant faible (lit comme un chablis) : ajouter empreintes ou végétation couchée ; passerelle du ravin (1447, 205) : un pieu paraît suspendu sur la paroi ; (f) `Scrap_LandingGear.prefab` inutilisé (le maillage du train couvre toute la coque), à supprimer. ; (h) revue des captures (tableau « Vignettes des sentiers », 14 déc.) : faibles = cache de chasseur (trop petite, dispersée), tombe (minuscule et sombre sous canopée), fragments d'épave (la porte à plaque grise se lit comme une pierre tombale moderne), passage de géant ; à améliorer = charrette (la charrette reste une caisse, pas de roue), borne (trop mince, sans nom), abri (le séchoir ressemble à un panneau), offrande (à juger de nuit). ; (m) lot ChatGPT (37 histoires, 23 posées, 14 sans place) : 15 faibles sur 23 à la revue, surtout cachées par les grandes plantes du terrain ou trop petites ; bug : rocher flottant dans « La borne renversée » ; bonnes : chargement perdu, banc des deux anciens, faux tombeau. ; (i) lot ChatGPT (37 scènes, ids 14-50, `PathVignetteImport` depuis `specs/vignettes_chatgpt_v1.jsonl`, 15 déc.) : 23 posées sur 37 ; 14 à 0 copie faute de place (150 m de toute scène, 600 m des jumelles) : panier trop haut, fausse piste, forge, clôture franchie, lanterne renversée, corde de secours, garde et champignons, outils dans la mare, tronc scellé, camp du fugueur, pont en construction, dernier bois, cercle de garde, mauvais cadeau. Pistes : réduire les copies des cairns et bornes, ou baisser à 120 m ; (j) de grandes plantes à feuilles (arbres du terrain, pas l'habillage) masquent plusieurs scènes depuis le sentier : dégager les petits arbres du terrain entre la scène et le sentier ; (k) `WoodenBench` (RainFall) est teinté orange, hors ton : ne pas l'utiliser ; (l) le panneau `Wooden Sign` (Easy3D) se lit comme un piquet mince. ; (n) passerelle du ravin (1447, 205) : le tablier est solide depuis le correctif du bug 195924, mais il est au fond d'une gorge dont les parois montent à 65-80° de part et d'autre (infranchissables au `slopeLimit` de 45°) : revoir le tracé du sentier ou adoucir les berges à cet endroit ; (o) boîtes ajustées (bug 195924) : les petites pièces solides (bâtons `RealStick_*` de 5 cm, `RealStickPile`, `PathFlag_A`) reçoivent aussi un collider, inutile ; envisager de ne pas marquer solides les pièces de moins de 0,25 m, ou de les ignorer à l'ajustement. Le banc-tronc (`LogBench`) se franchit en l'escaladant au lieu d'arrêter le joueur.
 - 🟡 Matériaux **magenta** : shaders cassés (non-URP / HDRP) → à reskinner en URP.
 - ✅ *(2026-05-24)* `OrthographicFogAdapter` recalibré (défauts du code) :
   point1 (size 15, start 30, end 200) / point2 (size 2, start 10, end 60),
@@ -863,6 +863,8 @@ rugissement des créatures (`CreatureVoice.Roar`).
 Livré (à tester en jeu par l'utilisateur) : carnet (K), esquisses runtime + esquisses de
 référence cuites (*Tools/Fauna/Bake Reference Sketches*), quêtes OBSERVE, console `fauna`.
 
+- [x] Observation en maintenant O (posée le 2026-12-15, BUG-20261215-143815) : en vue à la 3e personne, le zoom des jumelles reste centré sur le joueur, qui remplit le milieu de l'écran. Il grossit donc surtout le personnage et peu un animal lointain. Piste : pendant le zoom, viser devant le joueur (dans la direction de la caméra) ou passer en vue subjective. — **Fait le 2026-12-15 (à valider en jeu)** : avec les jumelles, maintenir O passe en vue par les yeux, au cap de la caméra, presque à l'horizontale ; la souris vise ; au relâchement, la vue 3e personne revient à l'identique (`CameraFollow.BeginScopeView` / `EndScopeView`).
+
 - 🟠 **Licences des polices** Adelia et Aquiline Two (fournies par l'utilisateur) : licence
   commerciale à vérifier avant distribution (`ArtSource/IMPORTED_ASSETS_LICENCES.txt`).
 - 🟡 **Taille des sauvegardes** : ~110-190 Ko de base64 par esquisse (PNG 640x480 RGBA), soit
@@ -1004,7 +1006,19 @@ Cibles visuelles : `reference/concepts/C01_hameau_jour.png` et C02 (nuit, à dé
   - Icônes manquantes : fagots, sac de vivres, herbes (I30 à I32 dans IMAGE_REQUESTS) ; la règle « peau » de UIIcons ne reconnaît pas « peaux ».
 - [ ] Overlay debug PNJ (Tab, posé le 14 déc.) : quand il est ouvert, masquer les noms flottants de `NPCNameDisplay`, qui se superposent au milieu de l'écran (capture de la veillée).
 - [ ] La Forge (capture du 14 déc.) : les braises du foyer sont des taches blanches saturées, sans dégradé orange. Revoir l'émissif.
-- [ ] Lot 3b, partie LLM : conversations entre PNJ avec un LLM léger et des bulles à portée de voix du joueur. Point d'accroche : `NPCFactExchange.Exchanged`. L'échange de faits sans LLM est livré avec le lot 3.
+- [~] Lot 3b : bulles de bavardage entre PNJ près du joueur (phrases simples, et IA si le réglage « Bavardages des PNJ » le permet), et nom des PNJ assis à la bonne hauteur. **Posé le 14 déc., à tester par l'utilisateur.** Captures dans `Captures/Chatter/`.
+  - Appel IA seulement quand une vraie nouvelle change de mains : sans nouvelle, le 7B invente des rumeurs (« des étrangers viennent »). Le simple bavardage reste donc sur les phrases simples.
+  - Même avec une vraie nouvelle, le 7B invente parfois un détail (« chercher du maïs à la ferme abandonnée », « chez les Miller »). À comparer avec gpt-4o-mini.
+  - Le nom et la bulle suivent la tête seulement sur les modèles humanoïdes. Les autres gardent la hauteur debout.
+  - Bulles dessinées par-dessus le décor et les noms. Dans une veillée serrée, une bulle masque le nom d'un voisin pendant 4 à 6 s. Les noms entre eux se chevauchent déjà autour du feu (empilement existant).
+  - Le repli sur délai d'attente ou erreur de l'IA n'a pas été provoqué en jeu ; seuls le parseur (texte invalide, mot hors univers) et le repli pendant l'attente de 45 s entre deux appels ont été vérifiés.
+  - Idée, non construite : une nouvelle entendue près du joueur entre dans son journal (rubrique « Entendu au hameau »), comme une piste.
+- [ ] Lot 3b, suite possible : bavardages plus longs à la veillée (3 ou 4 répliques), sur proposition de l'utilisateur.
+- [~] Lot 3c : monde ancré dans les prompts IA (`WorldGrounding` : faune, vivres, hameaux, bêtes de somme = petits dinosaures herbivores domestiqués, filtre des bêtes et cultures terriennes) et noms des PNJ désencombrés (6 m, 4 noms au plus). Posé le 15 déc., à tester par l'utilisateur. Captures `Captures/Chatter/g*.png`.
+  - Remplacer « petits dinosaures herbivores domestiqués » par le nom de l'espèce dès qu'elle est choisie (`WorldGrounding.PackAnimals`).
+  - Le 7B invente encore des détails (« jardins lumineux », « Raphaël », des raptors près du Labyrinthe sans fait). Pas d'animal terrien vu en 12 bavardages ni 2 dialogues.
+  - `HamletStores.DisplayName` vaut le nom de l'objet (« Hamlet_Grange ») : il est affiché au joueur dans la notification « Réserves de « … » » (`QuestStoreCredit`) et dans les logs. Passer par `HamletLabel.Of(ZoneId)`.
+  - Panneaux de l'overlay Tab placés à la hauteur debout (`nameOffset`) : ils flottent haut au-dessus des PNJ assis.
 - [ ] Lot 4 : stock des boutiques nourri par la production, onglet Vendre.
   - Catalogues IA en franglais : `herbe_de_moonflower`, `baume_de_healing`… Le prompt de catalogue (`ShopCatalogGenerator`) doit imposer des noms 100 % français.
   - Plantes alien du catalogue non reconnues comme herbes (`feuilles_de_viniper` 50 cr, `tige_de_malvus` 70 cr) : elles restent au prix catalogue, sans plafond ni réserve. Ajouter les mots « feuille », « tige », « fleur » aux règles de `ShopGoods` (et de `QuestStoreYield`, via `ItemWords`).
@@ -1015,12 +1029,116 @@ Cibles visuelles : `reference/concepts/C01_hameau_jour.png` et C02 (nuit, à dé
   - Reporté : chasse vivante devant le joueur (spec §1.6). Si la proie est un animal vivant, les chasseurs approchent, tirent à 25-35 m, la proie fuit, et les raptors ou l'ours contre-attaquent. Le joueur peut se joindre au groupe (part de viande). Pour l'instant, seuls les animaux abstraits sont chassés.
   - Reporté : chasseur blessé (`NPCNeeds.IsWounded`, 10 % de risque contre un raptor, 15 % contre un ours) et repli du groupe. Trophées vendus au marché.
   - Ours jamais chassés en pratique : une tanière compte au plus 3 ours, et la règle « jamais moins de `preyRefugePerTerritory + 1` (3) » ne laisse rien à prendre. Les raptors exigent 3 chasseurs. À revoir si l'on veut voir des ours abattus.
+- [ ] Bugs F7 du 14 déc. au soir (lot f7e, préparé hors Unity, en attente du GO). Points reportés :
+  - Arc et fusil : aucun objet visible en main. Le couteau utilise le modèle Gardening `Knife_001` (via `Resources/Player/HeldWeaponProps`) ; la lance reste en primitives. Aucun modèle de lance, d'arc ou de flèche dans le projet (inventaire vérifié) : à importer ou à générer. Le fusil cartoon d'ithappy est hors ton.
+  - Creux de la Cascade des rapides (-478, -224), mesuré au GO : fond à 42,3 m, bords à 47-51 m dans un rayon de 4 m, pentes de 50 à 65°. Il fait partie d'une bande d'escarpement continue sur au moins 20 m vers l'est : terrain non modifié, « Se débloquer » suffit. À reprendre lors d'une passe sur le relief (chercher d'autres creux du même genre, pente > 45° de tous côtés).
+  - PNJ bloqués la nuit : le nouveau compteur (console `bloques`) donne les lieux des retours ratés. Matière première pour le chantier NavMesh. Les trois PNJ de la capture étaient au bord de l'Étang aux roseaux, sans doute venus y boire (lot 2).
+  - Assis au feu, avec un PNJ en face, la touche E sert à parler : il faut une touche de déplacement ou Espace pour se lever. À signaler dans l'aide si cela gêne.
 - [x] Kingdoms analysé (14 déc.) : prototype, peu de choses abouties. Repris dans le lot 1 : temps de jeu monotone (pas de bug à minuit), rendement fractionnaire, réserve unique par hameau, consommation câblée dès le départ.
-- [ ] Idée tirée de Kingdoms, à valider par l'utilisateur : capacité d'un hameau calculée depuis son environnement (gibier, forêt) ; arrivée de nouveaux colons quand un hameau prospère, départ quand il décline.
+- [x] ~~Idée tirée de Kingdoms~~ **abandonnée par l'utilisateur (2026-12-15)** : capacité d'un hameau calculée depuis son environnement (gibier, forêt) ; arrivée de nouveaux colons quand un hameau prospère, départ quand il décline.
 - [ ] Idée tirée de Kingdoms : niveaux de simulation selon la distance (complet / ralenti / abstrait) quand le nombre de PNJ augmentera.
 - [ ] Après : NavMesh sur un hameau.
 
+## Craft — ramassage et fabrication (plan approuvé 2026-12-14, lots C1 à C4)
+
+- [ ] Apprendre les recettes auprès des PNJ (aujourd'hui toutes connues d'office).
+- [ ] `RestSpot.NearFire` compte aussi un feu éteint (antérieur au craft).
+- [ ] Risque d'achat-revente du fagot (5 cr) si une boutique IA en met en rayon.
+- [ ] Surveiller la règle « nourriture devinée » (`ConsumableCatalog.Resolve`) : un objet IA classé mangeable à tort.
+- [x] Visuels des points de collecte : posés le 14 déc. (`Assets/Prefabs/Props/Gather/Gather_{Branch,Fibre,Flint,Herbs}`, pas de visuel pour la résine, sur le tronc).
+- [x] Objet « OM ×2 » sans icône : c'est la note de lore « Ordre de mission » (×2). Les sauvegardes d'avant lot_c12 n'enregistraient pas `readableContent` : la note y a perdu son texte, donc son statut « lisible ». Réglé le 14 déc. : lot_c12 enregistre le texte, et lot20 donne l'icône Document aux titres de lore (ordre, page, reçu, liste…). Les vieilles sauvegardes gardent la note sans texte.
+- [ ] Rendu 3D des icônes de secours (`Tools/Claudius/Docs/Icônes de secours (rendu 3D)`) **désactivé en dur** (`AutoBakeEnabled = false`) : le 14 déc., lancé par MCP, il a planté l'éditeur (FATAL « GetManagerFromContext: RenderSettings is NULL » dans `new PreviewRenderUtility()`, au 2e modèle, juste après l'import du 1er PNG et le `Cleanup` de la première scène d'aperçu). Une seule image a été produite, valide (`Icon_Firewood_auto.png`). À réécrire sans `PreviewRenderUtility` ni `SubmitRenderRequest` : scène additive temporaire, caméra propre, `Camera.Render` vers une RenderTexture puis `ReadPixels`, imports seulement à la fin. Facultatif.
+- [ ] Arc et fusil : rien en main (seuls couteau et lance ont un objet tenu). Piste : `ithappy/Weapons_FREE` (style cartoon, à juger).
+- [ ] Couteau tenu (f7e) : peu lisible en 3e personne, sombre et collé à la jambe. Revoir l'angle (lame vers l'avant) ou un éclairage du métal.
+- [ ] Noms des PNJ (`NPCNameDisplay`) trop hauts quand ils sont assis à la veillée (capture `Captures/vigil/f7e_talk_both_seated.png`).
+- [ ] Feu de camp : les bûches (RealStick) font des brindilles croisées. Essayer des bûches plus épaisses (RainFall `Log`, gitignoré : garder un repli). Les pierres sont bonnes.
+- [ ] **Rectangle cyan uni** derrière la palissade, vu sur deux captures (`Captures/c4c_npc_panier.png`, nuit des herbes). Probablement un plan d'eau, ou un mesh avec un matériau manquant ou le skybox. À identifier.
+- [ ] Un chasseur qui fait une corvée des champs garde sa lance dans la même main que la faucille. Masquer `HuntTool_Spear` pendant les corvées.
+- [ ] Bulles IA : le 7B invente des animaux absents du monde (« chevaux », « mon chien », « maïs »). Donner au prompt la faune et les cultures réelles (FaunaKnowledge), et ajouter ces mots au filtre hors-monde.
+- [ ] Veillée : soupe de noms. Huit étiquettes se chevauchent au-dessus du feu. N'afficher le nom que du PNJ visé ou proche (< 6 m), ou atténuer les autres.
+- [ ] À confirmer par l'utilisateur : l'établi coûte des frais (crédits + bois de la réserve) au lieu de faire passer l'objet par la réserve ; l'infusion consomme une charge de gourde.
+- [x] Points de collecte : l'essai à blanc avec les règles par défaut atteint le plafond de 2500 et donne Résine 0, Herbes 109. 415 000 candidats, la plupart des arbres du terrain (JungleBush, JungleTreeFern). Avant Place : baisser `terrainTreeFactor`, renforcer les herbes (alien_plant, GlowMushrooms), donner des mots à la résine (JungleGiant, RealTree). ✅ Réglé le 14 déc. : 2362 points (Branch 874, Fibre 567, Flint 347, Herbs 355, Resin 219), arbres du terrain seulement à moins de 25 m (cellules) d'un sentier ou d'un hameau, chance propre par règle (`terrainChance`).
+- [ ] Points de collecte : certains tombent dans les contreforts d'un arbre géant (collider proxy près du joueur) ou sous un buisson : le visuel est caché. Le placeur ne vérifie que le sol et l'eau ; écarter l'empreinte des arbres du terrain et des props solides.
+- [ ] Points de collecte : la fibre (fougère `JungleFiddlehead`) et le silex (petites `RealStone`) ressemblent à l'habillage voisin ; les branches basses se perdent dans les hautes herbes. Envisager un détail distinctif (botte liée, éclat taillé) ou un léger contour à portée.
+- [ ] Points de collecte : la résine est surtout hors sentier (15 sur 219 à moins de 5 m d'un sentier), sans visuel : à signaler (coulure sur le tronc ?) ou à rapprocher des sentiers.
+- [ ] Rendu de nuit : vu le 14 déc. à 22 h 30 près de (71, 8, -66), une grande zone cyan uni derrière la végétation basse (caméra à 0,6 m du sol). À reproduire et à identifier (eau ? ciel ?).
+- [ ] Le rétameur (Carlos Lopes) compte comme artisan de la forge (mot `retameu`) : à confirmer, sinon le retirer de `CraftStations.SmithWords`.
+- [ ] Conflit E siège / cuisson (BUG-195259) non vu en Play : aucun `FireSeat` dans la scène au moment du test.
+
+## Suite décidée le 2026-12-14 (soir)
+
+Choix de l'utilisateur dans la liste « ce qui manque ». Spécifier chaque point avant de le coder.
+
+- [ ] **Réputation auprès des hameaux.** Les PNJ se souviennent de l'aide du joueur. Elle agit sur les prix, les cadeaux, l'accès aux ateliers et ce qu'on dit de lui. Prolonge l'ADR 0002.
+- [ ] **Menace sur les hameaux.** Des prédateurs rôdent la nuit autour des réserves. Ça donne un enjeu à la veillée, aux chasseurs et à l'aide du joueur. S'appuie sur l'écosystème existant.
+  - Lots M1 (raids simulés) et M2 (PNJ blessés, soin au bandage) posés le 2026-12-15, testés par l'agent, à tester par l'utilisateur, non commités (`SPEC_menace_hameaux.md`, console `menace`). Palissades placées sur L'Oratoire, le poste de garde et l'Ancien labyrinthe : scène Game non sauvée, en attente de l'accord de l'utilisateur.
+  - [ ] **M3 raid vivant** et **M4 riposte** : posés le 2026-12-15 (`CreatureBrain.Raid.cs`, `HamletThreats.Live.cs`, console `menace raid <hameau> [ours] [pille]`, événements `RaidEvents.RaidStarted` / `RaidEnded` / `RiposteDone`). Testés par l'agent, à tester par l'utilisateur, non commités. Reste : les quêtes nées d'un raid (vrais manques, ADR 0002).
+  - [ ] Réglages tranchés par l'utilisateur, posés le 2026-12-15 (lot menace 5), testés par l'agent, à tester par l'utilisateur : la riposte part toujours et tue au plus 1 bête de la meute, même sous le refuge (jamais la dernière) ; contre l'ours, pas de mise à mort, la tanière est repoussée d'environ 250 m et le répit est de 4 nuits ; rôde de 20 à 40 s.
+  - [ ] Saut de temps : un PNJ blessé produit encore sa corvée dans `HamletStoresKeeper.ProduceDuring` (à retirer pendant la blessure).
+  - [ ] Guérisseur du hameau qui soigne les blessés (spec §3.3), écarté pour l'instant pour laisser le rôle au joueur.
+- [ ] **Pêche.** Nouvelle source de nourriture pour le joueur, et métier de pêcheur pour les PNJ.
+  Posée le 2026-12-15 (non commitée, à tester par l'utilisateur). Restes vus en test :
+  - [ ] Foëne : la pose à genoux (`Fixing_Kneeling`) noie le joueur dans 0,8 à 1,2 m d'eau. Il faut une pose debout, ou une profondeur max plus faible.
+  - [ ] PNJ pêcheur : la canne est bien tenue pendant la séance, mais pas encore vue de près en capture. Les séances sont courtes, car le PNJ part boire. Le voile du ponton gêne la caméra.
+  - [x] Pêcheur de métier au hameau du ponton (2026-12-15, `HamletFishers`) : passage au chargement et après la génération ; un habitant sans métier ou au métier partagé devient « Pêcheur / Pêcheuse », sinon un nouveau venu s'installe (sur save_2 : un nouveau venu, Rei Kim et Ariel Sari gardés). Console `peche pecheurs [applique]`. Capture `Captures/Fishing/pecheur_ponton_canne.png`.
+  - [ ] **Rampe du ponton infranchissable pour les PNJ** (vu le 2026-12-15) : le pêcheur du ponton et Rei Kim (en route vers la Maison du charpentier) restent bloqués au pied de `RampCollider` (-71, 1.5, -43), y sous le niveau de l'eau, et répètent leurs essais (`travelFailures` jusqu'à l'abandon). La route passe par des points du terrain sous le pont (y 1.28 à (-60.7, -39.6), mouillé). Pour la capture, le pêcheur a été posé sur le pont à la main ; il a ensuite pêché normalement au poste. À régler avec le NavMesh du hameau, ou des points de route sur la rampe et le pont.
+  - [ ] Eau du monde profonde d'au plus 1,5 m (fond du terrain). Le grand dos-vert vit donc dès 1,4 m et 10 000 m², au lieu des « plus de 2 m » de la spec.
+  - [ ] Sons S24 à S30 provisoires (`FishingAssets`, sons d'eau existants).
+- [ ] **Hotte d'osier (`hotte`, préparée le 2026-12-15, lot « dos ») : purement esthétique.** Le joueur n'a pas encore de limite de portage (l'inventaire n'a ni poids ni nombre de places). La hotte devait augmenter la capacité. Il faut d'abord créer une limite de portage, ou lui trouver un autre effet (cueillette plus abondante ?).
+- [ ] **Dos : la lance et la canne traversent la hotte** (posé le 2026-12-15). Quand la hotte est portée, les objets longs passent au travers. Il faudrait les décaler derrière elle, en ajoutant sa profondeur à leur `offset.z` dans `BackGear.Show`.
+- [ ] **Dos : la lance pend bas** : le talon descend au genou. On peut monter `Spear` et `FishSpear` d'environ 0,1 à 0,15 m dans `BackGearProps`.
+- [ ] **Arc : tenu à l'horizontale hors visée** : l'arc équipé au repos est à l'horizontale au niveau de la hanche, car le poing est vertical. En visée (Bow_Aim), il est bien droit. On pourrait mettre une seconde orientation pour le repos.
+- [ ] **Flèche : un seul modèle** (pointe d'acier) pour `fleche` et `fleche_ferree` ; il n'y a pas de carquois. La hotte reste de la photogrammétrie, avec quelques trous sur la paroi intérieure.
+- [ ] **Début de partie guidé.** La première heure doit faire découvrir chasse, craft, feu, Tab et dialogue.
+  - Posé le 2026-12-15 (lot « debut », non commité), testé par l'agent en Play. Restes :
+  - [ ] À la remise [F], la phrase de fin de mission est vite remplacée par l'accueil IA du dialogue que la remise ouvre (cas général de `NPCQuestTurnIn`, pas propre au début guidé).
+  - [ ] La mentore reçoit une boutique (bouton « Boutique ») comme tout PNJ « Chasseuse ». La garder ou non ?
+  - [ ] Cache de population de dev (`DevPopulationCache.Write`) : il enregistre la mentore. Un Play direct suivant la fait revenir comme PNJ ordinaire. Proposition : exclure `GuidedStartSteps.MentorName` du cache (une ligne). Le lot gère déjà une mentore périmée trouvée loin du hameau.
+  - [ ] Le point d'arrivée (35 m du feu) peut tomber dans la végétation dense et sombre. Choisir un point dégagé ?
+  - [ ] Le hameau d'arrivée varie d'une partie à l'autre (score lapins selon l'écosystème au moment du choix). À voir si un hameau fixe est préférable.
+- [ ] **Plus tard, ne pas faire maintenant :** un but à long terme, c'est-à-dire un fil conducteur. Pistes : se faire une place dans une communauté, retrouver quelqu'un, comprendre ce qui est arrivé aux colons.
+- [ ] **Proposés, non tranchés :** météo et saisons (pluie qui éteint les feux, pack RainFall) ; camp personnel ; sons de vie au village.
+
+## Réputation auprès des hameaux (lots R1-R5 posés le 2026-12-15, non commités)
+
+Voir `SPEC_reputation.md`. Posé et testé par l'agent (console, prix, dons, ragots, déclin, sauvegarde,
+carte M, overlay Tab, boutique). À tester par l'utilisateur ; tests listés dans le POSE.txt de l'agent.
+- 🟡 *(2026-12-15)* **Pont raids** posé le 2026-12-15 (blessé pansé +4 / biais +8 testé ; prédateur +3
+  testé en levant l'événement, pas par un vrai raptor tué : aucun raptor chargé près des hameaux ;
+  raid repoussé +6 non testable avant M3).
+- 🟢 *(2026-12-15)* L'appel d'analyse ne lit pas le palier (spec §4.5 : « Des nôtres » débloquerait
+  les DELIVERY entre hameaux).
+- 🟢 *(2026-12-15)* Le marchand colporte les actes (TellResidents) mais ne les cite pas dans son chat
+  (`MerchantTrade.RoadNewsLines` : manques et surplus seulement).
+- 🟢 *(2026-12-15)* Veillée / combat aux côtés des PNJ : `ReputationReason.Vigil` prévu, aucune source.
+  Vol : `Theft` gardé dans l'enum (décision 5), aucune source.
+- 🟢 *(2026-12-15)* Jauge seulement sur la carte (M) et la ligne « Réputation ici » de la boutique ;
+  pas dans le journal. Deux hameaux voisins (La Grange, Le Perche) se chevauchent au zoom d'ouverture.
+- 🟢 *(2026-12-15)* La ligne « Rép. » de l'overlay Tab sort parfois par le haut de l'écran (placement
+  des panneaux de hameau, antérieur).
+
+## Actions de dialogue des PNJ — limites (lot posé le 2026-12-15)
+
+- [ ] Le joueur ne s'assoit pas tout seul quand le PNJ l'invite : il doit prendre le siège voisin lui-même (« [E] S'asseoir »). Envisager une assise automatique sur le siège libre voisin.
+- [ ] Un lieu inventé par le PNJ (« allons à la taverne ») mène au siège ou au feu réel le plus proche, sans le dire au joueur.
+- [ ] La liste des cadeaux du prompt est figée pour la conversation : après un cadeau, le PNJ peut encore en proposer un autre (refusé par le jeu) jusqu'à la prochaine ouverture du dialogue.
+- [ ] Le prompt propose encore « vous asseoir / suivre jusqu'au feu » à un PNJ déjà assis avec le joueur.
+- [ ] La salutation d'accueil peut déclencher une action (« asseyez-vous ») sans demande du joueur.
+- [ ] Le modèle local (7B) promet parfois des soins ou un sac de provisions malgré l'interdiction du prompt (vu avec Nina Volkov) ; rien ne se passe en jeu, mais la parole ment. Renforcer le prompt ou refuser après coup.
+- [ ] Un PNJ méfiant peut encore inviter à s'asseoir (seuls les cadeaux sont coupés). À trancher.
+- [ ] Faux positif possible : « Voici l'herbe de lune, 50 crédits » contient un mot de don et le nom d'un objet ; seul le « DONNER: non » du modèle d'analyse protège. À tester sur plus de marchands.
+- [ ] Prix inventés par le PNJ dans la boutique (« cinq cents crédits » pour l'herbe de lune à 50) : prompt boutique, hors de ce lot.
+- [ ] Objet de boutique `baume_de_healing` : identifiant mi-anglais, à renommer (`baume_de_soin`) avec migration des sauvegardes.
+- [ ] Les étiquettes de nom écartées (lot 3c) peuvent s'éloigner d'un PNJ assis par terre au milieu d'un groupe (Nina au Marché).
+
 ## Polish / assets
+
+- 🟢 *(2026-12-15)* **`Assets/_TerrainAutoUpgrade` gardé** : ses 3 `.terrainlayer` sont les couches de
+  `Assets/RockFREE/New Terrain.asset`, utilisé par la scène de démo `RockFREE/rockFree.unity` (aucune
+  dépendance de Game.unity). Supprimer les trois ensemble si l'on retire la démo RockFREE.
+  `Assets/Scenes/Overview.unity` (démo ithappy) supprimée, copie dans `Library/ClaudiusDev/DeletedAssets_2026-12-15/`.
+- 🟢 *(2026-12-15)* **Forgeron Lucas Ferreira** : le rétameur fait office de forgeron (décision 2026-12-15),
+  les forgerons des populations existantes comptent encore à la forge (choix de l'utilisateur).
 
 - 🟢 PNJ mobiles (`NPCRoutine`) : rôles IA non reconnus par `NPCWorkplaces` = travail dans sa propre zone
   (enrichir la table de mots-clés au besoin).
@@ -1101,3 +1219,88 @@ Cibles visuelles : `reference/concepts/C01_hameau_jour.png` et C02 (nuit, à dé
   - **Non importés** : `Blender+2.9++forest.blend` = assets Quixel Megascans (licence gratuite
     historiquement limitée à Unreal → pas utilisable sous Unity sans licence Fab/Quixel confirmée ;
     arbres de 130-270k tris) ; `untitled.blend` = herbe/marguerites Botaniq (`_bqm`) sans textures.
+
+## Licences et crédits (ajouté 2026-12-15)
+- [ ] **Écran Crédits** dans le menu principal, obligatoire avant toute distribution : le
+  Protocératops est sous CC-BY 4.0 (« protoceratops » par Made_Rex, https://skfb.ly/pKK7Q).
+  Lister aussi les autres assets à attribution. Source : `ArtSource/IMPORTED_ASSETS_LICENCES.txt`.
+- [ ] **Protocératops** : import (GLB → Blender → FBX), rig et animations à vérifier, bête de bât
+  dans les hameaux et troupeaux sauvages (agent faune). Mettre le nom dans
+  `WorldGrounding.PackAnimals`.
+- [ ] **Canne à pêche sous licence NON COMMERCIALE** (CC-BY-NC, « Stylized fishing rod | Sea Land »
+  par Vladislav Horiainov) : la remplacer avant toute version payante ; la créditer sinon.
+
+## Outils éditeur (ajouté 2026-12-15)
+- [ ] **Outil de palissade à la main** (plus tard, demandé par l'utilisateur) : tracer une
+  palissade dans la Scene view (clics de points ou spline), sections posées au sol en suivant le
+  terrain, portes/ouvertures, édition et suppression faciles. Aujourd'hui seul le placement
+  automatique existe (`Tools/Claudius/World/Hamlet palisades - Place/Clear`,
+  `HamletPalisadePlacer.cs`, 18 sections sous `HamletPalisades`).
+
+## Survie — vu en test (2026-12-15)
+- [ ] **Long saut de temps mortel** : malgré `DebugRate 0`, les besoins s'intègrent pendant un long
+  saut et ont tué le joueur (vu par l'agent survie). Le saut devrait refuser / s'arrêter avant un
+  seuil critique (faim, soif) ou prévenir, et la console debug devrait vraiment geler les besoins.
+- [ ] **Accord en genre des messages PNJ** : « Y a été mordu » reste au masculin quel que soit le PNJ
+  (toast de raid, `HamletThreats.RaidNews`). Accorder selon le genre du PNJ s'il est connu
+  (apparence / nom), sinon tournure neutre (« Y a été blessé·e » à éviter ; préférer « Y porte une morsure »).
+
+## Dinosaures Made_Rex (préparés hors ligne 2026-12-15, `scratchpad\proto\`)
+- [x] GO pose des FBX : Brachio / TRex / Raptor remplacés aux mêmes chemins (.meta gardés), Proto,
+  Triceratops, Ankylosaure, Ptérodactyle, selle. Refaire colliders + walkSpeed/runSpeed des prefabs.
+- [x] Lot code espèces : enum en fin, profils ajoutés sans réinit, état **Defend** (tricératops :
+  intimidation puis charge ; ankylosaure : coup de queue), paramètres Hit et Dead.
+- [x] Nouveaux clips : mort animée, réaction à l'impact, brouter (Idle2), intimidation (BattleIdle),
+  attaques variées, sonné, bond d'embuscade du raptor.
+- [x] Ptéro : découper Fly en Glide/Flap, exposer `Diving` à l'animation (pêche).
+- [ ] **Proto domestique** (bête de bât lente, 0,29 / 0,64 m/s) :
+  - drapeau `domestic` (même espèce, hors écosystème sauvage) : ni prédateur dans le hameau, ni peur du joueur, pas de posture de défense envers lui ;
+  - prefab selle + paniers : `LeatherSaddle.fbx` (déjà préparé) sur l'os `Spine` (environ +0,2 m vers le haut), deux `Basket_0x` (pack « 3D model Pack Baskets ») de chaque flanc, environ ±0,22 m ;
+  - enclos à La Grange près de Mariano : errance dans l'enclos, suit le PNJ qui le mène ;
+  - lié à la réputation (SPEC_reputation) : abattre ou blesser une bête du hameau a une conséquence.
+- [ ] Nettoyage après le GO dinosaures : supprimer les orphelins `Models/Dinosaurs/Velociraptor/Velociraptor.controller`, `Brachiosaurus.overrideController`, `TRex.overrideController` (remplacés par `<Espèce>Animator.controller`), et `Prefabs/Creatures/Flyers/Pterosaur.prefab` avec son mesh, si plus rien ne les référence. Attention : « Setup Flyer Placeholders » recrée `Pterosaur.prefab`, donc l'adapter aussi.
+- [ ] Revue à l'œil des dinosaures posés le 2026-12-15 (testés en Play par les chiffres seulement) : échelle, pieds qui ne glissent pas, coup de queue de l'ankylosaure (Attack2 balaie la queue jusqu'à l'avant, le corps ne pivote pas), menace puis charge du tricératops, harde de protos.
+- [ ] Équilibrage défense : une charge de tricératops fait 45 PV et un coup de queue d'ankylosaure 55 PV, avec un coup toutes les 2,5 s ; le joueur est mort en ~10 s au contact. Une harde de 4 protos repousse 2 raptors affamés (aucun proto mangé). À juger en jeu.
+- [ ] Brachiosaure muet : `Sounds/Dinosaurs/Brachiosaurus` est vide et sa voix n'a aucun clip (d'où l'ankylosaure sur les cris du T-Rex). Ajouter une demande de sons brachio dans SOUND_REQUESTS.
+- [ ] Scène vitrine à reconstruire et ASSET_INVENTORY à compléter (Protoceratops, Triceratops, Ankylosaurus, Pterodactyl, selle).
+- [ ] Crédits CC-BY dans le jeu (voir section Licences).
+- [ ] **Éditer à la main les props « en données »** (demandé 2026-12-15) : potagers, carrés de
+  légumes, palissades de jardin, séchoirs, champignons sont écrits par `HamletDressingPlacer`
+  (`AddData`) dans un `PathPropSet` dessiné en instancing par `PathPropRenderer` — pas de
+  GameObject, donc non sélectionnables. Prévoir un mode « Éditer » : convertir les instances d'une
+  zone en GameObjects temporaires, déplacer/supprimer/ajouter, puis « Rebake » vers les données ;
+  les éditions manuelles doivent survivre à une relance du placer (verrouillage). Même outil que
+  la palissade à la main.
+
+## Décor — suite du lot posé le 2026-12-15
+- [ ] Clôture basse `Hamlet_LowFence2m` : prefab prêt, placement autour des potagers à écrire.
+- [ ] Intérieurs forge / herboriste / guérisseur (même outil `InteriorDressingPlacer`).
+- [ ] Grange : suspendre Tavern `Lamp_01` (lustre à roue) aux entraits ; comptoir trop sombre/plat ; fond de salle peu éclairé.
+- [ ] Lanterne à main : traverse la cuisse au balancement, à vérifier de près.
+- [ ] Grattoir `Knife_003` et visuels de quête : posés mais jamais vus en Play.
+- [ ] Ligne du prompt d'analyse (INTERACT = inscription) à réappliquer à la main après test (copie préparée périmée).
+- [ ] Vitrine : règles pour `Gather_*` ; `Hamlet_LowFence2m` dans l'allée clôtures.
+- [ ] Coin vivres de la hutte sur pilotis près de la grange : pas de place pour les extras.
+
+## Vu sur les captures du 2026-12-15 (soir)
+- [ ] **Compagnon Poule** : modèle cube noir en voxels, hors de la direction réaliste. À remplacer
+  (modèle réaliste, ou retirer le compagnon). Vu sur `scratchpad\dos\cap\e2_basket_34.png`.
+- [ ] **Texte géant flottant « …illy / …utique »** près de la cabane de Mariano Kim (Herboristerie) :
+  une étiquette de boutique en monde affichée énorme et tronquée par le bord de l'écran. À vérifier
+  (échelle, distance d'affichage).
+- [ ] **Dos du joueur** : la lance et la canne traversent la hotte (déjà noté par l'agent survie) ;
+  choisir un rangement : armes de part et d'autre de la hotte, ou attachées sur la hotte.
+
+## Ponton de pêche et gué (vu le 2026-12-15, lot « ponton_route »)
+- [x] *(corrigé le 2026-12-15 : chaussée de 7 dalles `JungleMossSlab` « Ford_Path7 » dans Game.unity, testée en Play dans les deux sens)* **Gué non habillé du sentier « Laboratoire Principal → Maison du charpentier »** (points 11 à 14,
+  vers (-61, -40) → (-51, -42), jusqu'à 0,64 m d'eau). Il n'a ni pierres de gué ni passerelle, aucune
+  instance solide dans PathProps à moins de 9 m. Les PNJ refusent d'entrer dans l'eau (`AvoidWater`) et
+  abandonnent au bord : vu en Play avec Rei Kim. Ce défaut existait avant le ponton. À corriger par Dress
+  Paths (habillage du gué, donc le terrain) ou par une passerelle posée à la main. Le sentier n°15, juste à
+  côté, traverse aussi la rivière : à vérifier.
+- [ ] **Ponton du poste de garde** (267, -0.5, -42) : il n'a pas de `PontoonWalkway`. Lui en ajouter un si
+  des PNJ doivent monter sur ce pont (même calcul que `FishingPontoonPlacer.Fill`).
+- [ ] **PNJ et joueur immobile** : les antennes des PNJ ne traitent pas le joueur comme un obstacle ;
+  un joueur arrêté sur un sentier étroit (gué, rampe) peut bloquer un PNJ qui saute alors des points.
+- [ ] **Gué du sentier n°7** (« Ford_Path7 », 7 dalles `JungleMossSlab`) : vert de mousse un peu
+  vif à l'œil ; passer à `RealStone_*` ou `JungleRiverStones` si l'utilisateur préfère.

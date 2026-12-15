@@ -308,14 +308,16 @@ public class EcosystemModel
     /// (SPEC_survie §1.6, §2.4): abstract animals only (the live ones are left to the live world), never an
     /// invulnerable species, never more than <paramref name="maxKills"/> (the colony's quota), and the
     /// territory always keeps <c>preyRefugePerTerritory + 1</c> animals. The dead are Hunted (stats, news).
+    /// <paramref name="riposte"/> (hunters after the pack of a raid, lot M4): one animal at most, below the
+    /// refuge, but never the last one of the territory.
     /// </summary>
-    public HumanHuntResult ResolveHumanHunt(EcosystemTerritory t, int hunters, float hours, HumanHuntOdds odds, int maxKills)
+    public HumanHuntResult ResolveHumanHunt(EcosystemTerritory t, int hunters, float hours, HumanHuntOdds odds, int maxKills, bool riposte = false)
     {
         var result = new HumanHuntResult { species = t != null ? t.species : CreatureSpeciesId.Unknown };
         if (t == null || hunters < Mathf.Max(1, odds.minParty) || maxKills <= 0 || hours <= 0f) return result;
         EcosystemSpeciesProfile p = config.Profile(t.species);
         if (p == null || p.invulnerable) return result;
-        int spare = t.members.Count - (config.preyRefugePerTerritory + 1);
+        int spare = riposte ? Mathf.Min(1, t.members.Count - 1) : t.members.Count - (config.preyRefugePerTerritory + 1);
         if (spare <= 0) return result;
 
         float effort = odds.referenceHours > 0f ? Mathf.Clamp(hours / odds.referenceHours, 0.5f, 1.25f) : 1f;

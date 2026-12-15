@@ -8,6 +8,19 @@ public enum EcosystemDiet { Herbivore, Carnivore, Omnivore }
 /// <summary>How the members of a territory live together.</summary>
 public enum EcosystemSociality { Herd, Pack, Solitary }
 
+/// <summary>How the adults of a prey species react to a threat (the young always flee).</summary>
+public enum EcosystemDefence
+{
+    /// <summary>Flee (rabbits, brachiosaurs).</summary>
+    None,
+    /// <summary>The herd faces the threat together and bites what comes close (protoceratops: too slow to flee).</summary>
+    HerdStance,
+    /// <summary>Threat display, then a short charge horns first (triceratops).</summary>
+    Charge,
+    /// <summary>Turns its back to the threat and swings the tail club (ankylosaurus).</summary>
+    TailSwing
+}
+
 /// <summary>One prey species in a predator's diet.</summary>
 [Serializable]
 public class EcosystemDietEntry
@@ -131,6 +144,17 @@ public class EcosystemSpeciesProfile
     public bool fleesFromPlayer;
     [Min(0f)] public float playerFleeRadius = 8f;
 
+    [Header("Defence (adults stand their ground instead of fleeing)")]
+    public EcosystemDefence defence = EcosystemDefence.None;
+    [Tooltip("A predator or the player closer than this (m) is faced. Predators hunting it count from fleeRadius.")]
+    [Min(0f)] public float defendRadius = 10f;
+    [Tooltip("Threat display (s) before a charge: time for the intruder to back off.")]
+    [Min(0f)] public float defendDisplaySeconds = 2f;
+    [Tooltip("Reach of a blow (m at scale 1): beyond the head for horns / beak, beyond the hips for the tail club. Damage: biteDamage.")]
+    [Min(0.1f)] public float defendReach = 1f;
+    [Tooltip("Max run (m) of a charge before the animal stops and displays again.")]
+    [Min(0f)] public float chargeDistance = 25f;
+
     [Header("Day / night")]
     [Tooltip("Active at night, rests by day (otherwise the reverse).")]
     public bool nocturnal;
@@ -241,8 +265,43 @@ public class EcosystemConfig : ScriptableObject
         maxLiveAnimals = 60;
         species = new List<EcosystemSpeciesProfile>
         {
-            DefaultRabbit(), DefaultBrachiosaurus(), DefaultVelociraptor(), DefaultBear(), DefaultTRex()
+            DefaultRabbit(), DefaultBrachiosaurus(), DefaultVelociraptor(), DefaultBear(), DefaultTRex(),
+            DefaultProtoceratops(), DefaultTriceratops(), DefaultAnkylosaurus()
         };
+    }
+
+    /// <summary>
+    /// Adds what a newer version of the defaults has and this asset lacks, without touching any tuning:
+    /// the missing species profiles, and in the existing profiles the diet entries on those new species.
+    /// Returns a short report (empty: nothing added).
+    /// </summary>
+    public string AppendMissingDefaults()
+    {
+        var defaults = CreateInstance<EcosystemConfig>();
+        defaults.ResetToDefaults();
+        var added = new List<CreatureSpeciesId>();
+        var report = new System.Text.StringBuilder();
+        foreach (EcosystemSpeciesProfile d in defaults.species)
+        {
+            if (Profile(d.species) != null) continue;
+            species.Add(d);
+            added.Add(d.species);
+            report.Append(" +").Append(d.species);
+        }
+        foreach (EcosystemSpeciesProfile d in defaults.species)
+        {
+            EcosystemSpeciesProfile mine = Profile(d.species);
+            if (mine == null || mine == d || d.preys == null) continue;
+            if (mine.preys == null) mine.preys = new List<EcosystemDietEntry>();
+            foreach (EcosystemDietEntry e in d.preys)
+            {
+                if (!added.Contains(e.prey) || mine.DietEntry(e.prey) != null) continue;
+                mine.preys.Add(Eats(e.prey, e.weight, e.adultsVulnerable));
+                report.Append(' ').Append(d.species).Append(" eats ").Append(e.prey);
+            }
+        }
+        if (Application.isPlaying) Destroy(defaults); else DestroyImmediate(defaults);
+        return report.ToString().Trim();
     }
 
     static EcosystemDietEntry Eats(CreatureSpeciesId prey, float weight, bool adults)
@@ -296,7 +355,8 @@ public class EcosystemConfig : ScriptableObject
             hungerPerDay = 0.9f, foragePerDay = 0f, satietyReserve = 0.3f, starvationDamagePerDay = 0.6f, healthRegenPerDay = 0.5f,
             preys = new List<EcosystemDietEntry>
             {
-                Eats(CreatureSpeciesId.Rabbit, 1f, true)
+                Eats(CreatureSpeciesId.Rabbit, 1f, true),
+                Eats(CreatureSpeciesId.Protoceratops, 1.2f, true)
             },
             huntHunger = 0.35f, restHuntHunger = 0.65f, scavenger = false,
             huntAttemptsPerDay = 5f, huntHalfSaturation = 10f, huntRange = 400f, biteDamage = 1f, eatRatePerSecond = 0.08f,
@@ -318,7 +378,7 @@ public class EcosystemConfig : ScriptableObject
             breedMaxHunger = 0.45f, breedHungerCost = 0.2f, mateRange = 700f, juvenileScale = 0.45f,
             sizeVariation = 0.07f, bodyProportions = new Vector3(0.97f, 0.97f, 1.08f),
             hungerPerDay = 0.8f, foragePerDay = 0.7f, satietyReserve = 0.3f, starvationDamagePerDay = 0.4f, healthRegenPerDay = 0.4f,
-            preys = new List<EcosystemDietEntry> { Eats(CreatureSpeciesId.Rabbit, 1f, true) },
+            preys = new List<EcosystemDietEntry> { Eats(CreatureSpeciesId.Rabbit, 1f, true), Eats(CreatureSpeciesId.Protoceratops, 0.4f, false) },
             huntHunger = 0.4f, restHuntHunger = 0.75f, scavenger = true,
             huntAttemptsPerDay = 3f, huntHalfSaturation = 10f, huntRange = 300f, biteDamage = 1.5f, eatRatePerSecond = 0.06f,
             toughness = 4f, meat = 2f, carcassDays = 0.6f, fleeRadius = 20f,
@@ -341,12 +401,74 @@ public class EcosystemConfig : ScriptableObject
             preys = new List<EcosystemDietEntry>
             {
                 Eats(CreatureSpeciesId.Velociraptor, 0.4f, true),
-                Eats(CreatureSpeciesId.Bear, 0.4f, true)
+                Eats(CreatureSpeciesId.Bear, 0.4f, true),
+                Eats(CreatureSpeciesId.Triceratops, 0.6f, true),
+                Eats(CreatureSpeciesId.Protoceratops, 0.2f, true),
+                Eats(CreatureSpeciesId.Ankylosaurus, 0.1f, false)
             },
             huntHunger = 0.35f, restHuntHunger = 0.7f, scavenger = true,
             huntAttemptsPerDay = 2f, huntHalfSaturation = 3f, huntRange = 900f, biteDamage = 3f, eatRatePerSecond = 0.04f,
             toughness = 12f, meat = 6f, carcassDays = 1.5f, fleeRadius = 0f,
             nocturnal = false, restIdleMultiplier = 3f, drinkChance = 0.15f
+        };
+    }
+
+    /// <summary>Slow (0.3 / 0.64 m/s) stocky herbivore in herds: cannot outrun a raptor, the herd stands and bites.</summary>
+    static EcosystemSpeciesProfile DefaultProtoceratops()
+    {
+        return new EcosystemSpeciesProfile
+        {
+            species = CreatureSpeciesId.Protoceratops, diet = EcosystemDiet.Herbivore, sociality = EcosystemSociality.Herd,
+            generatedTerritories = 8, initialGroupSize = new Vector2Int(4, 8), capacityPerTerritory = 10, maxTotal = 80,
+            territoryRadius = 25f, minDistanceFromSettlements = 80f, minTerritorySpacing = 150f,
+            settlementShare = 0.3f, settlementDistance = new Vector2(150f, 300f), waterShare = 0.4f, waterSearchDistance = 60f,
+            anchorSpecies = new List<CreatureSpeciesId> { CreatureSpeciesId.Velociraptor },
+            anchorDistance = new Vector2(150f, 350f), anchoredShare = 0.4f,
+            lifespanDays = 12f, maturityDays = 1.5f, breedIntervalDays = 1.5f, litterSize = new Vector2Int(1, 3),
+            breedMaxHunger = 0.5f, breedHungerCost = 0.15f, mateRange = 0f, juvenileScale = 0.4f, sizeVariation = 0.08f,
+            hungerPerDay = 1f, foragePerDay = 1.8f, starvationDamagePerDay = 0.6f, healthRegenPerDay = 0.6f,
+            biteDamage = 0.6f,
+            toughness = 2f, meat = 1.2f, carcassDays = 0.4f, fleeRadius = 22f, fleesFromPlayer = false,
+            defence = EcosystemDefence.HerdStance, defendRadius = 8f, defendDisplaySeconds = 1f, defendReach = 0.6f, chargeDistance = 0f,
+            nocturnal = false, restIdleMultiplier = 2.5f, drinkChance = 0.2f
+        };
+    }
+
+    /// <summary>Big horned herbivore in herds: displays, then charges what comes too close.</summary>
+    static EcosystemSpeciesProfile DefaultTriceratops()
+    {
+        return new EcosystemSpeciesProfile
+        {
+            species = CreatureSpeciesId.Triceratops, diet = EcosystemDiet.Herbivore, sociality = EcosystemSociality.Herd,
+            generatedTerritories = 4, initialGroupSize = new Vector2Int(3, 6), capacityPerTerritory = 7, maxTotal = 30,
+            territoryRadius = 40f, minDistanceFromSettlements = 200f, minTerritorySpacing = 300f, waterShare = 0.3f,
+            anchorSpecies = new List<CreatureSpeciesId> { CreatureSpeciesId.Brachiosaurus },
+            anchorDistance = new Vector2(150f, 400f), anchoredShare = 0.5f,
+            lifespanDays = 25f, maturityDays = 4f, breedIntervalDays = 4f, litterSize = new Vector2Int(1, 1),
+            breedMaxHunger = 0.45f, breedHungerCost = 0.2f, mateRange = 0f, juvenileScale = 0.3f, sizeVariation = 0.06f,
+            hungerPerDay = 0.7f, foragePerDay = 1.5f, starvationDamagePerDay = 0.3f, healthRegenPerDay = 0.4f,
+            biteDamage = 2.5f,
+            toughness = 8f, meat = 3.5f, carcassDays = 1f, fleeRadius = 30f, fleesFromPlayer = false,
+            defence = EcosystemDefence.Charge, defendRadius = 12f, defendDisplaySeconds = 2f, defendReach = 1.2f, chargeDistance = 25f,
+            nocturnal = false, restIdleMultiplier = 2.5f, drinkChance = 0.25f
+        };
+    }
+
+    /// <summary>Armoured, slow, solitary: never flees, swings its tail club at what comes behind it.</summary>
+    static EcosystemSpeciesProfile DefaultAnkylosaurus()
+    {
+        return new EcosystemSpeciesProfile
+        {
+            species = CreatureSpeciesId.Ankylosaurus, diet = EcosystemDiet.Herbivore, sociality = EcosystemSociality.Solitary,
+            generatedTerritories = 4, initialGroupSize = new Vector2Int(1, 2), capacityPerTerritory = 3, maxTotal = 14,
+            territoryRadius = 30f, minDistanceFromSettlements = 200f, minTerritorySpacing = 300f, waterShare = 0.3f,
+            lifespanDays = 30f, maturityDays = 5f, breedIntervalDays = 6f, litterSize = new Vector2Int(1, 1),
+            breedMaxHunger = 0.45f, breedHungerCost = 0.2f, mateRange = 900f, juvenileScale = 0.35f, sizeVariation = 0.06f,
+            hungerPerDay = 0.6f, foragePerDay = 1.4f, starvationDamagePerDay = 0.3f, healthRegenPerDay = 0.4f,
+            biteDamage = 3f,
+            toughness = 12f, meat = 3f, carcassDays = 1f, fleeRadius = 20f, fleesFromPlayer = false,
+            defence = EcosystemDefence.TailSwing, defendRadius = 6f, defendDisplaySeconds = 1f, defendReach = 2.5f, chargeDistance = 0f,
+            nocturnal = false, restIdleMultiplier = 3f, drinkChance = 0.2f
         };
     }
 }

@@ -701,6 +701,30 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
         Log($"Population restauree : {CountsLine()}");
     }
 
+    /// <summary>
+    /// Spawns <paramref name="record"/> at <paramref name="position"/>, facing <paramref name="facing"/>
+    /// (live raid on a hamlet, HamletThreats.Live.cs). An animal already live is moved there. Null if it
+    /// cannot be (dead, no prefab). The LOD despawns it as usual once far from the player.
+    /// </summary>
+    public CreatureLife SpawnRecordAt(AnimalRecord record, EcosystemTerritory territory, Vector3 position, Vector3 facing)
+    {
+        if (record == null || record.dead || territory == null) return null;
+        facing.y = 0f;
+        Quaternion rotation = facing.sqrMagnitude > 0.001f ? Quaternion.LookRotation(facing) : Quaternion.identity;
+        if (record.IsLive)
+        {
+            record.live.transform.SetPositionAndRotation(position, rotation);
+            return record.live;
+        }
+        EcosystemSpeciesProfile p = config.Profile(record.species);
+        if (p == null || p.prefab == null) return null;
+        record.position = position;
+        record.hasPosition = true;
+        GameObject go = Instantiate(p.prefab, position, rotation, liveRoot);
+        go.name = $"{p.prefab.name}_{record.id}";
+        return Attach(go, record, p, territory, p.prefab.transform.localScale.y);
+    }
+
     // ===== Debug =====
 
     /// <summary>Debug: sets the hunger of every live animal of a species (to provoke a hunt).</summary>

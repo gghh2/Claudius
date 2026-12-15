@@ -159,6 +159,8 @@ public class DebugWorldLabels : MonoBehaviour
             case CreatureBrain.State.ReturnHome: state = "Retour au territoire"; break;
             case CreatureBrain.State.Flee: state = "Fuite"; break;
             case CreatureBrain.State.Eat: state = "Mange"; break;
+            case CreatureBrain.State.Defend: state = "Fait front"; break;
+            case CreatureBrain.State.Raid: state = brain.IsRaidScared ? "Raid : fuite" : brain.IsRummaging ? "Raid : fouille les réserves" : "Raid sur un hameau"; break;
             default: state = brain.CurrentState.ToString(); break;
         }
         // The trip motive only matters while wandering / resting.

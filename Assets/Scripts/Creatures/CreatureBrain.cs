@@ -41,9 +41,9 @@ using UnityEngine;
 /// </summary>
 [DefaultExecutionOrder(-50)] // decide avant que la locomotion n'applique
 [RequireComponent(typeof(CreatureLocomotion), typeof(CreaturePerception), typeof(CreatureVoice))]
-public class CreatureBrain : MonoBehaviour
+public partial class CreatureBrain : MonoBehaviour
 {
-    public enum State { Idle, Roam, Alert, Chase, Search, Attack, ReturnHome, Flee, Eat }
+    public enum State { Idle, Roam, Alert, Chase, Search, Attack, ReturnHome, Flee, Eat, Defend, Raid }
 
     static readonly List<CreatureBrain> active = new List<CreatureBrain>();
 
@@ -222,7 +222,12 @@ public class CreatureBrain : MonoBehaviour
     /// <summary>Un congenere de la harde fuit, ou la creature est mordue : elle fuit aussi.</summary>
     public void OnHerdAlarm(Vector3 threat)
     {
-        if (!isActiveAndEnabled || state == State.Flee) return;
+        if (!isActiveAndEnabled) return;
+        // Raiding a hamlet (CreatureBrain.Raid.cs): the pack runs instead.
+        if (state == State.Raid) { ScareRaid(threat); return; }
+        // Big herbivores: the adults face the danger with the herd (CreatureBrain.Defend.cs).
+        if (Defends) { if (state != State.Defend) EnterDefend(null, threat, false); return; }
+        if (state == State.Flee) return;
         if (life == null || !life.IsBound || life.Profile.fleeRadius <= 0f) return;
         EnterFlee(threat, false);
     }
@@ -243,12 +248,15 @@ public class CreatureBrain : MonoBehaviour
     public void OnAttacked(HuntTarget attacker, Vector3 origin)
     {
         if (!isActiveAndEnabled || life == null || !life.IsBound || life.IsDead) return;
+        // Hit while raiding a hamlet: the raid is over for the pack, they run (no retaliation).
+        if (state == State.Raid) { OnRaidAttacked(attacker, origin); return; }
         if (Retaliates && attacker != null && attacker.IsHuntable)
         {
             Retaliate(attacker, origin);
             life.RallyPack(attacker, origin);
             return;
         }
+        if (Defends) { EnterDefend(attacker != null && attacker.IsHuntable ? attacker : null, origin, true); return; }
         EnterFlee(origin, true);
     }
 
@@ -281,6 +289,8 @@ public class CreatureBrain : MonoBehaviour
 
     void Start()
     {
+        // Sent on a raid before its first frame (CreatureBrain.Raid.cs): keep the order.
+        if (state == State.Raid) return;
         // Decalage aleatoire : plusieurs creatures ne bougent pas en rythme.
         EnterIdle(Random.Range(0f, idleDuration.y));
     }
@@ -301,6 +311,8 @@ public class CreatureBrain : MonoBehaviour
             case State.ReturnHome: UpdateReturnHome(); break;
             case State.Flee:       UpdateFlee();       break;
             case State.Eat:        UpdateEat();        break;
+            case State.Defend:     UpdateDefend();     break;
+            case State.Raid:       UpdateRaid();       break;
         }
         voice.AmbientEnabled = state == State.Idle || state == State.Roam || state == State.ReturnHome;
     }
@@ -309,6 +321,7 @@ public class CreatureBrain : MonoBehaviour
     {
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Creature) && next != state)
             Debug.Log($"[Creature] {name} : {state} -> {next}" + (reason != null ? $" ({reason})" : ""));
+        if (state == State.Defend && next != State.Defend && life != null) life.SetDisplay(false);
         state = next;
         locomotion.ResetStuck();
         if (next != State.Idle) SetHeadDown(false);
@@ -428,7 +441,11 @@ public class CreatureBrain : MonoBehaviour
     {
         // Ecosysteme : la fuite passe avant tout (predateur, ou joueur pour les especes craintives).
         Vector3 threat;
-        if (life != null && life.TryGetThreat(out threat))
+        if (Defends)
+        {
+            if (TryDefend()) return true;
+        }
+        else if (life != null && life.TryGetThreat(out threat))
         {
             EnterFlee(threat, true);
             return true;

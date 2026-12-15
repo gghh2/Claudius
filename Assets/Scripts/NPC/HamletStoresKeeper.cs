@@ -221,6 +221,7 @@ public class HamletStoresKeeper : MonoBehaviour, ITimeSkipListener
             if (end <= start) { start = 7.75f; end = 17.25f; }   // hours not drawn yet: the usual window
             if (r.MorningChoreOnly) end = Mathf.Min(end, ChoreYield.MorningChoreEndHour);   // healers, foragers: the morning
             float worked = HoursInWindow(from, to, start, end) * ChoreYield.BoutDuty;
+            if (kind == ChoreKind.Fish) worked = ChoreYield.FishingHoursIn(from, to) * ChoreYield.BoutDuty;   // mornings and evenings
             if (kind != ChoreKind.None) ChoreYield.Credit(store, kind, worked, ChoreYield.SourceOf(kind), r.HerbFocus);
             else if (r.ChoreDay != day && r.DrawsUntypedChores) ChoreYield.CreditUntypedExpectation(store, worked);
         }

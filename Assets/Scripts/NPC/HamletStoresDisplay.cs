@@ -5,7 +5,9 @@ using UnityEngine;
 /// Shows the hamlet stores on the hamlet dressing (no new asset): three states, empty / medium / full.
 /// Both props are one baked mesh each ("Model", LOD group), so whole props are scaled or hidden:
 ///   - firewood: the woodpiles (Prop_Firewood) at full size, at 65 % (about their foot), or gone;
-///   - food: the barrel-and-basket corners (Hamlet_BarrelsBaskets) all there, every other one, or none.
+///   - food: the barrel-and-basket corners (Hamlet_BarrelsBaskets) all there, every other one, or none;
+///     around them, the extra barrels and crates of <see cref="FoodExtras"/>, each shown from its own
+///     level up (some from « medium », the big ones only when the stores are full).
 /// A hidden prop also loses its colliders (the renderer's "Colliders" node).
 /// The props are data instances of a <see cref="PathPropRenderer"/> (the hamlet dressing set), placed
 /// against the houses: each belongs to the hamlet of the nearest house (within <see cref="HouseRadius"/>),
@@ -19,14 +21,38 @@ public class HamletStoresDisplay : MonoBehaviour
     const float EmptyBelow = 0.15f, MediumBelow = 0.6f;
     const string WoodpilePrefab = "Prop_Firewood", BasketsPrefab = "Hamlet_BarrelsBaskets";
     const string ModelPart = "Model", CollidersPart = "Colliders";
+
+    /// <summary>A prop set beside the basket corners by the hamlet dressing, shown when the food stores reach <see cref="from"/>.</summary>
+    public struct FoodExtra
+    {
+        public readonly string prefab;   // prefab name, as in the dressing set
+        public readonly string part;     // node of that prefab holding its mesh (what SetPartScale hides)
+        public readonly Fill from;       // lowest level at which it shows
+        public readonly Vector3 half;    // footprint half-size (m), for the dressing tool
+        public FoodExtra(string prefab, string part, Fill from, Vector3 half) { this.prefab = prefab; this.part = part; this.from = from; this.half = half; }
+    }
+
+    /// <summary>
+    /// Ranked list, read by the dressing tool (what to place) and here (when to show). Versioned pack
+    /// first (Crates And Barrels Vol. 1). Sizes read from the models. To add a prop: one line here
+    /// and its path in HamletDressingPlacer.PackPrefabs.
+    /// </summary>
+    public static readonly FoodExtra[] FoodExtras =
+    {
+        new FoodExtra("Prefab_SmallBarrel_color01", "Mod_SmallBarrel", Fill.Medium, new Vector3(0.33f, 0.38f, 0.33f)),
+        new FoodExtra("Prefab_SmallCrate01_color01", "Mod_SmallCrate01", Fill.Medium, new Vector3(0.39f, 0.34f, 0.39f)),
+        new FoodExtra("Prefab_BigBarrel_color01", "Mod_BigBarrel", Fill.Full, new Vector3(0.45f, 0.51f, 0.45f)),
+        new FoodExtra("Prefab_SmallCrate02_color01", "Mod_SmallCrate02", Fill.Full, new Vector3(0.37f, 0.32f, 0.37f)),
+    };
     static readonly float[] WoodpileScale = { 0f, 0.65f, 1f };   // by Fill
 
-    struct Prop { public PathPropRenderer renderer; public int instance; }
+    struct Prop { public PathPropRenderer renderer; public int instance; public string part; public Fill from; }
 
     class HamletProps
     {
         public readonly List<Prop> woodpiles = new List<Prop>();
         public readonly List<Prop> baskets = new List<Prop>();
+        public readonly List<Prop> extras = new List<Prop>();
         public Fill? wood, food;   // last shown
     }
 
@@ -46,21 +72,25 @@ public class HamletStoresDisplay : MonoBehaviour
             int baskets = r.PrefabIndex(BasketsPrefab);
             if (baskets < 0) continue;
             int wood = r.PrefabIndex(WoodpilePrefab);
+            var extraIndex = new int[FoodExtras.Length];   // -1: not in this set (pack absent when the dressing was placed)
+            for (int e = 0; e < FoodExtras.Length; e++) extraIndex[e] = r.PrefabIndex(FoodExtras[e].prefab);
             for (int i = 0; i < r.set.InstanceCount; i++)
             {
                 PathPropSet.Instance inst = r.set.Get(i);
-                if (inst.prefab != baskets && inst.prefab != wood) continue;
+                int extra = System.Array.IndexOf(extraIndex, inst.prefab);
+                if (inst.prefab != baskets && inst.prefab != wood && extra < 0) continue;
                 HamletProps props = PropsNear(inst.position);
                 if (props == null) continue;
-                (inst.prefab == wood ? props.woodpiles : props.baskets).Add(new Prop { renderer = r, instance = i });
+                if (extra >= 0) props.extras.Add(new Prop { renderer = r, instance = i, part = FoodExtras[extra].part, from = FoodExtras[extra].from });
+                else (inst.prefab == wood ? props.woodpiles : props.baskets).Add(new Prop { renderer = r, instance = i });
             }
         }
         foreach (string zone in byZone.Keys) dirty.Add(zone);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
         {
-            int w = 0, b = 0;
-            foreach (HamletProps p in byZone.Values) { w += p.woodpiles.Count; b += p.baskets.Count; }
-            Debug.Log($"[Hamlet] affichage des réserves : {w} tas de bois, {b} coins à paniers");
+            int w = 0, b = 0, x = 0;
+            foreach (HamletProps p in byZone.Values) { w += p.woodpiles.Count; b += p.baskets.Count; x += p.extras.Count; }
+            Debug.Log($"[Hamlet] affichage des réserves : {w} tas de bois, {b} coins à paniers, {x} barils et caisses en plus");
         }
     }
 
@@ -126,5 +156,8 @@ public class HamletStoresDisplay : MonoBehaviour
             bool shown = fill == Fill.Full || (fill == Fill.Medium && i % 2 == 0);
             Show(props.baskets[i], shown ? 1f : 0f);
         }
+        // Extras have no collider of their own (non-solid data): only their mesh node is scaled.
+        foreach (Prop p in props.extras)
+            p.renderer.SetPartScale(p.instance, p.part, fill >= p.from ? Vector3.one : Vector3.zero);
     }
 }

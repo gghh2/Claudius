@@ -53,6 +53,12 @@ public static class ShopPricing
         return Mathf.Clamp(price, UnitBuyMin(res) * units, UnitBuyMax(res) * units);
     }
 
+    /// <summary>What the shop asks once the traveller's standing in its hamlet is counted (SPEC_reputation).</summary>
+    public static int WithStanding(int price, float factor)
+    {
+        return Mathf.Max(1, Mathf.RoundToInt(price * factor));
+    }
+
     /// <summary>What the shop asks for an item of (already clamped) price <paramref name="basePrice"/>.</summary>
     public static int BuyPrice(int basePrice, float level01)
     {

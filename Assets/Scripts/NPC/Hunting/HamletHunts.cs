@@ -20,6 +20,8 @@ public class HuntParty
     public float FoodLeft, HidesLeft;
     public int Kills;
     public int SharesLeft;
+    /// <summary>After a raid: the hunters go after the raid's pack (HamletThreats.RiposteTerritory).</summary>
+    public bool Riposte;
 }
 
 /// <summary>
@@ -82,7 +84,8 @@ public static class HamletHunts
         if (consideredDay.TryGetValue(zone, out int d) && d == day) return null;
         consideredDay[zone] = day;
         HamletStores store = HamletStores.Get(zone);
-        if (store == null || store.Level01(HamletResource.Food) >= NPCHuntConfig.HuntBelowFoodLevel) return null;
+        // After a raid the hunters go after the pack, even with full stores (lot M4).
+        if (store == null || (store.Level01(HamletResource.Food) >= NPCHuntConfig.HuntBelowFoodLevel && !RiposteDue(zone, now))) return null;
 
         int expected = 0;
         foreach (NPCRoutine r in HunterRoster.Of(zone)) if (r == hunter || r.AvailableForHunt) expected++;
@@ -100,8 +103,11 @@ public static class HamletHunts
         why = null;
         string zone = HamletStores.KeyOf(hamlet);
         HunterRoster.Invalidate();
-        List<NPCRoutine> hunters = HunterRoster.Of(zone);
-        if (hunters.Count == 0) { why = "aucun chasseur dans ce hameau"; return null; }
+        // A wounded hunter stays home, as in the live and abstract hunts.
+        var hunters = new List<NPCRoutine>();
+        foreach (NPCRoutine r in HunterRoster.Of(zone))
+            if (r != null && !NPCInjuries.IsInjured(r.NpcName)) hunters.Add(r);
+        if (hunters.Count == 0) { why = HunterRoster.Of(zone).Count > 0 ? "les chasseurs de ce hameau sont blessés" : "aucun chasseur dans ce hameau"; return null; }
         foreach (HuntParty p in active) if (p.ZoneId == zone) { why = "une chasse est déjà en cours"; return null; }
         float now = Now;
         consideredDay[zone] = DayOf(now);
@@ -120,15 +126,45 @@ public static class HamletHunts
         NPCHamlet hamlet = HamletOf(zone);
         EcosystemManager m = EcosystemManager.Instance;
         if (hamlet == null || m == null || !m.Initialized || m.Model == null) return null;
-        EcosystemTerritory target = PickTarget(m.Model, hamlet.GatheringPoint, hunters);
+        EcosystemTerritory target = RiposteTarget(m.Model, zone, hamlet.GatheringPoint, now);
+        bool riposte = target != null;
+        if (target == null) target = PickTarget(m.Model, hamlet.GatheringPoint, hunters);
         if (target == null) return null;
         return new HuntParty
         {
-            ZoneId = zone, TerritoryId = target.id, Species = target.species,
+            ZoneId = zone, TerritoryId = target.id, Species = target.species, Riposte = riposte,
             ExitPoint = ExitPointToward(hamlet.GatheringPoint, target.center),
             FormedMinute = now,
             ReturnMinute = now + 60f * Random.Range(NPCHuntConfig.AbsenceHours.x, NPCHuntConfig.AbsenceHours.y)
         };
+    }
+
+    /// <summary>
+    /// The raid's pack the hamlet's hunters must go after today (HamletThreats, lot M4): still alive, within
+    /// <see cref="HamletRaidConfig.RiposteRadius"/>. Else null. The refuge and the quota do not stop it: they
+    /// only limit the kill (one animal at most, see <see cref="Resolve"/>); a bear is driven off, not killed.
+    /// </summary>
+    static EcosystemTerritory RiposteTarget(EcosystemModel model, string zone, Vector3 from, float now)
+    {
+        int id = HamletThreats.RiposteTerritory(zone, DayOf(now));
+        if (id < 0 || model == null) return null;
+        EcosystemTerritory t = model.Territory(id);
+        if (t == null || !NPCHuntConfig.TryGet(t.species, out NPCHuntConfig.Game game)) return null;
+        if (!HasLiving(t)) return null;
+        return WorldRouteGraph.FlatDistance(t.center, from) <= HamletRaidConfig.RiposteRadius ? t : null;
+    }
+
+    static bool HasLiving(EcosystemTerritory t)
+    {
+        foreach (AnimalRecord a in t.members) if (!a.dead) return true;
+        return false;
+    }
+
+    static bool RiposteDue(string zone, float now)
+    {
+        EcosystemManager m = EcosystemManager.Instance;
+        NPCHamlet hamlet = HamletOf(zone);
+        return m != null && m.Initialized && hamlet != null && RiposteTarget(m.Model, zone, hamlet.GatheringPoint, now) != null;
     }
 
     /// <summary>The territory a party of <paramref name="hunters"/> should try: most expected meat, nearest first.</summary>
@@ -258,23 +294,40 @@ public static class HamletHunts
         EcosystemManager m = EcosystemManager.Instance;
         EcosystemTerritory t = m != null && m.Model != null ? m.Model.Territory(p.TerritoryId) : null;
         HumanHuntResult result = default;
+        bool drivenOff = false;
         if (t != null && hunters.Count > 0 && NPCHuntConfig.TryGet(t.species, out NPCHuntConfig.Game game))
         {
             RefreshQuota();
             int maxKills = Mathf.FloorToInt(QuotaLeft(t.species));
-            result = m.Model.ResolveHumanHunt(t, hunters.Count, hours, game.Odds, maxKills);
+            HumanHuntOdds odds = game.Odds;
+            if (p.Riposte)
+            {
+                // Tracking a pack with fewer hunters than a real hunt needs: it may fail, never refused.
+                odds.success *= Mathf.Clamp01((float)hunters.Count / Mathf.Max(1, odds.minParty));
+                odds.minParty = 1;
+                if (t.species == CreatureSpeciesId.Bear)
+                {
+                    // A bear is not killed but pushed away from the hamlet, whatever the quota.
+                    maxKills = 0;
+                    float chance = 1f - Mathf.Pow(1f - HamletRaidConfig.BearDriveOffChancePerHunter, hunters.Count);
+                    if (hours > 0f && Random.value < chance) drivenOff = HamletThreats.DriveOff(p.ZoneId, t);
+                }
+                else maxKills = Mathf.Min(1, maxKills);   // one animal of the guilty pack at most
+            }
+            result = m.Model.ResolveHumanHunt(t, hunters.Count, hours, odds, maxKills, p.Riposte);
             quota[t.species] = QuotaLeft(t.species) - result.kills;
             p.FoodLeft = game.Portions * result.adultEquivalents;
             p.HidesLeft = game.hides * result.kills;
         }
         p.Kills = result.kills;
-        Tell(p.ZoneId, hunters, p.Species, result.kills);
+        Tell(p.ZoneId, hunters, p.Species, result.kills, drivenOff);
+        if (p.Riposte) HamletThreats.RiposteDone(p.ZoneId, p.Species, result.kills, drivenOff, hunters);
         Log($"{HamletLabel.Of(p.ZoneId)} : {hunters.Count} chasseur(s), {result.kills} {p.Species} abattu(s), " +
             $"{p.FoodLeft:F1} vivres et {p.HidesLeft:F1} peaux rapportés (territoire #{p.TerritoryId} : {(t != null ? t.members.Count : 0)} restants)");
     }
 
     /// <summary>Day log of each hunter (notable when it killed) and, on a kill, a news of the hamlet.</summary>
-    static void Tell(string zoneId, List<NPCRoutine> hunters, CreatureSpeciesId species, int kills)
+    static void Tell(string zoneId, List<NPCRoutine> hunters, CreatureSpeciesId species, int kills, bool drivenOff = false)
     {
         string game = CountText(species, kills);
         foreach (NPCRoutine r in hunters)
@@ -282,6 +335,7 @@ public static class HamletHunts
             string with = WithOthers(hunters, r);
             r.PublishHunt(kills > 0
                 ? $"a chassé{with} : {game} abattu{(kills > 1 ? "s" : "")}"
+                : drivenOff ? $"a repoussé {CreatureSpecies.WithArticle(species)}{with} loin du hameau"
                 : $"a chassé{with}, sans rien rapporter", kills);
         }
         if (kills <= 0) return;
@@ -329,12 +383,15 @@ public static class HamletHunts
             if (zone == null || (consideredDay.TryGetValue(zone, out int d) && d == day)) continue;
             consideredDay[zone] = day;
             HamletStores store = HamletStores.Get(zone);
-            if (store == null || store.Level01(HamletResource.Food) >= NPCHuntConfig.HuntBelowFoodLevel) continue;
-            List<NPCRoutine> hunters = HunterRoster.Of(zone);
+            if (store == null || (store.Level01(HamletResource.Food) >= NPCHuntConfig.HuntBelowFoodLevel && !RiposteDue(zone, at - 180f))) continue;
+            // Same rule as the live hunt (NPCRoutine.AvailableForHunt): a wounded hunter stays home.
+            var hunters = new List<NPCRoutine>();
+            foreach (NPCRoutine r in HunterRoster.Of(zone))
+                if (r != null && !NPCInjuries.IsInjured(r.NpcName)) hunters.Add(r);
             if (hunters.Count == 0) continue;
             HuntParty p = Form(zone, hunters.Count, at - 180f);
             if (p == null) continue;
-            Resolve(p, new List<NPCRoutine>(hunters), (p.ReturnMinute - p.FormedMinute) / 60f);
+            Resolve(p, hunters, (p.ReturnMinute - p.FormedMinute) / 60f);
             Deliver(zone, p.FoodLeft, p.HidesLeft);
         }
     }
@@ -348,7 +405,7 @@ public static class HamletHunts
         {
             var h = new SavedHunt
             {
-                zoneId = p.ZoneId, territoryId = p.TerritoryId, resolved = p.Phase == HuntPhase.Resolved,
+                zoneId = p.ZoneId, territoryId = p.TerritoryId, riposte = p.Riposte, resolved = p.Phase == HuntPhase.Resolved,
                 food = p.FoodLeft, hides = p.HidesLeft, hours = (p.ReturnMinute - p.FormedMinute) / 60f
             };
             foreach (NPCRoutine r in p.Phase == HuntPhase.Resolved ? (IEnumerable<NPCRoutine>)p.Away : p.Members)
@@ -385,7 +442,7 @@ public static class HamletHunts
                 NPCRoutine r = NPCRoutine.Find(name);
                 if (r != null) hunters.Add(r);
             }
-            var p = new HuntParty { ZoneId = h.zoneId, TerritoryId = h.territoryId };
+            var p = new HuntParty { ZoneId = h.zoneId, TerritoryId = h.territoryId, Riposte = h.riposte };
             EcosystemManager m = EcosystemManager.Instance;
             EcosystemTerritory t = m != null && m.Model != null ? m.Model.Territory(h.territoryId) : null;
             if (t != null) p.Species = t.species;
@@ -486,6 +543,8 @@ public class SavedHunt
     /// <summary>Hunters out (unresolved hunt): their number sets the odds.</summary>
     public List<string> members = new List<string>();
     public int territoryId;
+    /// <summary>The hunt was a riposte after a raid (lot M4).</summary>
+    public bool riposte;
     public float hours;
     /// <summary>True: only the haul below is left to deliver.</summary>
     public bool resolved;

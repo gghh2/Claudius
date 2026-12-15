@@ -89,10 +89,10 @@ public partial class NPCNeeds : MonoBehaviour
     public bool IsWeakened => lackedFood && Hunger >= NeedLevel.Low;
 
     /// <summary>Walking speed factor (×0.85 weakened).</summary>
-    public float PaceFactor => IsWeakened ? WeakenedPaceFactor : 1f;
+    public float PaceFactor => IsWounded ? HamletThreatConfig.InjuredPaceFactor : IsWeakened ? WeakenedPaceFactor : 1f;
 
-    /// <summary>Hurt in a failed hunt (Lot 5). Always false for now.</summary>
-    public bool IsWounded => false;
+    /// <summary>Bitten in a night raid (<see cref="NPCInjuries"/>): slower, home all day, no hunt, « blessé ».</summary>
+    public bool IsWounded => NPCInjuries.IsInjured(gameObject);
 
     /// <summary>Last reason a need took the NPC away from what it was doing (day log, Lot 3), or null.</summary>
     public string LastInterruption { get; private set; }
@@ -294,7 +294,8 @@ public partial class NPCNeeds : MonoBehaviour
             : Hunger == NeedLevel.Critical ? "vous avez très faim" : null;
         string thirst = Thirst == NeedLevel.Empty ? "vous mourez de soif" : Thirst == NeedLevel.Critical ? "vous avez très soif" : null;
         string fatigue = Fatigue >= NeedLevel.Critical ? "vous êtes épuisé" : null;
-        string parts = Join(Join(hunger, thirst), fatigue);
+        string wound = IsWounded ? NPCInjuries.DescribeForPrompt(NPCInjuries.NameOf(gameObject)) : null;
+        string parts = Join(Join(Join(hunger, thirst), fatigue), wound);
         return parts != null ? "Votre état : " + parts + "." : null;
     }
 

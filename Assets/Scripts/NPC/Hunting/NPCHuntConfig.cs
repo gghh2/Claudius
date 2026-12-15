@@ -77,6 +77,14 @@ public static class NPCHuntConfig
                    hides = 1f, dailyQuota = 1f, gameWeight = 0f },
         new Game { species = CreatureSpeciesId.Bear, minParty = 3, success = 0.4f, catches = new Vector2Int(1, 1),
                    hides = 2f, dailyQuota = 0.5f, gameWeight = 0f },
+        // Slow herds that stand their ground: a party of two picks off one at the edge.
+        new Game { species = CreatureSpeciesId.Protoceratops, minParty = 2, success = 0.6f, catches = new Vector2Int(1, 2),
+                   hides = 1f, dailyQuota = 2f, gameWeight = 1.5f },
+        // Big game: a large party, often in vain (the herd charges).
+        new Game { species = CreatureSpeciesId.Triceratops, minParty = 4, success = 0.3f, catches = new Vector2Int(1, 1),
+                   hides = 2f, dailyQuota = 0.3f, gameWeight = 0f },
+        new Game { species = CreatureSpeciesId.Ankylosaurus, minParty = 5, success = 0.15f, catches = new Vector2Int(1, 1),
+                   hides = 1f, dailyQuota = 0.1f, gameWeight = 0f },
     };
 
     public static bool TryGet(CreatureSpeciesId species, out Game game)

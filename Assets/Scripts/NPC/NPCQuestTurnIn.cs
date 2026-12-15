@@ -115,6 +115,7 @@ public class NPCQuestTurnIn : MonoBehaviour
                 case QuestType.TALK:
                 case QuestType.INTERACT:
                 case QuestType.OBSERVE:
+                case QuestType.GUIDED:
                     // Ces quêtes sont complétées automatiquement lors de l'action
                     // Vérifier la progression
                     canTurnIn = npcQuest.currentProgress >= npcQuest.maxProgress;
@@ -259,6 +260,7 @@ public class NPCQuestTurnIn : MonoBehaviour
             case QuestType.TALK:
             case QuestType.INTERACT:
             case QuestType.OBSERVE:
+            case QuestType.GUIDED: // a hide is taken by GuidedStartDirector on completion
                 // Ces quêtes n'ont pas d'objets à retirer
                 success = true;
                 
@@ -333,6 +335,8 @@ public class NPCQuestTurnIn : MonoBehaviour
         string formattedNPCName = TextFormatter.FormatName(npcScript.npcName);
         if (quest.questType == QuestType.OBSERVE)
             return ObserveQuestRules.CompletionMessage(formattedNPCName, quest.objectName);
+        if (quest.questType == QuestType.GUIDED)
+            return GuidedStartDirector.CompletionLine(formattedNPCName, quest);
         string objectName = ExtractObjectNameFromDescription(quest.description);
         string formattedObjectName = TextFormatter.FormatName(objectName);
         

@@ -23,9 +23,10 @@ public static class NPCChoreLibraryMenu
         lib.hides = Clip("Fixing_Kneeling", ref missing);
         lib.chopWood = Clip("TreeChopping_Loop", ref missing);
         lib.gather = Clip("Farm_PickingTree", ref missing);
+        lib.fish = Clip("Fish_Cast_Idle_Loop", ref missing);
         EditorUtility.SetDirty(lib);
         AssetDatabase.SaveAssets();
-        Debug.Log($"[NPC] {AssetPath} : 4 corvées, {missing} clip(s) manquant(s).");
+        Debug.Log($"[NPC] {AssetPath} : 5 corvées, {missing} clip(s) manquant(s).");
     }
 
     static AnimationClip Clip(string name, ref int missing)

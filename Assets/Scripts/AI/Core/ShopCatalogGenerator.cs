@@ -186,7 +186,8 @@ public class ShopCatalogGenerator : MonoBehaviour
             : "Ce PNJ N'EST PAS un marchand explicite. Decide si son metier lui permet de " +
               "vendre PLAUSIBLEMENT quelque chose en marge de son activite principale.\n" +
               "  PEUVENT vendre : druide (herbes/talismans), archeologue (trouvailles), " +
-              "forgeron/charron (outils, pieces de charrette), apothicaire/herboriste (remedes), " +
+              "retameur (il fait office de forgeron : marmites etamees, ferrures, clous, petits outils de metal), " +
+              "charron (outils, pieces de charrette), apothicaire/herboriste (remedes), " +
               "ferrailleur (debris), explorateur retraite (souvenirs), sage (textes), " +
               "naturaliste (echantillons), artisan (objets fabriques).\n" +
               "  NE VENDENT PAS : garde en service, guetteur, soldat, capitaine en mission, " +

@@ -13,6 +13,7 @@ public class NPCChoreLibrary : ScriptableObject
     public AnimationClip hides;      // Fixing_Kneeling: hide rack
     public AnimationClip chopWood;   // TreeChopping_Loop: woodpile, forest edge
     public AnimationClip gather;     // Farm_PickingTree: bushes
+    public AnimationClip fish;       // Fish_Cast_Idle_Loop: fishers at the water (SPEC_peche)
 
     static NPCChoreLibrary instance;
     static bool loadAttempted;
@@ -36,6 +37,7 @@ public class NPCChoreLibrary : ScriptableObject
             case ChoreKind.Woodpile:
             case ChoreKind.Woodcut: return instance.chopWood;
             case ChoreKind.Gather: return instance.gather;
+            case ChoreKind.Fish: return instance.fish;
             default: return null;
         }
     }

@@ -12,6 +12,11 @@ using UnityEngine;
 /// (<see cref="EnsureMarkers"/>). The sitting surface is <see cref="Surface"/>: the marker plus
 /// <see cref="surfaceOffset"/> (top of the stump when the marker sits lower).
 /// Up to one NPC at a time: claimed at dusk, released at bedtime or in the morning.
+///
+/// Every other seat of the world (chairs, stools, benches, logs, stumps: BUG-20261215-144635) is a FireSeat too,
+/// a « generic » one made at run time by <see cref="SeatIndex"/> (<see cref="CreateGeneric"/>): the player sits on
+/// it like on a vigil seat, the NPCs take it by day (NPCRoutine.Seats.cs), and the vigil leaves it alone
+/// (<see cref="ClaimNear"/>). It knows its own floor (a plank floor, a deck) and from where to walk up to it.
 /// </summary>
 [DisallowMultipleComponent]
 public class FireSeat : MonoBehaviour
@@ -28,6 +33,45 @@ public class FireSeat : MonoBehaviour
     [Tooltip("Height of the sitting surface above this transform (m), probed when tagged.")]
     [SerializeField] float surfaceOffset;
     static bool markersScanned;
+
+    // Generic seat (SeatIndex): not serialized, made at run time.
+    bool generic;
+    float floorY;
+    Vector3 approach;
+    Transform source;
+
+    /// <summary>A seat of the world that is not a vigil marker (chair, bench, log...).</summary>
+    public bool IsGeneric => generic;
+
+    /// <summary>The scene object sat on (null: an instanced prop, or a vigil marker).</summary>
+    public Transform Source => source;
+
+    /// <summary>
+    /// Makes a generic seat: <paramref name="surface"/> = centre of the sitting surface, <paramref name="facing"/> flat,
+    /// <paramref name="floor"/> = height of the floor the feet rest on, <paramref name="walkTo"/> = free spot next to it.
+    /// </summary>
+    public static FireSeat CreateGeneric(Transform parent, Vector3 surface, Vector3 facing, float floor, Vector3 walkTo, Transform sourceObject)
+    {
+        var go = new GameObject("Seat_Generic");
+        go.transform.SetParent(parent, false);
+        facing.y = 0f;
+        go.transform.SetPositionAndRotation(surface, facing.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(facing.normalized) : Quaternion.identity);
+        var seat = go.AddComponent<FireSeat>();
+        seat.kind = Kind.Stump;
+        seat.surfaceOffset = 0f;
+        seat.generic = true;
+        seat.floorY = floor;
+        seat.approach = walkTo;
+        seat.source = sourceObject;
+        return seat;
+    }
+
+    /// <summary>Height of the floor under the sitter's feet, when the seat knows it (generic seats). Else: the terrain.</summary>
+    public bool TryFloorY(out float y)
+    {
+        y = floorY;
+        return generic;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { markersScanned = false; }
@@ -116,6 +160,7 @@ public class FireSeat : MonoBehaviour
     /// </summary>
     public Vector3 ApproachPoint(float bodyScale)
     {
+        if (generic) return approach;
         Vector3 back = -(Facing * Vector3.forward);
         Vector3 p = RootPoint(bodyScale) + back * ApproachBack;
         p.y = transform.position.y;
@@ -141,7 +186,30 @@ public class FireSeat : MonoBehaviour
         if (Occupant == who) Occupant = null;
     }
 
-    /// <summary>Claims the free seat nearest to <paramref name="center"/> within <paramref name="radius"/> (stumps first).</summary>
+    /// <summary>
+    /// Claims a free generic seat within <paramref name="radius"/> of <paramref name="center"/>, among the nearest to
+    /// <paramref name="from"/> (a little chance in it, so the same NPC does not always take the same stool).
+    /// </summary>
+    public static FireSeat ClaimGenericNear(Vector3 center, float radius, Vector3 from, GameObject who)
+    {
+        FireSeat best = null;
+        float bestScore = float.MaxValue;
+        foreach (FireSeat s in all)
+        {
+            if (s == null || !s.generic || !s.IsFree) continue;
+            Vector3 d = s.transform.position - center;
+            d.y = 0f;
+            if (d.magnitude > radius) continue;
+            Vector3 f = s.transform.position - from;
+            if (Mathf.Abs(f.y) > 2.5f) continue;   // another storey, a cliff
+            f.y = 0f;
+            float score = f.magnitude + Random.Range(0f, 5f);
+            if (score < bestScore) { bestScore = score; best = s; }
+        }
+        return best != null && best.Claim(who) ? best : null;
+    }
+
+    /// <summary>Claims the free vigil seat nearest to <paramref name="center"/> within <paramref name="radius"/> (stumps first). Generic seats are not vigil seats.</summary>
     public static FireSeat ClaimNear(Vector3 center, float radius, GameObject who)
     {
         EnsureMarkers();
@@ -149,7 +217,7 @@ public class FireSeat : MonoBehaviour
         float bestScore = float.MaxValue;
         foreach (FireSeat s in all)
         {
-            if (s == null || !s.IsFree) continue;
+            if (s == null || s.generic || !s.IsFree) continue;
             Vector3 d = s.transform.position - center;
             d.y = 0f;
             float dist = d.magnitude;

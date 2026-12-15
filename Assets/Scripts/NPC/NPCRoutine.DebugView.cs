@@ -80,7 +80,9 @@ public partial class NPCRoutine
             case Errand.Work: return "Au travail" + Suffix(ZoneLabel(anchorZone));
             case Errand.Market: return "Au marché";
             case Errand.VisitFriend: return "Chez " + NameOf(friend);
-            case Errand.Chore: return "Corvée : " + ChoreName(choreKind) + (choreBout ? "" : " (pause)");
+            case Errand.Chore:
+                return "Corvée : " + ChoreName(choreKind) + (choreKind == ChoreKind.Fish ? FishStocks.TabSuffix(NpcName) : "")
+                       + (choreBout ? "" : " (pause)");
             case Errand.Meal: return "Repas au feu";
             case Errand.Drink: return "À l'eau";
             case Errand.Hunt: return "Chasse";
@@ -105,6 +107,7 @@ public partial class NPCRoutine
             case ChoreKind.Woodpile: return "fendre le bois";
             case ChoreKind.Woodcut: return "abattage";
             case ChoreKind.Gather: return "cueillette";
+            case ChoreKind.Fish: return "pêche";
             default: return "travaux";
         }
     }

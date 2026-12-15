@@ -18,7 +18,7 @@ public static class NPCLifeContext
     public const int MaxNeighbours = 2;
 
     // Output order (reading order), independent of the priority order.
-    const int SlotDay = 0, SlotState = 1, SlotHamlet = 2, SlotNews = 3, SlotPlayer = 4, SlotCount = 5;
+    const int SlotDay = 0, SlotState = 1, SlotHamlet = 2, SlotNews = 3, SlotPlayer = 4, SlotRep = 5, SlotCount = 6;
 
     public static int BudgetChars => Mathf.FloorToInt(MaxTokens * CharsPerToken);
 
@@ -46,6 +46,9 @@ public static class NPCLifeContext
                 Take(slots, SlotHamlet, ref used,
                      $"SOUCI DU MOMENT : à « {hamlet} », votre hameau, {shortage}. Si le voyageur demande du travail ou offre son aide, c'est de CELA que vous parlez.",
                      $"À « {hamlet} », votre hameau, {shortage}.");
+            // What the hamlet thinks of the traveller (SPEC_reputation): one short line, or nothing.
+            HamletReputation.MarkContact(zoneId);
+            Take(slots, SlotRep, ref used, ReputationVariants(name));
             Take(slots, SlotPlayer, ref used, playerLook);
             Take(slots, SlotDay, ref used, DayVariants(name));
             Take(slots, SlotNews, ref used, NewsLine(name, zoneId));
@@ -147,6 +150,28 @@ public static class NPCLifeContext
         return variants;
     }
 
+    /// <summary>
+    /// The welcome, from what this NPC feels (hamlet + its own bias), with the freshest deed it heard of:
+    /// « Le voyageur a aidé votre hameau : accueil amical. On raconte que le voyageur a rapporté du bois
+    /// à « La Grange ». », then the tier alone, then the deed alone. Neutral and no deed: nothing.
+    /// </summary>
+    static string[] ReputationVariants(string npcName)
+    {
+        string tier;
+        switch (HamletReputation.TierOf(HamletReputation.Perceived(npcName)))
+        {
+            case ReputationTier.Wary: tier = "Le voyageur a mauvaise réputation chez vous : accueil froid, réponses brèves."; break;
+            case ReputationTier.Cold: tier = "On se méfie un peu du voyageur ici : restez poli mais réservé."; break;
+            case ReputationTier.Liked: tier = "Le voyageur a aidé votre hameau : accueil amical."; break;
+            case ReputationTier.OneOfUs: tier = "Le voyageur est presque des vôtres : accueil chaleureux et familier."; break;
+            default: tier = null; break;
+        }
+        NPCFact deed = HamletReputation.FreshestDeed(npcName);
+        string heard = deed != null ? "On raconte que " + deed.text + "." : null;
+        if (tier != null && heard != null) return new[] { tier + " " + heard, tier, heard };
+        return new[] { tier ?? heard };
+    }
+
     static string Join(string a, string b) => b == null ? a : a + " ; " + b;
     static string Capitalize(string s) => char.ToUpperInvariant(s[0]) + s.Substring(1);
 
@@ -155,7 +180,8 @@ public static class NPCLifeContext
     {
         // The NPC's own hamlet stores are already in the shortage line.
         List<NPCFact> news = NPCFactBook.Freshest(npcName, 1,
-            f => (f.kind == NPCFactKind.Shortage || f.kind == NPCFactKind.Surplus) && f.zoneId == homeZoneId);
+            f => f.kind == NPCFactKind.Deed   // in the reputation line
+                 || ((f.kind == NPCFactKind.Shortage || f.kind == NPCFactKind.Surplus) && f.zoneId == homeZoneId));
         if (news.Count == 0) return null;
         NPCFact fact = news[0];
         string text = fact.hops == 0 || string.IsNullOrEmpty(fact.origin) ? fact.text : $"{fact.text} (d'après {fact.origin})";

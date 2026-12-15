@@ -146,7 +146,7 @@ public partial class NPCRoutine : MonoBehaviour
     bool playerWasNear;
 
     void OnEnable() { All.Add(this); TimeSkipBus.Register(this); }
-    void OnDisable() { All.Remove(this); TimeSkipBus.Unregister(this); LeaveChat(); ReleaseWatch(); RestoreFromShelter(); }
+    void OnDisable() { All.Remove(this); TimeSkipBus.Unregister(this); EndHosting(); LeaveChat(); ReleaseWatch(); RestoreFromShelter(); }
     void OnDestroy() { ReleaseHome(); }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -187,6 +187,7 @@ public partial class NPCRoutine : MonoBehaviour
         // Time-lapse: no decision (the hours are caught up in one block, NPCRoutine.TimeSkip.cs);
         // movement itself is frozen in NPCMovement.
         if (TimeSkipDirector.IsLapsing) return;
+        CheckDaySeat(); // NPCRoutine.Seats.cs
         NPCWorldEvents.Poll();
         HamletHunts.Poll();
 
@@ -205,8 +206,13 @@ public partial class NPCRoutine : MonoBehaviour
 
         // A merchant on the road, the player talking to us, or a creature chasing us: hands off.
         if (movement.RoutineSuspended) return;
+        // Walking the traveller to a seat or sitting with him (dialogue actions, NPCRoutine.Host.cs).
+        if (UpdateHosting()) return;
         if (movement.IsInDialogue || movement.IsFleeing)
         {
+            // Seated at the vigil or for a meal: stays seated through a talk with the player,
+            // only the head and chest turn to them (NPCAnimator look-at) (BUG-20261214-194722).
+            if (movement.IsInDialogue && SeatedForTalk()) return;
             if (Current != State.Idle) { LeaveChat(); Enter(State.Idle); }
             return;
         }
@@ -244,9 +250,12 @@ public partial class NPCRoutine : MonoBehaviour
             case State.Visit:
                 // A blocked walk ends in a plain idle (pick another goal), a reached visit in a linger.
                 if (!movement.HasDestination)
+                {
+                    if (Current == State.Visit && daySeat != null) { ArriveAtDaySeat(); break; } // NPCRoutine.Seats.cs
                     Enter(Current == State.Visit && !movement.LastDestinationBlocked ? State.Linger : State.Idle);
+                }
                 break;
-            case State.Linger: if (Time.time >= stateEndTime) Enter(State.Idle); else LookAround(); break;
+            case State.Linger: if (Time.time >= stateEndTime) Enter(State.Idle); else if (!daySeated) LookAround(); break;
             case State.Chat: UpdateChat(); break;
             case State.Travel:
             case State.GoHome:
@@ -268,6 +277,7 @@ public partial class NPCRoutine : MonoBehaviour
     void Enter(State state)
     {
         if (state != State.Rest) ClearNightPose();
+        if (!daySeatEntering) LeaveDaySeat(); // NPCRoutine.Seats.cs
         Current = state;
         switch (state)
         {
@@ -279,7 +289,7 @@ public partial class NPCRoutine : MonoBehaviour
                 movement.GoTo(PickDryPoint(anchor, strollRadius), Pace(walkSpeed));
                 break;
             case State.Visit:
-                movement.GoTo(PickPointOfInterest(), Pace(walkSpeed));
+                if (!TryVisitSeat()) movement.GoTo(PickPointOfInterest(), Pace(walkSpeed));
                 break;
             case State.Linger:
                 movement.ClearDestination();
@@ -373,7 +383,7 @@ public partial class NPCRoutine : MonoBehaviour
         if (questBound) return Errand.Home;
         float h = GameClock.Instance.HourOfDay;
         // Needs (NPCRoutine.Needs.cs): exhausted, or weakened in the afternoon, it stays home.
-        if (Needs != null && (Needs.FatigueCritical || (Needs.IsWeakened && h >= WeakenedHomeFromHour))) return Errand.Home;
+        if (Needs != null && (Needs.IsWounded || Needs.FatigueCritical || (Needs.IsWeakened && h >= WeakenedHomeFromHour))) return Errand.Home;
         if (h >= workStart && h < workEnd)
         {
             if (marketPlanned && !marketDone && h >= marketHour && marketZone != null) return Errand.Market;
@@ -430,9 +440,11 @@ public partial class NPCRoutine : MonoBehaviour
         {
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
                 Debug.Log($"[NPC] {name} : aucun chemin au sec vers {errand} ({ZoneLabel(zone)}), abandon.");
+            if (RescueStrandedHome(errand, target, zone, pace, state)) return true; // night: never stranded (NPCRoutine.Stranded.cs)
             GiveUpErrand(errand);
             return false;
         }
+        strandRetryUsed = false;
 
         LeaveChat();
         SetAttention(null, false);
@@ -459,6 +471,7 @@ public partial class NPCRoutine : MonoBehaviour
         List<Vector3> route = travelFailures < MaxTravelFailures ? NPCTravel.Plan(aside, travelTarget, true) : null;
         if (route == null)
         {
+            if (RescueStrandedHome(travelErrand, travelTarget, travelZone, travelPace, Current)) return; // NPCRoutine.Stranded.cs
             GiveUpErrand(travelErrand);
             return;
         }
@@ -483,11 +496,13 @@ public partial class NPCRoutine : MonoBehaviour
         SetAnchor(transform.position, here, errand);
         AbandonVigil(); // stuck far from the fire: no seat held, no vigil out here
         Enter(IsNight() ? State.Rest : State.Idle);
+        SitStranded(); // waiting for the way home, seated (NPCRoutine.Stranded.cs)
     }
 
     void Arrive()
     {
         travelFailures = 0;
+        ClearStrand();
         if (travelErrand == Errand.Home) DeliverCarriedFood(); // NPCRoutine.Trade.cs
         switch (travelErrand)
         {
@@ -718,7 +733,8 @@ public partial class NPCRoutine : MonoBehaviour
     {
         if (player == null) return false;
         bool near = (player.position - transform.position).sqrMagnitude < greetDistance * greetDistance;
-        bool busy = Current == State.Chat || Current == State.GoHome || Current == State.Travel || Current == State.Watch;
+        bool busy = Current == State.Chat || Current == State.GoHome || Current == State.Travel || Current == State.Watch
+                    || daySeated; // seated on a chair or a log: a nod is enough, it stays seated
         bool greet = near && !playerWasNear && Time.time - lastPlayerNearTime > greetCooldown && !busy;
         if (near) lastPlayerNearTime = Time.time;
         playerWasNear = near;
@@ -857,10 +873,12 @@ public partial class NPCRoutine : MonoBehaviour
 
     Vector3 PickDryPoint(Vector3 center, float radius)
     {
+        PontoonWalkway deck = PontoonWalkway.DeckAt(center);   // a stroll from a pontoon deck stays on it
         for (int i = 0; i < 8; i++)
         {
             Vector2 c = Random.insideUnitCircle * radius;
             Vector3 p = center + new Vector3(c.x, 0f, c.y);
+            if (deck != null) return deck.ClampToDeck(p);
             if (NPCMovement.IsDryPoint(p)) return p;
         }
         return center;

@@ -17,7 +17,12 @@ public static class NPCFactBook
 
     static readonly Dictionary<string, List<NPCFact>> facts = new Dictionary<string, List<NPCFact>>();
 
+    /// <summary>(npcName, fact) after an NPC learned a news it did not know (not on load: <see cref="Set"/>).</summary>
+    public static event System.Action<string, NPCFact> Learned;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { facts.Clear(); Learned = null; }
+
     public static void Clear() => facts.Clear();
 
     static float Now => NPCDayLogs.Now;
@@ -54,6 +59,7 @@ public static class NPCFactBook
         list.Add(fact);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
             Debug.Log($"[Facts] {npcName} sait : {fact.text} ({fact.kind}, {fact.hops} saut(s), de {fact.origin})");
+        Learned?.Invoke(npcName, fact);
         return true;
     }
 

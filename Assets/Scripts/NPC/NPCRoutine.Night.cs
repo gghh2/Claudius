@@ -257,6 +257,15 @@ public partial class NPCRoutine
         vigilSeat = null;
     }
 
+    /// <summary>Sitting at the vigil, at a meal or for a nap: a dialogue with the player does not stand it up.</summary>
+    bool SeatedForTalk()
+    {
+        if (animator == null) return false;
+        BodyPose p = animator.Pose;
+        if (p != BodyPose.SitSeat && p != BodyPose.SitGround) return false;
+        return Current == State.Rest || Current == State.Linger;
+    }
+
     void SetPose(BodyPose pose, float seatHeight = 0f)
     {
         if (animator != null) animator.SetPose(pose, seatHeight);
@@ -404,6 +413,7 @@ public partial class NPCRoutine
     void UpdateRest()
     {
         if (!IsNight()) { WakeUp(); return; }
+        if (UpdateStranded()) return; // NPCRoutine.Stranded.cs
         if (inVigil)
         {
             if (!VigilGoesOn()) { EndVigil(); return; }
@@ -422,6 +432,7 @@ public partial class NPCRoutine
         hasNightFocus = false;
         inVigil = false;
         bedHour = -1f;
+        ClearStrand();
         ReleaseSeat();
         SetAttention(null, false);
         SetPose(BodyPose.Stand);

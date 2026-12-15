@@ -6,6 +6,7 @@ using UnityEngine;
 /// a short trip goes straight; a longer one takes the paths of the
 /// <see cref="WorldRouteGraph"/> when one passes close to both ends. A leg that crosses
 /// water is refused (the paths themselves are trusted: fords are dressed for walking).
+/// A trip that starts or ends on a pontoon (<see cref="PontoonWalkway"/>) goes by its ramp.
 /// Local obstacles stay the job of the feelers and the watchdog of <see cref="NPCMovement"/>.
 /// </summary>
 public static class NPCTravel
@@ -23,6 +24,36 @@ public static class NPCTravel
     /// way crosses water. <paramref name="preferPath"/>: the straight line failed, take the paths if any.
     /// </summary>
     public static List<Vector3> Plan(Vector3 from, Vector3 to, bool preferPath = false)
+    {
+        // Pontoons: on and off a deck only by its ramp (a deck edge is a wall from below, a drop from above).
+        PontoonWalkway off = PontoonWalkway.At(from, out bool fromRamp);
+        PontoonWalkway on = PontoonWalkway.At(to, out bool toRamp);
+        if (off == null && on == null) return PlanGround(from, to, preferPath);
+        if (off != null && off == on) return new List<Vector3> { to };   // along the same deck and ramp: straight
+
+        var route = new List<Vector3>();
+        Vector3 start = from;
+        if (off != null)
+        {
+            if (!fromRamp) route.Add(off.rampTop);
+            route.Add(off.rampFoot);
+            route.Add(off.bankEntry);
+            start = off.bankEntry;
+        }
+        List<Vector3> ground = PlanGround(start, on != null ? on.bankEntry : to, preferPath);   // its last point = its end
+        if (ground == null) return null;
+        route.AddRange(ground);
+        if (on != null)
+        {
+            route.Add(on.rampFoot);
+            if (!toRamp) route.Add(on.rampTop);
+            route.Add(to);
+        }
+        return route;
+    }
+
+    /// <summary>The ground part of <see cref="Plan"/>: straight, or along the paths.</summary>
+    static List<Vector3> PlanGround(Vector3 from, Vector3 to, bool preferPath)
     {
         float direct = WorldRouteGraph.FlatDistance(from, to);
         bool directDry = IsDryLine(from, to);

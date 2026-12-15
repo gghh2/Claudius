@@ -58,6 +58,24 @@ public static class ChoreYield
     static readonly Output[] Woodcut = { new Output(HamletResource.Firewood, 1.2f) };
     static readonly Output[] Woodpile = { new Output(HamletResource.Firewood, 1.0f) };
     static readonly Output[] Hides = { new Output(HamletResource.Hides, 0.3f) };
+    /// <summary>Fishing (SPEC_peche §5.2): at most this, × min(1, N/K × 1.4) of the water (<see cref="FishStocks"/>).</summary>
+    static readonly Output[] Fish = { new Output(HamletResource.Food, FishStocks.NpcFoodPerHour) };
+
+    /// <summary>Fishing hours (when it bites): the morning and the evening (SPEC_peche §5.1).</summary>
+    public const float FishMorningStart = 6f, FishMorningEnd = 11f, FishEveningStart = 17f, FishEveningEnd = 20f;
+
+    /// <summary>A fisher works at this hour of day.</summary>
+    public static bool IsFishingHour(float hour) =>
+        hour >= FishMorningStart && hour < FishMorningEnd || hour >= FishEveningStart && hour < FishEveningEnd;
+
+    /// <summary>Fishing hours in [fromMin, toMin) (monotonic game minutes), for the time-skip catch-up.</summary>
+    public static float FishingHoursIn(float fromMin, float toMin) =>
+        HamletStoresKeeper.HoursInWindow(fromMin, toMin, FishMorningStart, FishMorningEnd)
+        + HamletStoresKeeper.HoursInWindow(fromMin, toMin, FishEveningStart, FishEveningEnd);
+
+    /// <summary>An NPC without trade may fish (weight 1) when a shore is this close to home (m).</summary>
+    public const float UntypedFishShoreDistance = 150f;
+    public const int UntypedFishWeight = 1;
 
     /// <summary>Outputs of <paramref name="kind"/>; a herb trade's gathering (<paramref name="herbFocus"/>) yields mostly herbs.</summary>
     public static Output[] For(ChoreKind kind, bool herbFocus)
@@ -74,6 +92,7 @@ public static class ChoreYield
             case ChoreKind.Woodcut: return Woodcut;
             case ChoreKind.Woodpile: return Woodpile;
             case ChoreKind.Hides: return Hides;
+            case ChoreKind.Fish: return Fish;
             default: return None;
         }
     }
@@ -82,6 +101,8 @@ public static class ChoreYield
     public static void Credit(HamletStores store, ChoreKind kind, float workedHours, string source, bool herbFocus = false)
     {
         if (store == null || workedHours <= 0f) return;
+        // Fishing takes fish out of the hamlet's water, the yield follows the stock (SPEC_peche §5.2).
+        if (kind == ChoreKind.Fish) { FishStocks.CreditHamlet(store, workedHours, source); return; }
         Output[] outputs = herbFocus && kind == ChoreKind.Gather && store.Level01(HamletResource.Herbs) >= HerbsPlentyLevel
             ? BerryGather : For(kind, herbFocus);
         foreach (Output o in outputs) store.Add(o.resource, o.perHour * workedHours, source);
@@ -110,6 +131,7 @@ public static class ChoreYield
             case ChoreKind.Woodcut: return "corvée : abattage";
             case ChoreKind.Woodpile: return "corvée : bûches";
             case ChoreKind.Hides: return "corvée : peaux";
+            case ChoreKind.Fish: return "corvée : pêche";
             default: return "corvée";
         }
     }

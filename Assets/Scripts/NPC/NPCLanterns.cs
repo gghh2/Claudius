@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Lanterns carried by NPCs walking at night: a small warm point light (no shadows) and a
-/// tiny glowing bulb in the hand. A pool caps the number of lights for the URP budget:
+/// Lanterns carried by NPCs walking at night: a small warm point light (no shadows) at the flame
+/// of a lantern model hanging from the hand (<see cref="NPCToolProps.lantern"/>), or a tiny glowing
+/// bulb when that model is missing. A pool caps the number of lights for the URP budget:
 /// only the <see cref="MaxLanterns"/> bearers closest to the camera get one; the others
 /// walk in the dark until they come closer. Bearers ask through
 /// <see cref="NPCRoutine.WantsLantern"/>; no component to place.
@@ -138,9 +139,22 @@ public class NPCLanterns : MonoBehaviour
         lantern.Hang = new GameObject("Hang").transform;
         lantern.Hang.SetParent(lantern.Root.transform, false);
 
+        // Model of the lantern, hanging with the pendulum; without it, the glowing bulb.
+        NPCToolProps props = NPCToolProps.Load();
+        GameObject model = props != null ? NPCChoreTools.Model("Model", props.lantern) : null;
+        Vector3 flame = model != null ? props.lanternFlame : Vector3.down * HangLength;
+        if (model != null)
+        {
+            model.transform.SetParent(lantern.Hang, false);
+            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // lit from inside: its shadow would flicker on the bearer
+            foreach (Light own in model.GetComponentsInChildren<Light>(true)) own.enabled = false;   // the pool owns the light budget
+            model.SetActive(true);
+        }
+
         var lightGo = new GameObject("Light");
         lightGo.transform.SetParent(lantern.Hang, false);
-        lightGo.transform.localPosition = Vector3.down * HangLength;
+        lightGo.transform.localPosition = flame;
         lantern.Light = lightGo.AddComponent<Light>();
         lantern.Light.type = LightType.Point;
         lantern.Light.color = LanternColor;
@@ -148,15 +162,18 @@ public class NPCLanterns : MonoBehaviour
         lantern.Light.intensity = LightIntensity;
         lantern.Light.shadows = LightShadows.None;
 
-        var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        Object.Destroy(bulb.GetComponent<Collider>());
-        bulb.name = "Bulb";
-        bulb.transform.SetParent(lantern.Hang, false);
-        bulb.transform.localPosition = Vector3.down * HangLength;
-        bulb.transform.localScale = Vector3.one * 0.09f;
-        Renderer bulbRenderer = bulb.GetComponent<Renderer>();
-        bulbRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        if (BulbMaterial() != null) bulbRenderer.sharedMaterial = BulbMaterial();
+        if (model == null)
+        {
+            var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.Destroy(bulb.GetComponent<Collider>());
+            bulb.name = "Bulb";
+            bulb.transform.SetParent(lantern.Hang, false);
+            bulb.transform.localPosition = Vector3.down * HangLength;
+            bulb.transform.localScale = Vector3.one * 0.09f;
+            Renderer bulbRenderer = bulb.GetComponent<Renderer>();
+            bulbRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (BulbMaterial() != null) bulbRenderer.sharedMaterial = BulbMaterial();
+        }
 
         lantern.Root.SetActive(false);
         pool.Add(lantern);

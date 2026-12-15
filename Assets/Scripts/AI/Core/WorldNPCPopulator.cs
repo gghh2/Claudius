@@ -117,6 +117,8 @@ public class WorldNPCPopulator : MonoBehaviour
             populationCacheable = true;
             if (NotificationManager.Instance != null)
                 NotificationManager.Instance.ShowInfo($"{cachedCount} habitants rechargés (cache de dev)");
+            // A cache written before the fishers: the pontoon hamlet gets one (kept in the cache).
+            HamletFishers.Schedule(this, "cache de dev", true);
             // Catalogues the previous Play did not reach (stopped mid-pass).
             if (ShopCatalogGenerator.Instance != null)
                 ShopCatalogGenerator.Instance.TriggerNow();
@@ -190,6 +192,9 @@ public class WorldNPCPopulator : MonoBehaviour
         // catalogue pass ends (rewritten after each catalogue).
         if (populationCacheable)
             DevPopulationCache.Write();
+        // The AI may have skipped the fisher asked for the pontoon zone: the hamlet gets one anyway.
+        if (totalSpawned > 0)
+            HamletFishers.Schedule(this, "generation", true);
 
         if (NotificationManager.Instance != null)
         {
@@ -241,9 +246,10 @@ public class WorldNPCPopulator : MonoBehaviour
                 "- PNJ COHERENT avec le TYPE de lieu " +
                 "(marche -> marchand/negociant, herboristerie -> herboriste/naturaliste/botaniste, " +
                 "poste de garde -> garde/guetteur/milicien, grange -> palefrenier/charretier/bouvier, " +
-                "forge -> forgeron/charron/retameur, maison du guerisseur -> guerisseur/rebouteux/sage-femme, " +
+                "forge -> retameur (c'est lui qui travaille le metal, il fait office de forgeron)/charron, maison du guerisseur -> guerisseur/rebouteux/sage-femme, " +
                 "grenier -> intendant/meunier, habitations -> cultivateur/eleveur/chasseur, " +
                 "ruines -> fouilleur/archeologue, maison commune -> chef de la colonie/conseiller).\n" +
+                HamletFishers.PromptLine(zone) +
                 "- " + NPCNames.ColonistNameGuidance(3) + " Parfois un surnom simple tire du metier " +
                 "ou du caractere. INVENTE, aucun personnage celebre.\n" +
                 "- Chaque nom doit etre DIFFERENT de ceux deja portes dans la colonie (liste fournie), " +

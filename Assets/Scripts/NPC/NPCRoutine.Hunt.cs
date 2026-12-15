@@ -11,13 +11,13 @@ public partial class NPCRoutine
 {
     HuntParty hunt;
     float carriedMeat, carriedHides;
-    GameObject spear;   // in hand from the walk out to the return home
+    NPCBackGear backGear;   // the spear on the back from the walk out to the return home (also the chores' rod and basket)
     bool walkingBackFromHunt;
 
     /// <summary>Free to set off with a party now (awake, idle, not needed by the player, fit).</summary>
     public bool AvailableForHunt =>
         errandsEnabled && started && hunt == null && Current != State.Away && IsInterruptible() && !nightFlag
-        && !IsQuestBound() && (Needs == null || (!Needs.FatigueCritical && !Needs.IsWeakened));
+        && !IsQuestBound() && (Needs == null || (!Needs.FatigueCritical && !Needs.IsWeakened && !Needs.IsWounded));
 
     /// <summary>On a hunt (walking out or out of sight).</summary>
     public bool IsHunting => hunt != null;
@@ -121,17 +121,19 @@ public partial class NPCRoutine
         UpdateHuntGear();
     }
 
-    /// <summary>The spear is in hand while hunting or bringing the game home (NPCChoreTools, right hand).</summary>
+    /// <summary>The spear is on the back while hunting or bringing the game home (NPCBackGear).</summary>
     void UpdateHuntGear()
     {
         bool show = hunt != null || walkingBackFromHunt || carriedMeat > 0f || carriedHides > 0f;
-        if (show && spear == null)
-        {
-            Animator body = GetComponentInChildren<Animator>();
-            spear = NPCChoreTools.BuildSpear();
-            if (!NPCChoreTools.Attach(spear, body, HumanBodyBones.RightHand)) { Destroy(spear); spear = null; }
-        }
-        if (spear != null && spear.activeSelf != show) spear.SetActive(show);
+        NPCBackGear gear = BackGearRack(show);
+        if (gear != null) gear.Set(BackItem.Spear, show);
+    }
+
+    /// <summary>The back gear of this NPC's body, added when first needed (<paramref name="need"/>); null otherwise.</summary>
+    NPCBackGear BackGearRack(bool need)
+    {
+        if (backGear == null && need) backGear = NPCBackGear.For(GetComponentInChildren<Animator>());
+        return backGear;
     }
 
     /// <summary>Share of a haul carried home (save).</summary>

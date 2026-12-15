@@ -57,6 +57,8 @@ public static class NPCInteractionFocus
                 }
                 if (score < best) { best = score; current = npc; }
             }
+            // A fire seat clearly looked at wins over the NPC: one prompt, one action for E (BUG-20261214-194636).
+            if (current != null && PlayerFireSeat.SeatClearlyAimedOver(current)) current = null;
             return current;
         }
     }

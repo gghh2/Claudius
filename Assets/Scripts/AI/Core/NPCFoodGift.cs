@@ -18,10 +18,30 @@ public static class NPCFoodGift
     static readonly Regex GiveToken = new Regex(@"\[GIVE:([^:\]]+)(?::(\d+))?\]", RegexOptions.IgnoreCase);
 
     // NPC name -> game day of its last gift (session; a reload may allow one more, harmless).
+    // Shared with the dialogue gifts (NPCGifts): one gift a day per NPC, whatever it is.
     static readonly Dictionary<string, int> lastGiftDay = new Dictionary<string, int>();
+    static readonly Dictionary<string, float> lastGiftRealtime = new Dictionary<string, float>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    public static void Clear() => lastGiftDay.Clear();
+    public static void Clear() { lastGiftDay.Clear(); lastGiftRealtime.Clear(); }
+
+    static int Today => GameClock.Instance != null ? GameClock.Instance.Day : 0;
+
+    /// <summary>True if <paramref name="npcName"/> already gave the traveller something today.</summary>
+    public static bool GaveToday(string npcName) =>
+        !string.IsNullOrEmpty(npcName) && lastGiftDay.TryGetValue(npcName, out int day) && day == Today;
+
+    /// <summary>Seconds (real time) since <paramref name="npcName"/>'s last gift; +infinity if none.</summary>
+    public static float SecondsSinceGift(string npcName) =>
+        !string.IsNullOrEmpty(npcName) && lastGiftRealtime.TryGetValue(npcName, out float t) ? Time.realtimeSinceStartup - t : float.PositiveInfinity;
+
+    /// <summary>Records a gift of <paramref name="npcName"/> (food here, or a dialogue gift).</summary>
+    public static void NoteGift(string npcName)
+    {
+        if (string.IsNullOrEmpty(npcName)) return;
+        lastGiftDay[npcName] = Today;
+        lastGiftRealtime[npcName] = Time.realtimeSinceStartup;
+    }
 
     public enum Outcome { Given, AlreadyGiven, StoreLow, Failed }
 
@@ -36,8 +56,7 @@ public static class NPCFoodGift
     {
         npcNote = null;
         toast = null;
-        int today = GameClock.Instance != null ? GameClock.Instance.Day : 0;
-        if (lastGiftDay.TryGetValue(npcName, out int day) && day == today)
+        if (GaveToday(npcName))
         {
             npcNote = "Vous avez déjà donné une portion au voyageur aujourd'hui : vous ne pouvez pas faire plus.";
             return Outcome.AlreadyGiven;
@@ -48,7 +67,15 @@ public static class NPCFoodGift
         // No hamlet economy for this NPC (merchant, isolated): it shares from its own bag.
         if (store != null)
         {
-            if (store.Level01(HamletResource.Food) <= MinFoodLevel || !store.TryTake(HamletResource.Food, 1, Source))
+            // The hamlet's regard (SPEC_reputation): a friend gets fed from a lower store, a distrusted one never.
+            ReputationTier feeling = HamletReputation.TierOf(HamletReputation.Perceived(npcName));
+            if (feeling == ReputationTier.Wary)
+            {
+                npcNote = "Vous vous méfiez du voyageur : vous ne lui donnez rien, qu'il aille acheter de quoi manger.";
+                return Outcome.StoreLow;
+            }
+            float floor = ReputationSources.FoodGiftFloor(feeling, MinFoodLevel);
+            if (store.Level01(HamletResource.Food) <= floor || !store.TryTake(HamletResource.Food, 1, Source))
             {
                 npcNote = "Les vivres du hameau sont trop bas pour en donner : vous ne pouvez rien offrir au voyageur, " +
                           "conseillez-lui d'acheter de quoi manger.";
@@ -58,7 +85,7 @@ public static class NPCFoodGift
         if (PlayerInventory.Instance == null) return Outcome.Failed;
 
         PlayerInventory.Instance.AddItem(ConsumableCatalog.TrailRations, 1);
-        lastGiftDay[npcName] = today;
+        NoteGift(npcName);
         npcNote = "Vous venez de donner une portion de provisions de route au voyageur (une seule par jour).";
         toast = $"{npcName} vous donne : {ConsumableCatalog.DisplayName(ConsumableCatalog.TrailRations)}";
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))

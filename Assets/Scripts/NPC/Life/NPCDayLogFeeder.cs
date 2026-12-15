@@ -65,8 +65,13 @@ public static class NPCDayLogFeeder
         string key = "chore:" + kind;
         NPCDayLogEntry e = log.Find(key);
         float total = (e != null && NPCDayLog.DayOf(NPCDayLogs.Now) == log.day ? e.hours : 0f) + hours;
-        e = log.Add(NPCDayLogs.Now, key, ChoreText(kind, total, herbFocus, morning), false);
+        // A fisher tells its catch (« a pêché 4 écailles-cuivre à … »); a grand dos-vert is notable (SPEC_peche §5.3).
+        string fishing = kind == ChoreKind.Fish ? FishStocks.DayLogLine(who, total) : null;
+        bool trophy = fishing != null && FishStocks.CaughtTrophyToday(who);
+        e = log.Add(NPCDayLogs.Now, key, fishing ?? ChoreText(kind, total, herbFocus, morning), trophy);
         e.hours = total;
+        if (trophy && FishStocks.TakeTrophyNews(who) && AIDialogueManager.Instance != null && GameClock.Instance != null)
+            AIDialogueManager.Instance.Memory.AddSelfFact(who, $"Jour {GameClock.Instance.Day} : vous avez sorti un grand dos-vert de l'eau.");
     }
 
     static void Log(string who, string key, string text, bool notable)
@@ -103,6 +108,7 @@ public static class NPCDayLogFeeder
             case ChoreKind.Woodcut: return "à abattre du bois";
             case ChoreKind.Woodpile: return "à fendre des bûches";
             case ChoreKind.Hides: return "au tannage des peaux";
+            case ChoreKind.Fish: return "à la pêche";
             default: return "à sa corvée";
         }
     }

@@ -510,6 +510,8 @@ les dirait naturellement. Cette règle l'emporte sur toute consigne d'être
 engageant ou de rebondir.
 
 {FaunaLore.BuildPromptBlock(QuestManagerHelper.FindExistingNPCByName(npcData.name))}
+{WorldGrounding.DialogueBlock()}
+{NPCActionPrompt.Build(npcData)}
 {BuildWildPlacesBlock(false)}
 {BuildShopInstructions(npcData)}";
         }
@@ -561,6 +563,8 @@ les dirait naturellement. Cette règle l'emporte sur toute consigne d'être
 engageant ou de rebondir.
 
 {FaunaLore.BuildPromptBlock(QuestManagerHelper.FindExistingNPCByName(npcData.name))}
+{WorldGrounding.DialogueBlock()}
+{NPCActionPrompt.Build(npcData)}
 {BuildWildPlacesBlock(false)}
 {BuildShopInstructions(npcData)}";
     }
@@ -827,6 +831,11 @@ plutot que de vendre a un joueur sans credit).";
                 DialogueUI.Instance.StartAIDialogue(npcData, formattedResponse);
             else
                 DialogueUI.Instance.ShowText(formattedResponse);
+
+            // Appel 4 — actions annoncées par la réplique (suivre, s'asseoir, donner) :
+            // appel séparé, ne tourne que si la réplique contient un mot d'action (NPCDialogueActions).
+            string lastPlayerMessage = isWelcome ? null : currentConversation.LastOrDefault(m => m.role == "user")?.content;
+            StartCoroutine(NPCDialogueActions.Analyze(this, npcData, lastPlayerMessage, aiResponse));
 
             // Appel 2 — analyse de quête séparée. Jamais sur le simple accueil :
             // le joueur n'a encore rien demandé.
@@ -1105,6 +1114,17 @@ RÈGLES :
             if (DialogueUI.Instance != null)
                 DialogueUI.Instance.SetPendingQuests(detectedQuests, npcData.name);
         }
+    }
+
+    /// <summary>
+    /// Adds a system note to <paramref name="npcName"/>'s conversation, read with its next reply
+    /// (« vous venez de donner… »). No-op without a conversation with that NPC.
+    /// </summary>
+    public void AddSystemNote(string npcName, string note)
+    {
+        if (string.IsNullOrEmpty(npcName) || string.IsNullOrEmpty(note)) return;
+        if (conversationsByNpc.TryGetValue(npcName, out var conversation))
+            conversation.Add(new OpenAIMessage("system", note));
     }
 
     /// <summary>

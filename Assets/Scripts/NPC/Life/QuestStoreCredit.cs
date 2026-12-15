@@ -27,7 +27,7 @@ public static class QuestStoreCredit
         HamletStores giverStore = StoreOf(quest.giverNPCName);
         if (quest.questType == QuestType.FETCH)
         {
-            Credit(giverStore, res, Mathf.Max(1, quest.maxProgress) * perItem);
+            Credit(giverStore, res, Mathf.Max(1, quest.maxProgress) * perItem, quest.giverNPCName);
             return;
         }
 
@@ -39,13 +39,16 @@ public static class QuestStoreCredit
             int taken = Mathf.Min(units, giverStore.Amount(res));
             if (taken > 0) giverStore.TryTake(res, taken, Source);
         }
-        Credit(recipientStore, res, units);
+        Credit(recipientStore, res, units, quest.giverNPCName);
     }
 
-    static void Credit(HamletStores store, HamletResource res, float units)
+    static void Credit(HamletStores store, HamletResource res, float units, string giver)
     {
         if (store == null) return;
+        float levelBefore = store.Level01(res);
         int stored = store.Add(res, units, Source);
+        // The hamlet's regard (SPEC_reputation), weighed by how much it needed it.
+        ReputationSources.OnStoreCredited(store, res, stored, levelBefore, giver);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
             Debug.Log($"[Hamlet] {store.DisplayName} : +{stored} {HamletStores.Label(res)} ({Source})");
         if (stored > 0 && NotificationManager.Instance != null)

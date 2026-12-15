@@ -144,6 +144,19 @@ public class NPCMovement : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Adds a point to pass through first, before the rest of the walk under way (the doorway out of a building:
+    /// walks are straight lines). Nothing without a walk.
+    /// </summary>
+    public void PassThroughFirst(Vector3 point)
+    {
+        if (!isMoving || route.Count == 0) return;
+        route.Insert(routeIndex, point);
+        targetPosition = point;
+        bestDistance = float.MaxValue;
+        lastProgressTime = Time.time;
+    }
+
     /// <summary>Stops where it stands.</summary>
     public void ClearDestination()
     {

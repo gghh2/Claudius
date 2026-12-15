@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Hands-on task of the day near home (<see cref="NPCRoutine"/>, NPCRoutine.Chores.cs).</summary>
-public enum ChoreKind { None, Field, Hides, Woodpile, Woodcut, Gather }
+public enum ChoreKind { None, Field, Hides, Woodpile, Woodcut, Gather, Fish }
 
 /// <summary>
 /// Where NPCs work and shop: maps the free-text role given by the AI
@@ -120,10 +120,24 @@ public static class NPCWorkplaces
         return false;
     }
 
-    /// <summary>Chore named by <paramref name="role"/> (« Cultivatrice », « Bûcheron »...); false if none.</summary>
+    // Fishers (SPEC_peche §5.1): their chore is the fishing, mornings and evenings (ChoreYield.IsFishingHour).
+    static readonly string[] FisherKeywords = { "pecheu", "peche" };
+
+    /// <summary>True if <paramref name="role"/> names a fisher (« Pêcheur », « Pêcheuse de l'étang », « Maître de pêche »).</summary>
+    public static bool IsFisherRole(string role)
+    {
+        if (string.IsNullOrEmpty(role)) return false;
+        string key = QuestTokenDetector.NormalizeForMatch(role);
+        foreach (string word in FisherKeywords)
+            if (key.Contains(word)) return true;
+        return false;
+    }
+
+    /// <summary>Chore named by <paramref name="role"/> (« Cultivatrice », « Bûcheron », « Pêcheuse »...); false if none.</summary>
     public static bool TryGetChoreKind(string role, out ChoreKind kind)
     {
         if (IsHerbGatherer(role)) { kind = ChoreKind.Gather; return true; }
+        if (IsFisherRole(role)) { kind = ChoreKind.Fish; return true; }
         string key = QuestTokenDetector.NormalizeForMatch(role);
         foreach (var pair in ChoreKeywords)
         {

@@ -196,6 +196,24 @@ public static class NPCNames
         "charpentier", "pretre", "moine", "charretier", "charron", "potier", "marchand", "guerisseur"
     };
 
+    /// <summary>'f' or 'm' if the first name of <paramref name="name"/> is in a gendered pool, else 'n'.</summary>
+    public static char GenderOfFirstName(string name)
+    {
+        string first = FirstNameKey(name);
+        if (first.Length == 0) return 'n';
+        foreach (string f in FemaleFirstNames) if (Key(f) == first) return 'f';
+        foreach (string m in MaleFirstNames) if (Key(m) == first) return 'm';
+        return 'n';
+    }
+
+    /// <summary>A new colonist name ('f' or 'm' first name, a family name), unique among the NPCs of the scene.</summary>
+    public static string NewColonistName(char gender)
+    {
+        string[] pool = PoolFor(gender);
+        string name = pool[Random.Range(0, pool.Length)] + " " + FamilyNames[Random.Range(0, FamilyNames.Length)];
+        return MakeUnique(name, CollectTaken(), CollectTakenFirstNames(), gender == 'f' ? "elle" : gender == 'm' ? "il" : "");
+    }
+
     static string[] PoolFor(char gender)
     {
         if (gender == 'f') return FemaleFirstNames;

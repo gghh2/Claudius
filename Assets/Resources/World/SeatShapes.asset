@@ -1,0 +1,221 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fc99c9a97ddd8a34d96511e53901b8b4, type: 3}
+  m_Name: SeatShapes
+  m_EditorClassIdentifier: Assembly-CSharp::SeatShapeSet
+  shapes:
+  - prefabName: Chair_01
+    prefab: {fileID: 1892356701372902, guid: 9b38a1021b7d3c1428119919344cbfa5, type: 3}
+    kind: 1
+    mesh: {fileID: 4300000, guid: f41fff59846a4464397502418c996b6b, type: 3}
+    rootAxis: {x: 0, y: 0, z: 0}
+    rootPoints:
+    - position: {x: 0.001017034, y: 0.46452215, z: 0.026121093}
+      forward: {x: 0, y: 0, z: 1}
+    nodeAxis: {x: 0, y: 0, z: 0}
+    nodeUp: {x: 3.1570592e-24, y: 1, z: 1.3367239e-21}
+    nodePoints:
+    - position: {x: 0.0010182902, y: 0.46452248, z: 0.026120147}
+      forward: {x: 0, y: 1.3367239e-21, z: 1}
+  - prefabName: Chair_02
+    prefab: {fileID: 1465824569428636, guid: 17163d74e7c6ef04681f4fb607351e08, type: 3}
+    kind: 1
+    mesh: {fileID: 4300000, guid: 124b302eaf9cd38408af12c8281a6531, type: 3}
+    rootAxis: {x: 0, y: 0, z: 0}
+    rootPoints:
+    - position: {x: 0.000000029802322, y: 0.45267266, z: 0.007320879}
+      forward: {x: 0, y: 0, z: 1}
+    nodeAxis: {x: 0, y: 0, z: 0}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: 0.000000029802322, y: 0.452673, z: 0.007320505}
+      forward: {x: 0, y: 0, z: 1}
+  - prefabName: Stool_01
+    prefab: {fileID: 1156470949020172, guid: b2637965017297d4d8e24833154b2e3b, type: 3}
+    kind: 0
+    mesh: {fileID: 4300000, guid: 8cd11fbc8ddb16b44ad0d388e6d646f9, type: 3}
+    rootAxis: {x: 0, y: 0, z: 0}
+    rootPoints:
+    - position: {x: 0, y: 0.4381872, z: -0.00000035762787}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 0}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: 0, y: 0.43818757, z: -0.00000071748514}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: Stool_02
+    prefab: {fileID: 1428160870065786, guid: fda1d3f77ff15b5418d4d69ec55dc702, type: 3}
+    kind: 0
+    mesh: {fileID: 4300000, guid: 8d1408a3266ed8149bc6225e5cfa98ab, type: 3}
+    rootAxis: {x: 0, y: 0, z: 0}
+    rootPoints:
+    - position: {x: 0, y: 0.72509104, z: -0.00000037252903}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 0}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: 0, y: 0.7250914, z: -0.00000072316203}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: JungleLogFallen
+    prefab: {fileID: 7183169129876126065, guid: 47960df3043de5549a5f46df414e516f, type: 3}
+    kind: 2
+    mesh: {fileID: -7079291068251286110, guid: 56167605111283246a076fdce19d3a12, type: 3}
+    rootAxis: {x: 1, y: 0, z: 0}
+    rootPoints:
+    - position: {x: -0.80014473, y: 0.6423937, z: -0.062609315}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.00014472008, y: 0.6682953, z: -0.062609315}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: 0.7998553, y: 0.74827194, z: -0.062609315}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 1, y: 0, z: 0}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: -0.80014473, y: 0.6423937, z: -0.062609315}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.00014472008, y: 0.6682953, z: -0.062609315}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: 0.7998553, y: 0.74827194, z: -0.062609315}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: Trunk
+    prefab: {fileID: 5465100744814026640, guid: c304d7a744915cd49be029a763770a71, type: 3}
+    kind: 0
+    mesh: {fileID: 5668788170693331272, guid: 0100e955557031d48abe29842f6d29b7, type: 3}
+    rootAxis: {x: 0, y: 0, z: 0}
+    rootPoints:
+    - position: {x: -0.0000030994415, y: 0.5927559, z: 0}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 0}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: -0.0000030994415, y: 0.5927559, z: 0}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: HalfLog
+    prefab: {fileID: 7909500375669035317, guid: 60ed086a0fe0a7c41b793a6221eae2af, type: 3}
+    kind: 2
+    mesh: {fileID: 7275704751612093014, guid: cac0bf4df751616469ed9cbe27144b7b, type: 3}
+    rootAxis: {x: 0, y: 0, z: 1}
+    rootPoints:
+    - position: {x: 0.003168285, y: 0.38751364, z: -0.4}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: 0.003168285, y: 0.38751358, z: 0.4}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 1}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: 0.003168285, y: 0.38751364, z: -0.4}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: 0.003168285, y: 0.38751358, z: 0.4}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: Log
+    prefab: {fileID: 3813186580359744635, guid: 6d3e8b4a2341a564098402046e939833, type: 3}
+    kind: 2
+    mesh: {fileID: -293502825896984990, guid: d468973eab08e5e40823633ce614dc6c, type: 3}
+    rootAxis: {x: 0, y: 0, z: 1}
+    rootPoints:
+    - position: {x: 0, y: 0.49999845, z: 0.000000014901161}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 1}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: 0, y: 0.49999845, z: 0.000000014901161}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: LogBench
+    prefab: {fileID: 6959297039988104187, guid: 47c4dbd3b91921c4b94a682f10d6eb8c, type: 3}
+    kind: 2
+    mesh: {fileID: 1028360834383849441, guid: 65bf979fc3b849e4b811712bb904ed0e, type: 3}
+    rootAxis: {x: 0, y: 0, z: 1}
+    rootPoints:
+    - position: {x: -0.0003042221, y: 0.51000565, z: -0.8}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.0003042221, y: 0.49903038, z: 0}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.0003042221, y: 0.5100053, z: 0.8}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 1}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: -0.0003042221, y: 0.51000565, z: -0.8}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.0003042221, y: 0.49903038, z: 0}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.0003042221, y: 0.5100053, z: 0.8}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: SmallHalfLogFirst
+    prefab: {fileID: 5556931204256162845, guid: f4ed50735e832ff4680d857561148c7d, type: 3}
+    kind: 2
+    mesh: {fileID: 758525981932215844, guid: e58f425df0468664a84c6c924a5016f9, type: 3}
+    rootAxis: {x: 0, y: 0, z: 1}
+    rootPoints:
+    - position: {x: 0.000080272555, y: 0.19265465, z: 0.00031548738}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 1}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: 0.000080272555, y: 0.19265465, z: 0.00031548738}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: SmallHalfLogSecond
+    prefab: {fileID: 8761434350958115907, guid: ee1dda23adb85eb42ae829150b66ab6c, type: 3}
+    kind: 2
+    mesh: {fileID: -1865834096670277000, guid: 08793cf2b7aa8c54f89704ca3109b920, type: 3}
+    rootAxis: {x: 0, y: 0, z: 1}
+    rootPoints:
+    - position: {x: 0.000080510974, y: 0.19265427, z: -0.0026867986}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 1}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: 0.000080510974, y: 0.19265427, z: -0.0026867986}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: WoodenBench
+    prefab: {fileID: 8808156705402425559, guid: 15c0e6d8ff09deb40bb16e8e6db84734, type: 3}
+    kind: 2
+    mesh: {fileID: 720286490258010420, guid: 66a738880238b56489fda035b3eef8c2, type: 3}
+    rootAxis: {x: 0, y: 0, z: 1}
+    rootPoints:
+    - position: {x: -0.000049978495, y: 0.499411, z: -0.4002832}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.000049978495, y: 0.499411, z: 0.39971682}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 1}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: -0.000049978495, y: 0.499411, z: -0.4002832}
+      forward: {x: 0, y: 0, z: 0}
+    - position: {x: -0.000049978495, y: 0.499411, z: 0.39971682}
+      forward: {x: 0, y: 0, z: 0}
+  - prefabName: Chair02v2
+    prefab: {fileID: 1551099783998600, guid: a4e0ff4643b80d547ba35af8e6089350, type: 3}
+    kind: 1
+    mesh: {fileID: 4300000, guid: 0a2ece62a3195754bb82144abe3ea1bc, type: 3}
+    rootAxis: {x: 0, y: 0, z: 0}
+    rootPoints:
+    - position: {x: -0.000013411045, y: 0.3080107, z: 0.028410194}
+      forward: {x: 0, y: 0, z: 1}
+    nodeAxis: {x: 0, y: 0, z: 0}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: -0.000013411045, y: 0.3080107, z: 0.028410194}
+      forward: {x: 0, y: 0, z: 1}
+  - prefabName: Stool01v1
+    prefab: {fileID: 1793340289879562, guid: 0b4e64b68be2d404f8d503ed5ca46526, type: 3}
+    kind: 0
+    mesh: {fileID: 4300000, guid: c75af295d2864694cb2f98c459c43c73, type: 3}
+    rootAxis: {x: 0, y: 0, z: 0}
+    rootPoints:
+    - position: {x: -0.00012566149, y: 0.3294459, z: -0.00072069466}
+      forward: {x: 0, y: 0, z: 0}
+    nodeAxis: {x: 0, y: 0, z: 0}
+    nodeUp: {x: 0, y: 1, z: 0}
+    nodePoints:
+    - position: {x: -0.00012566149, y: 0.3294459, z: -0.00072069466}
+      forward: {x: 0, y: 0, z: 0}

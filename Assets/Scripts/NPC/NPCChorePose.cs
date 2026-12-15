@@ -25,6 +25,10 @@ public class NPCChorePose : MonoBehaviour
     float weight;
     readonly Dictionary<ChoreKind, GameObject> tools = new Dictionary<ChoreKind, GameObject>();
     GameObject shownTool;
+    ChoreKind shownKind;
+
+    /// <summary>Kind of the tool in hand now (None: no tool). The back gear leaves it there (NPCBackGear).</summary>
+    public ChoreKind ShownKind => shownTool != null ? shownKind : ChoreKind.None;
 
     /// <summary>Clip and tool of <paramref name="kind"/> (clip null = back to the controller, no tool).</summary>
     public void Set(AnimationClip clip, ChoreKind kind)
@@ -82,6 +86,7 @@ public class NPCChorePose : MonoBehaviour
         if (tool == shownTool) return;
         if (shownTool != null) shownTool.SetActive(false);
         shownTool = tool;
+        shownKind = kind;
         if (shownTool != null) shownTool.SetActive(true);
     }
 

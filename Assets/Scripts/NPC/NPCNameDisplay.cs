@@ -10,7 +10,10 @@ using TMPro;
 ///   line, shown only on the focused NPC (see <see cref="NPCInteractionFocus"/>),
 ///   other names nearby are dimmed;
 /// - labels that overlap on screen are stacked: the nearest (or focused) one
-///   keeps its place, the others are lifted just above it.
+///   keeps its place, the others are lifted just above it;
+/// - crowd declutter (vigil at the fire): full names only for the focused NPC and those within
+///   <see cref="FullNameRadius"/> of the player, the farther ones faded; past
+///   <see cref="CrowdMaxLabels"/> shown names, the farthest fade out entirely.
 /// Height set by <see cref="NPCAppearance"/> from the model (<see cref="SetAnchorHeight"/>).
 /// </summary>
 public class NPCNameDisplay : MonoBehaviour
@@ -41,16 +44,44 @@ public class NPCNameDisplay : MonoBehaviour
     static Material sharedLabelMaterial;
     static readonly System.Collections.Generic.List<NPCNameDisplay> Active = new System.Collections.Generic.List<NPCNameDisplay>();
     static readonly System.Collections.Generic.List<Rect> Placed = new System.Collections.Generic.List<Rect>();
+    static readonly System.Collections.Generic.List<NPCNameDisplay> Ranked = new System.Collections.Generic.List<NPCNameDisplay>();
     static int resolvedFrame = -1;
+
+    /// <summary>Names within this distance of the player keep full opacity (m).</summary>
+    public const float FullNameRadius = 6f;
+    /// <summary>Opacity of the names beyond <see cref="FullNameRadius"/> (before the distance fade).</summary>
+    const float FarNameAlpha = 0.5f;
+    /// <summary>Metres over which a name goes from full to <see cref="FarNameAlpha"/>.</summary>
+    const float FarNameBlend = 2f;
+    /// <summary>At most this many names at once (focused one included); the farthest others fade out.</summary>
+    public const int CrowdMaxLabels = 4;
+    /// <summary>Crowd fade in / out speed (alpha per second).</summary>
+    const float CrowdFadeSpeed = 4f;
 
     [Tooltip("Lift speed when labels stack / unstack (m/s)")]
     public float stackLiftSpeed = 1.5f;
     [Tooltip("Screen gap kept between stacked labels (px)")]
     public float stackGapPixels = 2f;
 
+    // Follows the head down when the NPC sits or lies (vigil at the fire, sleep): the offset is
+    // a standing height, so the label drops by how much lower the head is than its standing height.
+    const float HeadDropDeadZone = 0.15f;   // walking bob and small bends: no move
+    const float HeadLookupInterval = 2f;    // the model can be swapped (NPCAppearance)
+    Transform headBone;
+    float standingHeadHeight;               // highest head height seen above the pivot
+    float nextHeadLookup;
+    float headDrop;                         // smoothed drop applied to the label
+    const float StandingLabelAboveHeadBone = 0.4f; // name margin (0.25) + skull above the head bone
+    int anchorFrame = -1;
+    Vector3 anchorCache;
+
     float lift;          // current world lift applied to the label
     float targetLift;    // lift wanted by the overlap resolver
     float sortDistance;  // camera distance, for the resolver
+    float playerDistance;    // for the crowd ranking
+    bool wantsShow;          // shown before the crowd rule (in range, not hidden)
+    bool crowdHidden;        // beyond the crowd cap (decided last frame, applied with a fade)
+    float crowdFade = 1f;
 
     private GameObject nameDisplay;
     private TextMeshPro nameText;
@@ -65,7 +96,7 @@ public class NPCNameDisplay : MonoBehaviour
     void OnDisable() { Active.Remove(this); }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { Active.Clear(); resolvedFrame = -1; }
+    static void ResetStatics() { Active.Clear(); Ranked.Clear(); resolvedFrame = -1; }
 
     void Start()
     {
@@ -139,6 +170,7 @@ public class NPCNameDisplay : MonoBehaviour
         NPC focused = NPCInteractionFocus.Current;
 
         foreach (NPCNameDisplay label in Active) label.UpdateLabel(cam, focused);
+        RankCrowd(focused);
 
         // Focused label first, then nearest first: they keep their place.
         Active.Sort((x, y) =>
@@ -152,6 +184,28 @@ public class NPCNameDisplay : MonoBehaviour
         foreach (NPCNameDisplay label in Active) label.Stack(cam);
     }
 
+    /// <summary>
+    /// Crowd rule: of the names that would show, the focused one then the nearest to the player
+    /// keep their place; past <see cref="CrowdMaxLabels"/> they fade out (applied next frame).
+    /// </summary>
+    static void RankCrowd(NPC focused)
+    {
+        Ranked.Clear();
+        foreach (NPCNameDisplay label in Active)
+        {
+            label.crowdHidden = false;
+            if (label.wantsShow && !label.alwaysShow) Ranked.Add(label);
+        }
+        if (Ranked.Count <= CrowdMaxLabels) return;
+        Ranked.Sort((x, y) =>
+        {
+            bool fx = x.npcScript != null && x.npcScript == focused, fy = y.npcScript != null && y.npcScript == focused;
+            if (fx != fy) return fx ? -1 : 1;
+            return x.playerDistance.CompareTo(y.playerDistance);
+        });
+        for (int i = CrowdMaxLabels; i < Ranked.Count; i++) Ranked[i].crowdHidden = true;
+    }
+
     void UpdateLabel(Camera cam, NPC focused)
     {
         if (nameDisplay == null) return;
@@ -159,7 +213,7 @@ public class NPCNameDisplay : MonoBehaviour
         nameDisplay.transform.rotation = Quaternion.LookRotation(camT.forward);
 
         // Constant-ish screen size, clamped.
-        Vector3 anchor = transform.position + nameOffset;
+        Vector3 anchor = AnchorPosition();
         sortDistance = Vector3.Distance(camT.position, anchor);
         float scale = Mathf.Clamp(sortDistance / referenceCameraDistance, distanceScaleRange.x, distanceScaleRange.y);
         Vector3 parentScale = transform.lossyScale;
@@ -167,13 +221,21 @@ public class NPCNameDisplay : MonoBehaviour
                                                        scale / Mathf.Max(1e-4f, parentScale.y),
                                                        scale / Mathf.Max(1e-4f, parentScale.z));
 
+        bool isFocused = focused != null && focused == npcScript;
+        playerDistance = playerTransform != null ? Vector3.Distance(transform.position, playerTransform.position) : sortDistance;
         float alpha = 1f;
         if (!alwaysShow && playerTransform != null)
         {
-            float d = Vector3.Distance(transform.position, playerTransform.position);
-            alpha = 1f - Mathf.InverseLerp(fadeStartDistance, maxDisplayDistance, d);
+            alpha = 1f - Mathf.InverseLerp(fadeStartDistance, maxDisplayDistance, playerDistance);
+            // Declutter: beyond FullNameRadius the name is only a faint hint (the focused one stays full).
+            if (!isFocused)
+                alpha *= Mathf.Lerp(1f, FarNameAlpha, Mathf.InverseLerp(FullNameRadius, FullNameRadius + FarNameBlend, playerDistance));
         }
-        if (focused != null && focused != npcScript) alpha *= dimmedAlpha;
+        if (focused != null && !isFocused) alpha *= dimmedAlpha;
+        wantsShow = alpha > 0.01f && nameDisplay.activeSelf;
+
+        crowdFade = Mathf.MoveTowards(crowdFade, crowdHidden && !isFocused ? 0f : 1f, CrowdFadeSpeed * Time.unscaledDeltaTime);
+        alpha *= crowdFade;
 
         bool visible = alpha > 0.01f && nameDisplay.activeSelf;
         if (nameText != null && nameText.enabled != visible) nameText.enabled = visible;
@@ -189,7 +251,7 @@ public class NPCNameDisplay : MonoBehaviour
         if (nameText.enabled && sortDistance < float.MaxValue)
         {
             Transform t = nameDisplay.transform;
-            Vector3 basePos = transform.position + nameOffset;
+            Vector3 basePos = AnchorPosition();
             t.position = basePos;
             Bounds b = nameText.textBounds;
             if (b.size.y > 0f)
@@ -219,7 +281,7 @@ public class NPCNameDisplay : MonoBehaviour
             }
         }
         lift = Mathf.MoveTowards(lift, targetLift, stackLiftSpeed * Time.deltaTime);
-        nameDisplay.transform.position = transform.position + nameOffset + cam.transform.up * lift;
+        nameDisplay.transform.position = AnchorPosition() + cam.transform.up * lift;
     }
 
     void ApplyText()
@@ -230,10 +292,50 @@ public class NPCNameDisplay : MonoBehaviour
         nameText.color = string.IsNullOrEmpty(prompt) ? UIThemeApplier.ReadableOnDark(baseColor) : Color.white;
     }
 
+    /// <summary>Label anchor: the standing offset, lowered by how much the head is below its standing height.</summary>
+    Vector3 AnchorPosition()
+    {
+        if (anchorFrame == Time.frameCount) return anchorCache;
+        anchorFrame = Time.frameCount;
+        if (headBone == null && Time.time >= nextHeadLookup)
+        {
+            nextHeadLookup = Time.time + HeadLookupInterval;
+            Animator animator = GetComponentInChildren<Animator>();
+            if (animator != null && animator.isHuman) headBone = animator.GetBoneTransform(HumanBodyBones.Head);
+            // Seed from the label offset (head top + margin, measured standing by NPCAppearance), so an
+            // NPC first seen seated already drops; the highest head height seen then refines it.
+            standingHeadHeight = Mathf.Max(0f, nameOffset.y - StandingLabelAboveHeadBone);
+        }
+        float wanted = 0f;
+        if (headBone != null)
+        {
+            float height = headBone.position.y - transform.position.y;
+            standingHeadHeight = Mathf.Max(standingHeadHeight, height);
+            float drop = standingHeadHeight - height;
+            wanted = drop > HeadDropDeadZone ? drop : 0f;
+        }
+        headDrop = Mathf.MoveTowards(headDrop, wanted, 3f * Time.deltaTime);
+        anchorCache = transform.position + nameOffset - Vector3.up * headDrop;
+        return anchorCache;
+    }
+
+    /// <summary>World point at the top of the visible name label (speech bubbles stack above it); false when hidden.</summary>
+    public bool TryGetLabelTop(out Vector3 top)
+    {
+        top = default;
+        if (nameDisplay == null || nameText == null || !nameText.enabled) return false;
+        Bounds b = nameText.textBounds;
+        if (b.size.y <= 0f) return false;
+        top = nameDisplay.transform.TransformPoint(new Vector3(b.center.x, b.max.y, 0f));
+        return true;
+    }
+
     /// <summary>Places the label at <paramref name="height"/> m above the pivot (called by NPCAppearance from the model height).</summary>
     public void SetAnchorHeight(float height)
     {
         nameOffset = new Vector3(0f, height, 0f);
+        headBone = null;            // new model: look its head up again
+        nextHeadLookup = 0f;
         if (nameDisplay != null) nameDisplay.transform.localPosition = nameOffset;
     }
 

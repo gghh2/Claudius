@@ -1,8 +1,10 @@
 using UnityEngine;
 
 /// <summary>
-/// Hand tools of the chores (<see cref="ChoreKind"/>), built from primitives (low poly, no asset):
-/// axe (wood), sickle (vegetable beds), scraper (hides), basket (picking, left hand).
+/// Hand tools of the chores (<see cref="ChoreKind"/>): axe (wood), sickle (vegetable beds), scraper
+/// (hides), basket (picking, left hand). Axe, sickle and basket are real models when
+/// <see cref="NPCToolProps"/> has them (some packs are not in the repository); otherwise, and for
+/// the scraper, they are built from primitives.
 /// <see cref="Attach"/> parents one to the hand bone, oriented from the hand's own bones (knuckle
 /// line and fingers), so it sits in the fist whatever the rig's bone axes. Tool space: the handle
 /// runs along +Z out of the top of the fist (thumb side), the blade / edge points along +Y (the
@@ -10,10 +12,10 @@ using UnityEngine;
 /// </summary>
 public static class NPCChoreTools
 {
-    static Material wood, metal, wicker;
+    static Material wood, metal, wicker, line;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { wood = metal = wicker = null; }
+    static void ResetStatics() { wood = metal = wicker = line = null; }
 
     /// <summary>Hand holding the tool of <paramref name="kind"/> (the basket goes in the left hand).</summary>
     public static HumanBodyBones HandFor(ChoreKind kind) =>
@@ -25,10 +27,11 @@ public static class NPCChoreTools
         switch (kind)
         {
             case ChoreKind.Woodpile:
-            case ChoreKind.Woodcut: return Axe();
-            case ChoreKind.Field: return Sickle();
-            case ChoreKind.Hides: return Scraper();
-            case ChoreKind.Gather: return Basket();
+            case ChoreKind.Woodcut: return Model("ChoreTool_Axe", Props?.axe) ?? Axe();
+            case ChoreKind.Field: return Model("ChoreTool_Sickle", Props?.sickle) ?? Sickle();
+            case ChoreKind.Hides: return Model("ChoreTool_Scraper", Props?.scraper) ?? Scraper();
+            case ChoreKind.Gather: return Model("ChoreTool_Basket", Props?.basket) ?? Basket();
+            case ChoreKind.Fish: return RodModel() ?? Rod();
             default: return null;
         }
     }
@@ -65,21 +68,102 @@ public static class NPCChoreTools
         return true;
     }
 
-    /// <summary>A hunter's spear (Lot 5, carried on the way out and back), inactive; right hand.</summary>
-    public static GameObject BuildSpear()
+    /// <summary>
+    /// A spear (the player's, the fish spear, a hunter's), inactive; right hand. <paramref name="tilt"/>:
+    /// the shaft's lean from the fist's axis (60°: carried at rest, tip high, the butt below the fist;
+    /// 0: straight along +Z, for the back, <see cref="BackGear"/>).
+    /// </summary>
+    public static GameObject BuildSpear(float tilt = 60f)
     {
         var root = new GameObject("HuntTool_Spear");
-        // Carried at rest: the shaft leans up and forward from the fist (tip high), the butt below it.
         var pivot = new GameObject("Pivot");
         pivot.transform.SetParent(root.transform, false);
-        pivot.transform.localEulerAngles = new Vector3(60f, 0f, 0f);
+        pivot.transform.localEulerAngles = new Vector3(tilt, 0f, 0f);
+        GameObject model = Model("Spear", HeldWeaponProps.Load()?.spear);
+        if (model != null)
+        {
+            model.transform.SetParent(pivot.transform, false);
+            model.SetActive(true);   // the root stays inactive
+            root.SetActive(false);
+            return root;
+        }
         Part(pivot, PrimitiveType.Cylinder, Wood(), new Vector3(0f, 0f, 0.45f), new Vector3(90f, 0f, 0f), new Vector3(0.03f, 0.85f, 0.03f));
         Part(pivot, PrimitiveType.Cube, Metal(), new Vector3(0f, 0f, 1.37f), new Vector3(0f, 0f, 45f), new Vector3(0.035f, 0.035f, 0.16f));
         root.SetActive(false);
         return root;
     }
 
-    // ───────── Tools ─────────
+    /// <summary>
+    /// The bow model of <see cref="HeldWeaponProps.bow"/> in tool space (limbs along +Z, string toward −Y),
+    /// inactive; null without a model (no primitive bow: nothing is shown then).
+    /// </summary>
+    public static GameObject BuildBow() => Model("HeldWeapon_Bow", HeldWeaponProps.Load()?.bow);
+
+    /// <summary>
+    /// The spear model laid in projectile space (point at the origin, shaft toward −Z), inactive; null
+    /// without a model.
+    /// </summary>
+    public static GameObject BuildSpearProjectile()
+    {
+        HeldWeaponProps props = HeldWeaponProps.Load();
+        GameObject model = props != null ? Model("Spear", props.spear) : null;
+        if (model == null) return null;
+        NPCToolProps.Entry e = props.spear;
+        Vector3 tip = e.gripOffset + Quaternion.Euler(e.gripEuler) * (props.spearTip * Mathf.Max(0.01f, e.scale));
+        var root = new GameObject("SpearProjectile");
+        root.SetActive(false);
+        model.transform.SetParent(root.transform, false);
+        model.transform.localPosition = -tip;
+        model.SetActive(true);
+        return root;
+    }
+
+    /// <summary>The arrow model of <see cref="HeldWeaponProps.arrow"/> in projectile space, inactive; null without a model.</summary>
+    public static GameObject BuildArrowProjectile() => Model("Arrow", HeldWeaponProps.Load()?.arrow);
+
+    /// <summary>
+    /// The player's hunting knife (BUG-20261214-200039), inactive; right hand. Blade out of the top
+    /// of the fist (+Z), edge toward the fingers (+Y), like a knife held for a slash.
+    /// </summary>
+    public static GameObject BuildKnife()
+    {
+        var root = new GameObject("HeldWeapon_Knife");
+        Part(root, PrimitiveType.Cylinder, Wood(), new Vector3(0f, 0f, 0.005f), new Vector3(90f, 0f, 0f), new Vector3(0.028f, 0.055f, 0.028f));
+        Part(root, PrimitiveType.Cube, Metal(), new Vector3(0f, 0f, 0.065f), Vector3.zero, new Vector3(0.022f, 0.05f, 0.012f));
+        Part(root, PrimitiveType.Cube, Metal(), new Vector3(0f, 0.004f, 0.15f), Vector3.zero, new Vector3(0.005f, 0.03f, 0.16f));
+        Part(root, PrimitiveType.Cube, Metal(), new Vector3(0f, -0.004f, 0.235f), new Vector3(-30f, 0f, 0f), new Vector3(0.005f, 0.018f, 0.03f));
+        root.SetActive(false);
+        return root;
+    }
+
+    // ───────── Models ─────────
+
+    static NPCToolProps Props => NPCToolProps.Load();
+
+    /// <summary>
+    /// The model of <paramref name="entry"/> under a root in tool space, inactive; null without a
+    /// model (asset missing, or its pack absent on this machine: the caller builds the primitive).
+    /// </summary>
+    internal static GameObject Model(string name, NPCToolProps.Entry entry)
+    {
+        if (entry == null || entry.prefab == null) return null;
+        var root = new GameObject(name);
+        root.SetActive(false); // the model's colliders never reach the physics scene
+        GameObject model = Object.Instantiate(entry.prefab, root.transform, false);
+        model.transform.localPosition = entry.gripOffset;
+        model.transform.localRotation = Quaternion.Euler(entry.gripEuler);
+        model.transform.localScale = Vector3.one * Mathf.Max(0.01f, entry.scale);
+        // A held prop is a picture: no collider, no rigidbody.
+        foreach (Rigidbody rb in model.GetComponentsInChildren<Rigidbody>(true)) Object.Destroy(rb);
+        foreach (Collider c in model.GetComponentsInChildren<Collider>(true))
+        {
+            c.enabled = false;
+            Object.Destroy(c);
+        }
+        return root;
+    }
+
+    // ───────── Tools (primitives) ─────────
 
     static GameObject Axe()
     {
@@ -112,6 +196,44 @@ public static class NPCChoreTools
         return root;
     }
 
+    /// <summary>
+    /// The rod model of <see cref="NPCToolProps.rod"/> (the one swappable reference), with a "Tip"
+    /// child at <see cref="NPCToolProps.rodTip"/> and the line hanging from it; null without a model.
+    /// </summary>
+    static GameObject RodModel()
+    {
+        NPCToolProps props = Props;
+        GameObject root = props != null ? Model("ChoreTool_FishingRod", props.rod) : null;
+        if (root == null) return null;
+        NPCToolProps.Entry e = props.rod;
+        Quaternion r = Quaternion.Euler(e.gripEuler);
+        var tip = new GameObject("Tip");
+        tip.transform.SetParent(root.transform, false);
+        tip.transform.localPosition = e.gripOffset + r * (props.rodTip * Mathf.Max(0.01f, e.scale));
+        tip.transform.localRotation = r;
+        Part(tip, PrimitiveType.Cylinder, Line(), new Vector3(0f, -0.6f, 0f), Vector3.zero, new Vector3(0.004f, 0.6f, 0.004f));
+        return root;
+    }
+
+    /// <summary>A rustic fishing rod (SPEC_peche): a long thin branch out of the top of the fist, a line hanging from its tip.</summary>
+    static GameObject Rod()
+    {
+        var root = new GameObject("ChoreTool_FishingRod");
+        // Held forward and up: the rod rises 35° from the fist's axis, 2.2 m long.
+        var pivot = new GameObject("Pivot");
+        pivot.transform.SetParent(root.transform, false);
+        pivot.transform.localEulerAngles = new Vector3(-35f, 0f, 0f);
+        Part(pivot, PrimitiveType.Cylinder, Wood(), new Vector3(0f, 0f, 1.0f), new Vector3(90f, 0f, 0f), new Vector3(0.022f, 1.1f, 0.022f));
+        Part(pivot, PrimitiveType.Cylinder, Wood(), new Vector3(0f, 0f, -0.1f), new Vector3(90f, 0f, 0f), new Vector3(0.035f, 0.12f, 0.035f));
+        // The line: a thin dark thread hanging 1.2 m from the tip (world down when the rod is held up).
+        var tip = new GameObject("Tip");
+        tip.transform.SetParent(pivot.transform, false);
+        tip.transform.localPosition = new Vector3(0f, 0f, 2.1f);
+        Part(tip, PrimitiveType.Cylinder, Line(), new Vector3(0f, -0.6f, 0f), Vector3.zero, new Vector3(0.004f, 0.6f, 0.004f));
+        root.SetActive(false);
+        return root;
+    }
+
     static GameObject Basket()
     {
         var root = new GameObject("ChoreTool_Basket");
@@ -138,6 +260,7 @@ public static class NPCChoreTools
     static Material Wood() => wood != null ? wood : (wood = Lit("ChoreTool_Wood", new Color(0.42f, 0.29f, 0.17f), 0.25f, 0f));
     static Material Metal() => metal != null ? metal : (metal = Lit("ChoreTool_Iron", new Color(0.45f, 0.45f, 0.47f), 0.55f, 0.8f));
     static Material Wicker() => wicker != null ? wicker : (wicker = Lit("ChoreTool_Wicker", new Color(0.62f, 0.5f, 0.3f), 0.15f, 0f));
+    static Material Line() => line != null ? line : (line = Lit("ChoreTool_Line", new Color(0.18f, 0.16f, 0.12f), 0.1f, 0f));
 
     static Material Lit(string name, Color color, float smoothness, float metallic)
     {

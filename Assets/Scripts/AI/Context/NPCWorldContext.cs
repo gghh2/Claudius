@@ -54,6 +54,15 @@ public static class NPCWorldContext
         string life = NPCLifeContext.Build(npcObject);
         if (life != null) sb.AppendLine(life);
 
+        // Artisans know what the player can make at their place (Lot C2: forge, hide rack, healer's fire).
+        NPC npc = npcObject != null ? npcObject.GetComponent<NPC>() : null;
+        string craft = npc != null ? CraftingCatalog.ArtisanLine(npc.npcRole) : null;
+        if (craft != null) sb.AppendLine(craft);
+
+        // Fishers know the best fishing spot of the moment (SPEC_peche §5.3).
+        string fishing = npc != null ? FishStocks.FisherLine(npc.npcRole, npcPosition) : null;
+        if (fishing != null) sb.AppendLine(fishing);
+
         if (sb.Length == 0) return null;
         sb.Append("Tenez-en compte naturellement si c'est pertinent, sans le rabâcher.");
         return sb.ToString();

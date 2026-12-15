@@ -126,7 +126,8 @@ public class NPC : MonoBehaviour
         }
 
         // Interaction avec E - SEULEMENT si aucun dialogue n'est ouvert
-        if (focused && Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField())
+        // (not the press that just sat the player at a fire: one E, one action)
+        if (focused && Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField() && !PlayerFireSeat.TookInteractThisFrame)
         {
             if (DialogueUI.Instance != null && !DialogueUI.Instance.IsDialogueOpen())
             {

@@ -9,6 +9,9 @@ using UnityEngine;
 ///   - where: the hamlet dressing data (<see cref="PathPropSet"/> drawn by the HamletProps renderer):
 ///     vegetable beds (Field), hide racks (Hides), firewood piles (Woodpile); the terrain trees for
 ///     the forest edge (Woodcut) and the bushes (Gather). One NPC per bed / rack / pile;
+///     the fishers (Fish, SPEC_peche §5.1): a fishing post (the pontoon) near home, else the hamlet's
+///     shore, else the nearest bank within <see cref="NPCWorkplaces.MaxCommute"/>; they fish mornings
+///     and evenings only (<see cref="ChoreYield.IsFishingHour"/>), the catch follows the stock (<see cref="FishStocks"/>);
 ///   - how: bouts of work (a looping UAL clip through <see cref="NPCChorePose"/>, facing the work)
 ///     with pauses in between, where the usual local life goes on (idle, strolls, chats);
 ///   - what: the game time worked in each bout produces for the home hamlet's stores
@@ -54,7 +57,8 @@ public partial class NPCRoutine
         if (questBound || choreKind == ChoreKind.None) return false;
 
         float h = GameClock.Instance.HourOfDay;
-        if (h < workStart || h >= ChoreEndHour) return false;   // a morning gatherer goes to its workplace at noon
+        if (choreKind == ChoreKind.Fish) { if (!ChoreYield.IsFishingHour(h)) return false; }   // fish bite mornings and evenings
+        else if (h < workStart || h >= ChoreEndHour) return false;   // a morning gatherer goes to its workplace at noon
         if (marketPlanned && !marketDone && h >= marketHour && marketZone != null) return false;
 
         if (CurrentErrand == Errand.Chore)
@@ -85,6 +89,17 @@ public partial class NPCRoutine
         walk = StartTravel(Errand.Chore, choreSpot, NPCWorkplaces.NearestSettlement(choreSpot), travelSpeed, State.Travel);
         if (!walk) DropChore();
         return true;
+    }
+
+    /// <summary>
+    /// The role changed at runtime (<see cref="HamletFishers"/>): the workplace and the chore follow the
+    /// new trade from the next decision (Start reads the role itself).
+    /// </summary>
+    public void RefreshTrade()
+    {
+        if (!started) return;
+        hasWorkType = npc != null && NPCWorkplaces.TryGetWorkType(npc.npcRole, out workType);
+        choreDay = -1;
     }
 
     /// <summary>New day: draws today's chore (the spot is picked when setting off).</summary>
@@ -119,6 +134,9 @@ public partial class NPCRoutine
             if (kv.Key == ChoreKind.Gather) for (int i = 0; i < kv.Value; i++) options.Add(kv.Key);   // bushes: always some
             else Add(kv.Key, kv.Value);
         }
+        // A bank close to home: some days at the fishing (SPEC_peche §5.1).
+        if (FishWaters.TryShore(home, ChoreYield.UntypedFishShoreDistance, out _, out _))
+            for (int i = 0; i < ChoreYield.UntypedFishWeight; i++) options.Add(ChoreKind.Fish);
         return options[Random.Range(0, options.Count)];
     }
 
@@ -132,6 +150,9 @@ public partial class NPCRoutine
                 break;
             case ChoreKind.Gather:
                 found = ChoreSites.TryTree(true, home, GatherMin, GatherMax, 1.0f, out choreSpot, out choreFacing);
+                break;
+            case ChoreKind.Fish:
+                found = TryFishingSpot(out choreSpot, out choreFacing);
                 break;
             default:
                 found = ChoreSites.TryClaimProp(choreKind, home, ChorePropRadius, this, out choreClaim, out choreSpot, out choreFacing);
@@ -155,6 +176,43 @@ public partial class NPCRoutine
     {
         ChoreSites.Release(choreClaim, this);
         choreClaim = -1;
+        FishingPost.Release(this);
+    }
+
+    /// <summary>
+    /// Where a fisher stands: a free fishing post (the pontoon) near home, else the hamlet's shore water
+    /// source, else the nearest bank (<see cref="FishWaters.TryShore"/>). A small sideways offset of its
+    /// own (stable by name) keeps two fishers of a hamlet apart on the same bank.
+    /// </summary>
+    bool TryFishingSpot(out Vector3 spot, out Vector3 facing)
+    {
+        FishingPost post = FishingPost.Claim(home, NPCWorkplaces.MaxCommute, this);
+        if (post != null) { spot = post.StandPoint; facing = post.Facing; return true; }
+
+        spot = facing = Vector3.zero;
+        WaterSource shore = null;
+        float bestSq = NPCWorkplaces.MaxCommute * NPCWorkplaces.MaxCommute;
+        foreach (WaterSource s in WaterSource.All)
+        {
+            if (s == null || s.SourceKind != WaterSource.Kind.Shore) continue;
+            Vector3 d = s.DrinkPoint - home;
+            d.y = 0f;
+            if (d.sqrMagnitude < bestSq) { bestSq = d.sqrMagnitude; shore = s; }
+        }
+        if (shore != null) { spot = shore.DrinkPoint; facing = shore.Focus; }
+        else if (!FishWaters.TryShore(home, NPCWorkplaces.MaxCommute, out spot, out facing)) return false;
+
+        Vector3 toWater = facing - spot;
+        toWater.y = 0f;
+        if (toWater.sqrMagnitude > 0.01f)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, toWater.normalized);
+            int h = 0;
+            foreach (char c in NpcName) h = h * 31 + c;
+            Vector3 shifted = spot + side * (((h & 0xff) / 255f) * 6f - 3f);
+            if (NPCMovement.IsDryPoint(shifted)) { facing += shifted - spot; spot = shifted; }
+        }
+        return true;
     }
 
     // ───────────────────────── Work ─────────────────────────
@@ -185,7 +243,9 @@ public partial class NPCRoutine
         if (GameClock.Instance == null) return;
         float minutes = GameClock.Instance.TotalMinutes - boutStartMinute - HamletStoresKeeper.SkippedMinutesSince(boutStartMinute);
         minutes = Mathf.Clamp(minutes, 0f, ChoreYield.MaxBoutMinutes);
-        ChoreYield.Credit(HamletStores.Get(HamletZoneId), choreKind, minutes / 60f, ChoreYield.SourceOf(choreKind), HerbFocus);
+        if (choreKind == ChoreKind.Fish)   // the fish of the water in front of it, tallied for the day log
+            FishStocks.CreditFisher(HamletStores.Get(HamletZoneId), NpcName, choreFacing, minutes / 60f, ChoreYield.SourceOf(choreKind));
+        else ChoreYield.Credit(HamletStores.Get(HamletZoneId), choreKind, minutes / 60f, ChoreYield.SourceOf(choreKind), HerbFocus);
         PublishChoreWorked(minutes / 60f); // NPCRoutine.Happenings.cs
     }
 
@@ -209,6 +269,8 @@ public partial class NPCRoutine
             nextLookTime = Time.time + 1f;
         }
 
+        UpdateChoreBackGear();
+
         if (chorePose == null)
         {
             if (!working || animator == null) return;
@@ -216,6 +278,23 @@ public partial class NPCRoutine
             if (chorePose == null) chorePose = animator.gameObject.AddComponent<NPCChorePose>();
         }
         chorePose.Set(working ? NPCChoreLibrary.ClipFor(choreKind) : null, choreKind);
+    }
+
+    /// <summary>
+    /// The fisher's rod and the gatherer's basket on the back on the way to the chore and between its
+    /// bouts; in hand during a bout (NPCChorePose). Left as is while the body is hidden (indoors, away).
+    /// </summary>
+    void UpdateChoreBackGear()
+    {
+        if (sheltered) return;
+        bool onChore = chorePicked && (CurrentErrand == Errand.Chore || Current == State.Travel && travelErrand == Errand.Chore);
+        ChoreKind inHand = chorePose != null ? chorePose.ShownKind : ChoreKind.None;
+        bool rod = onChore && choreKind == ChoreKind.Fish && inHand != ChoreKind.Fish;
+        bool basket = onChore && choreKind == ChoreKind.Gather && inHand != ChoreKind.Gather;
+        NPCBackGear gear = BackGearRack(rod || basket);
+        if (gear == null) return;
+        gear.Set(BackItem.Rod, rod);
+        gear.Set(BackItem.Basket, basket);
     }
 
     /// <summary>Root yaw (degrees) that brings the clip's hips square to the work (measured in Play on the UAL clips).</summary>
@@ -239,6 +318,7 @@ public partial class NPCRoutine
             case ChoreKind.Hides: return onTheWay ? "vous alliez travailler les peaux au séchoir" : "vous grattez et faites sécher des peaux";
             case ChoreKind.Woodpile: return onTheWay ? "vous alliez fendre du bois pour le feu" : "vous fendez du bois pour le feu";
             case ChoreKind.Woodcut: return onTheWay ? "vous partiez couper du bois en lisière de forêt" : "vous coupez du bois en lisière de forêt";
+            case ChoreKind.Fish: return onTheWay ? "vous partiez pêcher" : "vous pêchez au bord de l'eau, la canne à la main";
             case ChoreKind.Gather:
                 if (HerbFocus) return onTheWay ? "vous partiez cueillir des herbes" : "vous cueillez des herbes";
                 return onTheWay ? "vous partiez cueillir des baies et des plantes" : "vous cueillez des baies et des plantes";

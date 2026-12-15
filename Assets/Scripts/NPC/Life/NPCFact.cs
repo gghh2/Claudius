@@ -1,7 +1,7 @@
 using System;
 
-/// <summary>Kind of a piece of news NPCs pass on (Lot 3b of the NPC plan).</summary>
-public enum NPCFactKind { Shortage, Surplus, Sighting, Event }
+/// <summary>Kind of a piece of news NPCs pass on (Lot 3b of the NPC plan). Deed: something the traveller did for a hamlet (SPEC_reputation).</summary>
+public enum NPCFactKind { Shortage, Surplus, Sighting, Event, Deed }
 
 /// <summary>
 /// A piece of news an NPC knows and may pass on in a chat (<see cref="NPCFactExchange"/>).

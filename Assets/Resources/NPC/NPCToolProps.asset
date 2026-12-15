@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed5f05486f186364d8859fc482b44396, type: 3}
+  m_Name: NPCToolProps
+  m_EditorClassIdentifier: Assembly-CSharp::NPCToolProps
+  axe:
+    prefab: {fileID: 5877083285060104647, guid: 4c6dad318ef6a394c9ace62c5fd9f862, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0.5}
+    gripEuler: {x: 90, y: 90, z: 0}
+    scale: 1
+  sickle:
+    prefab: {fileID: 4122536980541368597, guid: 2848a0806986778408b04c54197ae691, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: 90, y: 90, z: 0}
+    scale: 0.65
+  basket:
+    prefab: {fileID: 6079540785776242331, guid: ce9520f263a539743aa91faf78eea596, type: 3}
+    gripOffset: {x: 0, y: 0.37, z: 0}
+    gripEuler: {x: 0, y: 0, z: 180}
+    scale: 0.215
+  scraper:
+    prefab: {fileID: 7093719598235698368, guid: 74d5086e6e4dbd54f80047f266cdeb1d, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0.03}
+    gripEuler: {x: 90, y: 90, z: 0}
+    scale: 0.5
+  rod:
+    prefab: {fileID: 5564063219907456966, guid: 7a1983136b93eb148b49f38d2eb1b7b8, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: -10, y: 0, z: 180}
+    scale: 1
+  rodTip: {x: 0, y: 0, z: 1.6}
+  lantern:
+    prefab: {fileID: 1227946275635427684, guid: c84ea769435ea9f4d9258850de7c4a44, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: 0, y: 0, z: 0}
+    scale: 1
+  lanternFlame: {x: 0, y: -0.22, z: 0}

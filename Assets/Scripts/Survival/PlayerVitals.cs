@@ -14,6 +14,9 @@ public class PlayerVitalsSaveData
     public int flaskCharges = PlayerVitals.FlaskMaxCharges;
     public int tonicDay = -1;
     public int tonicCount;
+    /// <summary>Poultice (Lot C2): health still to come back, and how fast (HP per game hour).</summary>
+    public float healOverTimeLeft;
+    public float healOverTimeRate;
 
     public bool hasRestPoint;
     public Vector3 restPoint;
@@ -64,6 +67,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
     int flaskCharges = FlaskMaxCharges;
     int tonicDay = -1;
     int tonicCount;
+    float healLeft, healRate;   // poultice: HP still to come back, HP per game hour
 
     bool hasRestPoint;
     Vector3 restPoint;
@@ -77,6 +81,8 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
     public NeedsState Needs { get { return needs; } }
     public bool IsDead { get { return isDead; } }
     public int FlaskCharges { get { return flaskCharges; } }
+    /// <summary>Health a poultice still gives back (HUD, craft panel).</summary>
+    public float HealingLeft { get { return healLeft; } }
     public NeedsProfile Profile { get { return NeedsProfile.Player; } }
 
     public bool HasRestPoint { get { return hasRestPoint; } }
@@ -202,7 +208,16 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
             }
         }
 
-        health = Mathf.Clamp(health + regen * hours - damage, 0f, MaxHealth);
+        // Poultice (Lot C2): a steady heal over its hours, whatever the needs.
+        float healed = 0f;
+        if (healLeft > 0f && !isDead)
+        {
+            healed = Mathf.Min(healLeft, healRate * hours);
+            healLeft -= healed;
+            if (healLeft <= 0.01f) { healLeft = 0f; healRate = 0f; }
+        }
+
+        health = Mathf.Clamp(health + regen * hours + healed - damage, 0f, MaxHealth);
         ReportCrossings(before, needs);
         if (damage > 0f && Damaged != null) Damaged(damage, cause);
         RaiseChanged();
@@ -285,6 +300,9 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
             case CreatureSpeciesId.Velociraptor: return 25f;
             case CreatureSpeciesId.Bear: return 40f;
             case CreatureSpeciesId.TRex: return 90f;
+            case CreatureSpeciesId.Protoceratops: return 10f;   // beak, herd stance
+            case CreatureSpeciesId.Triceratops: return 45f;     // horns, charge
+            case CreatureSpeciesId.Ankylosaurus: return 55f;    // tail club
             default: return 20f;
         }
     }
@@ -306,6 +324,19 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         RaiseChanged();
     }
 
+    /// <summary>
+    /// Gives back <paramref name="amount"/> HP over <paramref name="hours"/> game hours (poultice, Lot C2).
+    /// A second one adds to what is left, at the faster of the two rates.
+    /// </summary>
+    public void HealOverTime(float amount, float hours)
+    {
+        if (isDead || amount <= 0f) return;
+        float rate = amount / Mathf.Max(0.1f, hours);
+        healLeft += amount;
+        healRate = Mathf.Max(healRate, rate);
+        RaiseChanged();
+    }
+
     public void Drink(float hydration)
     {
         if (isDead || hydration <= 0f) return;
@@ -313,11 +344,27 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         RaiseChanged();
     }
 
+    /// <summary>
+    /// The player ate or drank something (after the effects): an inventory item id (<see cref="Consume"/>),
+    /// <see cref="EquipmentCatalog.Flask"/> for a sip of the flask, <see cref="WaterSipId"/> for a sip at the
+    /// water's edge (WaterDrinkInteraction). For the guided start and the quests.
+    /// </summary>
+    public static event Action<string> Consumed;
+
+    /// <summary>Id raised by <see cref="Consumed"/> for a sip of water at the water's edge.</summary>
+    public const string WaterSipId = "eau";
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetConsumed() { Consumed = null; }
+
+    /// <summary>Raises <see cref="Consumed"/> (drinking at the water is not an item: WaterDrinkInteraction calls this).</summary>
+    public static void NotifyConsumed(string id) { if (!string.IsNullOrEmpty(id)) Consumed?.Invoke(id); }
+
     /// <summary>Eats or drinks one <paramref name="itemId"/> from the inventory (ConsumableCatalog).</summary>
     public bool Consume(string itemId)
     {
         if (isDead) return false;
-        ConsumableDefinition d = ConsumableCatalog.Get(itemId);
+        ConsumableDefinition d = ConsumableCatalog.Resolve(itemId);   // AI shop food too (BUG-20261214-195259)
         if (d == null || d.isService) return false;
         PlayerInventory inv = PlayerInventory.Instance;
         if (inv == null || !inv.RemoveItem(itemId, 1, "")) return false;
@@ -336,11 +383,12 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         }
         needs = s;
         if (d.health > 0f) health = Mathf.Min(MaxHealth, health + d.health);
+        if (d.healOverTime > 0f) HealOverTime(d.healOverTime, d.healHours);
 
         if (d.nauseaChance > 0f && UnityEngine.Random.value < d.nauseaChance)
         {
             needs.Set(NeedKind.Hydration, needs.hydration - 15f);
-            extra = "Nausée : la viande crue passe mal.";
+            extra = FishCatalog.IsRawFish(itemId) ? "Nausée : le poisson cru passe mal." : "Nausée : la viande crue passe mal.";
             TakeDamage(5f, DamageCause.Other);
         }
         RaiseChanged();
@@ -350,6 +398,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
             NotificationManager.Instance.ShowInfo(ConsumableCatalog.DisplayName(itemId) + " consommé.");
             if (extra != null) NotificationManager.Instance.ShowWarning(extra);
         }
+        NotifyConsumed(itemId);
         return true;
     }
 
@@ -362,7 +411,24 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         if (isDead || !HasFlask || flaskCharges <= 0) return false;
         flaskCharges--;
         Drink(FlaskSip);
+        NotifyConsumed(EquipmentCatalog.Flask);
         return true;
+    }
+
+    /// <summary>Pours one charge of the flask into a recipe (the infusion, Lot C2). False: no flask or empty.</summary>
+    public bool UseFlaskCharge()
+    {
+        if (isDead || !HasFlask || flaskCharges <= 0) return false;
+        flaskCharges--;
+        RaiseChanged();
+        return true;
+    }
+
+    /// <summary>Sets the flask's charges (0 to <see cref="FlaskMaxCharges"/>): the guided start hands an empty flask.</summary>
+    public void SetFlaskCharges(int charges)
+    {
+        flaskCharges = Mathf.Clamp(charges, 0, FlaskMaxCharges);
+        RaiseChanged();
     }
 
     public void RefillFlask()
@@ -400,6 +466,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
     {
         isDead = false;
         health = RespawnHealth;
+        healLeft = healRate = 0f;
         needs = new NeedsState(RespawnNeeds, RespawnNeeds, RespawnNeeds);
         biteInvulnerableUntil = 0f;
         RaiseChanged();
@@ -426,6 +493,8 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
             flaskCharges = flaskCharges,
             tonicDay = tonicDay,
             tonicCount = tonicCount,
+            healOverTimeLeft = healLeft,
+            healOverTimeRate = healRate,
             hasRestPoint = hasRestPoint,
             restPoint = restPoint,
             restYaw = restYaw,
@@ -446,6 +515,8 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         flaskCharges = Mathf.Clamp(d.flaskCharges, 0, FlaskMaxCharges);
         tonicDay = d.tonicDay;
         tonicCount = d.tonicCount;
+        healLeft = Mathf.Max(0f, d.healOverTimeLeft);
+        healRate = healLeft > 0f ? Mathf.Max(0.1f, d.healOverTimeRate) : 0f;
         hasRestPoint = d.hasRestPoint;
         restPoint = d.restPoint;
         restYaw = d.restYaw;

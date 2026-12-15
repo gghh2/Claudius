@@ -44,6 +44,8 @@ public static class EquipmentCatalog
     public const string DiggingShovel = "pelle_de_fouille";
     // Survival (SPEC_survie P2): flask charges live in PlayerVitals; tent + bedroll = PlayerCamp.
     public const string Flask = "gourde";
+    /// <summary>Wicker back basket: carried on the back (PlayerBackGear). No carrying limit exists yet, so it is cosmetic.</summary>
+    public const string BackBasket = "hotte";
     public const string Tent = "tente";
     public const string Bedroll = "sac_de_couchage";
     /// <summary>The player's own fire (P3); no effect in P2.</summary>
@@ -58,7 +60,7 @@ public static class EquipmentCatalog
     {
         new EquipmentDefinition(Binoculars, "Jumelles",
             "Optique de prospecteur, grossissement x3.", 120,
-            "maintenir G pour observer au loin",
+            "maintenir O pour observer de loin (vue rapprochée)",
             "explorat", "chasseu", "eclaireu", "éclaireu", "guide", "pisteu", "garde", "marchand", "negociant", "négociant")
             { iconName = "Icon_Binoculars" },
         new EquipmentDefinition(OilLantern, "Lanterne à huile",
@@ -91,6 +93,11 @@ public static class EquipmentCatalog
             "touche X pour boire, se remplit au bord de l'eau (E)",
             "marchand", "negociant", "négociant", "colporteu", "tanneu", "sellier", "pecheu", "pêcheu", "auberg", "tavern")
             { iconName = "Icon_Flask" },
+        new EquipmentDefinition(BackBasket, "Hotte d'osier",
+            "Panier d'osier tressé à bretelles, porté dans le dos : de quoi ramener sa cueillette.", 18,
+            "se porte dans le dos ; se fabrique aussi à la main (6 branches, 4 fibres)",
+            "marchand", "negociant", "négociant", "colporteu", "vannier", "cueilleu", "herbori", "fermier", "paysan")
+            { iconName = "Icon_BackBasket" },
         new EquipmentDefinition(Tent, "Tente",
             "Toile huilée et piquets : un abri pour la nuit, loin des villages.", 45,
             "avec un sac de couchage : dormir (H) hors des villages monte le campement",
@@ -103,9 +110,24 @@ public static class EquipmentCatalog
             { iconName = "Icon_SleepingBag" },
         new EquipmentDefinition(FlintAndTinder, "Silex et amadou",
             "De quoi allumer un feu de camp.", 8,
-            "feu de camp (bientôt)",
+            "fabrication (K) : avec un fagot, un feu de camp devant soi (il n'est pas consommé)",
             "marchand", "colporteu", "forgeron", "chasseu", "explorat", "druide")
             { iconName = "Icon_Flint" },
+        // Fishing (SPEC_peche §4.1): the lines are sold by fishers and merchants, the fish spear is made only.
+        new EquipmentDefinition(FishCatalog.Line, "Ligne de pêche",
+            "Canne de branche, fil de fibre tressée, un hameçon : pêcher au bord de l'eau.", 20,
+            "au bord de l'eau : maintenir E pour lancer, relâcher E à la touche (hameçons)",
+            "pecheu", "pêcheu", "marchand", "colporteu")
+            { iconName = "Icon_FishingLine" },
+        new EquipmentDefinition(FishCatalog.StrongLine, "Ligne renforcée",
+            "Fil doublé de cuir : elle tient le grand dos-vert sans casser.", 45,
+            "comme la ligne de pêche, mais elle ne casse pas sur les gros poissons",
+            "pecheu", "pêcheu")
+            { iconName = "Icon_FishingLine" },
+        new EquipmentDefinition(FishCatalog.FishSpear, "Foëne",
+            "Harpon de bois à trois pointes de silex.", 25,
+            "dans l'eau jusqu'aux genoux : maintenir E 3 s, puis le coup part (anguilles, galets-gris)")
+            { iconName = "Icon_FishSpear", notSold = true },
         new EquipmentDefinition(HuntingKnife, "Couteau de chasse",
             "Lame courte et solide : achever, dépecer.", 15,
             "touche 1 pour l'avoir en main, clic gauche pour frapper ; dépecer (E) une carcasse")

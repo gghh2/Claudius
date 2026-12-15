@@ -10,7 +10,7 @@ using System.Text;
 /// </summary>
 public static class ItemWords
 {
-    static readonly HashSet<string> NotPlurals = new HashSet<string> { "bois", "ours", "noix", "pois", "riz", "poids", "mais" };
+    static readonly HashSet<string> NotPlurals = new HashSet<string> { "bois", "ours", "noix", "pois", "riz", "poids", "mais", "silex" };
 
     /// <summary>« Fagots_de_Bois » -> { "fagot", "de", "bois" }.</summary>
     public static List<string> Tokens(string id)

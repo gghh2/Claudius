@@ -138,7 +138,8 @@ public static class ShopGoods
         /// <summary>False for a trophy: the shop keeps it, the stores do not change.</summary>
         public bool toStore;
         public HamletResource resource;
-        public int units;
+        /// <summary>Store units added (fractions accumulate in the store: a branch is half a unit of firewood).</summary>
+        public float units;
         public int value;
     }
 
@@ -150,6 +151,7 @@ public static class ShopGoods
     static readonly Dictionary<string, int> MeatValues = new Dictionary<string, int>
     {
         { "lapin", 3 }, { "raptor", 8 }, { "ours", 10 }, { "trex", 10 },
+        { "protoceratops", 4 }, { "triceratops", 6 }, { "ankylosaure", 6 },
     };
     const int DefaultMeatValue = 4;
     const float CookedMeatFactor = 1.5f;
@@ -157,13 +159,27 @@ public static class ShopGoods
     /// <summary>Hides of the hunt, per item (they also feed the hamlet's hides store).</summary>
     static readonly Dictionary<string, int> HideValues = new Dictionary<string, int>
     {
-        { "peau_lapin", 5 }, { "peau_ours", 45 },
+        { "peau_lapin", 5 }, { "peau_ours", 45 }, { "peau_protoceratops", 9 },
     };
 
     /// <summary>Trophies (WeaponCatalog), per item: bought by the shop, no hamlet resource.</summary>
     static readonly Dictionary<string, int> TrophyValues = new Dictionary<string, int>
     {
-        { "griffe_raptor", 8 }, { "dent_trex", 40 },
+        { "griffe_raptor", 8 }, { "dent_trex", 40 }, { "corne_triceratops", 20 }, { "plaque_ankylosaure", 15 },
+    };
+
+    struct MaterialSale { public HamletResource resource; public float units; public int value; }
+
+    /// <summary>
+    /// Gathered and crafted materials (Lots C1 / C2), exact: what they add to the stores and pay.
+    /// A fagot is 4 branches = 2 firewood units. Fibre, flint and resin are not bought (craft only).
+    /// </summary>
+    static readonly Dictionary<string, MaterialSale> MaterialSales = new Dictionary<string, MaterialSale>
+    {
+        { MaterialCatalog.Branch, new MaterialSale { resource = HamletResource.Firewood, units = 0.5f, value = 1 } },
+        { MaterialCatalog.Faggot, new MaterialSale { resource = HamletResource.Firewood, units = 2f, value = 5 } },
+        { MaterialCatalog.Herbs, new MaterialSale { resource = HamletResource.Herbs, units = 1f, value = 4 } },
+        { MaterialCatalog.Leather, new MaterialSale { resource = HamletResource.Hides, units = 2f, value = 14 } },
     };
 
     /// <summary>Any other wood, herbs, hides or food the player gathered, per store unit.</summary>
@@ -188,7 +204,21 @@ public static class ShopGoods
     {
         sale = default(Sale);
         if (string.IsNullOrEmpty(itemId) || EquipmentCatalog.IsEquipment(itemId) || WeaponCatalog.Get(itemId) != null) return false;
-        if (itemId == WeaponCatalog.Arrow || itemId == WeaponCatalog.Cartridge) return false;
+        if (itemId == WeaponCatalog.Arrow || itemId == WeaponCatalog.Cartridge || itemId == WeaponCatalog.IronArrow) return false;
+
+        if (MaterialSales.TryGetValue(itemId, out MaterialSale m))
+        {
+            sale = new Sale { toStore = true, resource = m.resource, units = m.units, value = m.value };
+            return true;
+        }
+        if (MaterialCatalog.IsMaterial(itemId)) return false;   // fibre, flint, resin: craft only
+
+        // Fish (SPEC_peche): 60-80 % of meat by weight, the grand dos-vert dear (a trophy that also feeds 3).
+        if (FishCatalog.TrySale(itemId, out int fishValue, out float fishUnits))
+        {
+            sale = new Sale { toStore = true, resource = HamletResource.Food, units = fishUnits, value = fishValue };
+            return true;
+        }
 
         ConsumableDefinition c = ConsumableCatalog.Get(itemId);
         if (c != null)

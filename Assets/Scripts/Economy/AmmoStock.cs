@@ -12,12 +12,13 @@ public static class AmmoStock
     const int MaxCatalogSize = 8;
     const float PriceSpread = 0.10f;
 
-    static readonly string[] AmmoIds = { WeaponCatalog.Arrow, WeaponCatalog.Cartridge };
+    static readonly string[] AmmoIds = { WeaponCatalog.Arrow, WeaponCatalog.Cartridge, FishCatalog.Hooks };
 
-    /// <summary>An AI-generated item (may be dropped to make room): not equipment, food nor hunting goods.</summary>
+    /// <summary>An AI-generated item (may be dropped to make room): not equipment, food, hunting goods nor craft materials.</summary>
     public static bool IsGeneratedItem(string id)
     {
-        return !EquipmentCatalog.IsEquipment(id) && ConsumableCatalog.Get(id) == null && WeaponCatalog.GetItem(id) == null;
+        return !EquipmentCatalog.IsEquipment(id) && ConsumableCatalog.Get(id) == null && WeaponCatalog.GetItem(id) == null
+               && !MaterialCatalog.IsMaterial(id);
     }
 
     public static void Stock(NPC npc, Shop shop)
@@ -56,7 +57,7 @@ public static class AmmoStock
                 if (Sells(s.Value, id)) { stocked = true; break; }
             if (stocked) continue;
 
-            string weapon = id == WeaponCatalog.Arrow ? WeaponCatalog.Bow : WeaponCatalog.Rifle;
+            string weapon = id == WeaponCatalog.Arrow ? WeaponCatalog.Bow : id == FishCatalog.Hooks ? FishCatalog.Line : WeaponCatalog.Rifle;
             KeyValuePair<NPC, Shop> target = sellers[0];
             foreach (var s in sellers)
                 if (Sells(s.Value, weapon)) { target = s; break; }

@@ -19,6 +19,8 @@ public static class ItemInfo
         if (equip != null && !string.IsNullOrEmpty(equip.description)) return equip.description;
         HuntItemDefinition hunt = WeaponCatalog.GetItem(id);
         if (hunt != null && !string.IsNullOrEmpty(hunt.description)) return hunt.description;
+        MaterialDefinition material = MaterialCatalog.Get(id);
+        if (material != null && !string.IsNullOrEmpty(material.description)) return material.description;
         return ShopDescription(id);
     }
 
@@ -28,13 +30,15 @@ public static class ItemInfo
         var lines = new List<string>();
         if (string.IsNullOrEmpty(id)) return lines;
 
-        ConsumableDefinition food = ConsumableCatalog.Get(id);
+        ConsumableDefinition food = ConsumableCatalog.Resolve(id);   // AI shop food too
         if (food != null && !food.isService)
         {
             Effect(lines, "Satiété", food.satiety);
             Effect(lines, "Hydratation", food.hydration);
             Effect(lines, "Énergie", food.energy);
             Effect(lines, "Santé", food.health);
+            if (food.healOverTime > 0.5f)
+                lines.Add($"Santé +{Mathf.RoundToInt(food.healOverTime)} en {food.healHours:0.#} h");
             if (food.nauseaChance > 0f)
                 lines.Add($"Risque de nausée : {Mathf.RoundToInt(food.nauseaChance * 100f)} %");
         }
@@ -52,9 +56,15 @@ public static class ItemInfo
             lines.Add(weapon.silent ? "Silencieux" : "Bruyant : la faune l'entend");
         }
 
+        if (id == WeaponCatalog.IronArrow)
+            lines.Add($"Dégâts à l'arc ×{WeaponCatalog.IronArrowDamageFactor:0.0#}, tirée en premier");
+
         EquipmentDefinition equip = EquipmentCatalog.Get(id);
         if (equip != null && !string.IsNullOrEmpty(equip.usageHint))
             lines.Add("Usage : " + equip.usageHint);
+
+        string usedIn = CraftingCatalog.UsedInLabel(id);   // « Sert à : Fagot, Flèches » (Lot C2)
+        if (usedIn != null) lines.Add(usedIn);
         return lines;
     }
 

@@ -10,6 +10,8 @@ using UnityEngine;
 /// The water must be looked at (BUG-20261214-140845): first person, the surface under the
 /// reticle within reach (<see cref="InteractionAim.TryAimWater"/>); third person, the nearby
 /// water in front of the view (<see cref="InteractionAim.IsFacing"/>). In the water, always.
+/// Fishing (SPEC_peche) shares E at the water: drinking comes first while the player is thirsty or the
+/// flask can be filled (<see cref="PlayerFishingAction.YieldsToDrinking"/>), else the fishing offer wins.
 /// </summary>
 public class WaterDrinkInteraction : MonoBehaviour
 {
@@ -55,6 +57,8 @@ public class WaterDrinkInteraction : MonoBehaviour
         // E goes to an NPC in range, or to the treasure dig there (BUG-20261214-094503).
         // First person: something under the reticle (an object, a note) takes E before the water.
         if (!nearWater || NPCInteractionFocus.Any || QuestObject.PlayerAtDigSite || InteractionAim.HasTarget) { SetPrompt(null); sipTimer = 0f; return; }
+        // A fishing offer or a cast running takes E (it is only offered when drinking has nothing urgent to do).
+        if (PlayerFishingAction.Offered || PlayerFishingAction.Active) { SetPrompt(null); sipTimer = 0f; return; }
 
         bool thirsty = vitals.Needs.hydration < 99f;
         bool canFill = vitals.HasFlask && vitals.FlaskCharges < PlayerVitals.FlaskMaxCharges;
@@ -69,7 +73,7 @@ public class WaterDrinkInteraction : MonoBehaviour
             if (sipTimer >= SipSeconds)
             {
                 sipTimer = 0f;
-                if (thirsty) vitals.Drink(SipAmount);
+                if (thirsty) { vitals.Drink(SipAmount); PlayerVitals.NotifyConsumed(PlayerVitals.WaterSipId); }
                 else
                 {
                     vitals.RefillFlask();

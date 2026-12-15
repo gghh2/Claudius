@@ -213,11 +213,17 @@ public static class ShopStock
     /// </summary>
     public static int BuyPrice(Shop shop, ShopItem item)
     {
-        ShopGoods.Good good = ShopGoods.Classify(item.itemName);
-        if (good.kind != ShopGoodKind.Hamlet) return item.price;
-        int price = ShopPricing.ClampCatalogue(item.price, good.resource, good.units);
         HamletStores store = StoreOf(shop);
-        return store != null ? ShopPricing.BuyPrice(price, store.Level01(good.resource)) : price;
+        int price = item.price;
+        ShopGoods.Good good = ShopGoods.Classify(item.itemName);
+        if (good.kind == ShopGoodKind.Hamlet)
+        {
+            price = ShopPricing.ClampCatalogue(item.price, good.resource, good.units);
+            if (store != null) price = ShopPricing.BuyPrice(price, store.Level01(good.resource));
+        }
+        // The traveller's standing in the shop's hamlet (SPEC_reputation): a little dearer or cheaper.
+        if (store == null || price <= 0) return price;
+        return ShopPricing.WithStanding(price, ReputationSources.BuyFactor(ReputationSources.TierAt(store)));
     }
 
     /// <summary>One item leaves the shelf (false: sold out). Services always succeed.</summary>
@@ -242,10 +248,11 @@ public static class ShopStock
         if (!ShopGoods.TrySale(itemId, out ShopGoods.Sale sale)) { refusal = "Je n'achète pas ça."; return -1; }
         HamletStores store = StoreOf(shop);
         if (store == null) { refusal = "Je n'achète rien sur la route."; return -1; }
-        if (!sale.toStore) return ShopPricing.SellPrice(sale.value, 0.5f);   // a trophy: no store, no scarcity
+        float standing = ReputationSources.SellFactor(ReputationSources.TierAt(store));
+        if (!sale.toStore) return ShopPricing.WithStanding(ShopPricing.SellPrice(sale.value, 0.5f), standing);   // a trophy: no store, no scarcity
         HamletResource res = sale.resource;
         if (store.Amount(res) + sale.units > store.Capacity(res)) { refusal = $"Nos réserves de {HamletStores.Label(res)} sont pleines."; return -1; }
-        return ShopPricing.SellPrice(sale.value, store.Level01(res));
+        return ShopPricing.WithStanding(ShopPricing.SellPrice(sale.value, store.Level01(res)), standing);
     }
 
     /// <summary>The player sells one <paramref name="itemId"/>: the goods go into the hamlet stores. Returns the price paid, or -1.</summary>
@@ -261,9 +268,46 @@ public static class ShopStock
             return price;
         }
         HamletResource res = sale.resource;
-        if (store.Add(res, sale.units, SellSource) <= 0) { refusal = $"Nos réserves de {HamletStores.Label(res)} sont pleines."; return -1; }
+        float levelBefore = store.Level01(res);
+        // A fraction of a unit (a branch) may add no whole unit yet: it waits in the store's pending part.
+        if (store.Add(res, sale.units, SellSource) <= 0 && sale.units >= 1f) { refusal = $"Nos réserves de {HamletStores.Label(res)} sont pleines."; return -1; }
         if (DebugOn) Debug.Log($"[Shop] {OwnerOf(shop)} achète {itemId} au voyageur : {price} cr ({store.DisplayName} +{sale.units} {HamletStores.Label(res)})");
+        ReputationSources.OnSold(store, res, sale.units, levelBefore, OwnerOf(shop));
         return price;
+    }
+
+    // ───────────────────────── Giving (SPEC_reputation) ─────────────────────────
+
+    public const string GiftSource = "don du voyageur";
+
+    /// <summary>
+    /// Can <paramref name="itemId"/> be given to the shop's hamlet? Only goods that go into a store
+    /// (not trophies), with room left. False with a French reason.
+    /// </summary>
+    public static bool CanGive(Shop shop, string itemId, out string refusal)
+    {
+        refusal = null;
+        if (!ShopGoods.TrySale(itemId, out ShopGoods.Sale sale) || !sale.toStore) { refusal = "Le hameau n'en a pas l'usage."; return false; }
+        HamletStores store = StoreOf(shop);
+        if (store == null) { refusal = "Il n'y a pas de hameau ici à qui le donner."; return false; }
+        if (store.Amount(sale.resource) + sale.units > store.Capacity(sale.resource))
+        { refusal = $"Les réserves de {HamletStores.Label(sale.resource)} sont pleines."; return false; }
+        return true;
+    }
+
+    /// <summary>The traveller gives one <paramref name="itemId"/> to the hamlet (no payment). False with a reason.</summary>
+    public static bool Give(Shop shop, string itemId, out string refusal)
+    {
+        if (!CanGive(shop, itemId, out refusal)) return false;
+        ShopGoods.TrySale(itemId, out ShopGoods.Sale sale);
+        HamletStores store = StoreOf(shop);
+        HamletResource res = sale.resource;
+        float levelBefore = store.Level01(res);
+        if (store.Add(res, sale.units, GiftSource) <= 0 && sale.units >= 1f)
+        { refusal = $"Les réserves de {HamletStores.Label(res)} sont pleines."; return false; }
+        if (DebugOn) Debug.Log($"[Shop] Le voyageur donne {itemId} à {store.DisplayName} (+{sale.units} {HamletStores.Label(res)})");
+        ReputationSources.OnGiven(store, res, sale.units, levelBefore, OwnerOf(shop));
+        return true;
     }
 
     static readonly HashSet<string> catalogueIds = new HashSet<string>();

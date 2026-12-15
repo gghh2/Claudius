@@ -12,6 +12,8 @@ public class ThrownSpear : WeaponProjectile
     protected override float Thickness { get { return 0.035f; } }
     protected override Color Tint { get { return new Color(0.47f, 0.35f, 0.22f); } }
 
+    protected override GameObject BuildModel() => NPCChoreTools.BuildSpearProjectile();
+
     public static ThrownSpear Throw(Vector3 position, Vector3 velocity, float damage, HuntTarget by, Transform ignoreRoot)
     {
         ThrownSpear s = Create<ThrownSpear>("ThrownSpear");

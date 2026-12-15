@@ -1,0 +1,103 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f57fbc05068bec6459c5e73c8892753e, type: 3}
+  m_Name: BackGearProps
+  m_EditorClassIdentifier: Assembly-CSharp::BackGearProps
+  maxShown: 3
+  player:
+  - item: 0
+    enabled: 1
+    offset: {x: 0.22, y: -0.38, z: -0.23}
+    tilt: -35
+    lean: 6
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  - item: 2
+    enabled: 1
+    offset: {x: -0.22, y: -0.32, z: -0.2}
+    tilt: 35
+    lean: 6
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  - item: 4
+    enabled: 1
+    offset: {x: 0, y: 0.12, z: -0.17}
+    tilt: 0
+    lean: -90
+    spin: 0
+    scale: 1.25
+    prefab: {fileID: 0}
+  - item: 1
+    enabled: 1
+    offset: {x: 0.18, y: -0.38, z: -0.27}
+    tilt: -25
+    lean: 8
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  - item: 3
+    enabled: 1
+    offset: {x: 0, y: -0.05, z: -0.22}
+    tilt: 30
+    lean: 0
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  npc:
+  - item: 0
+    enabled: 1
+    offset: {x: 0.22, y: -0.38, z: -0.2}
+    tilt: -35
+    lean: 6
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  - item: 2
+    enabled: 1
+    offset: {x: -0.22, y: -0.32, z: -0.17}
+    tilt: 35
+    lean: 6
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  - item: 4
+    enabled: 1
+    offset: {x: 0, y: 0.1, z: -0.15}
+    tilt: 0
+    lean: -90
+    spin: 0
+    scale: 1.2
+    prefab: {fileID: 0}
+  - item: 1
+    enabled: 1
+    offset: {x: 0.18, y: -0.38, z: -0.24000001}
+    tilt: -25
+    lean: 8
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  - item: 3
+    enabled: 1
+    offset: {x: 0, y: -0.05, z: -0.19}
+    tilt: 30
+    lean: 0
+    spin: 0
+    scale: 1
+    prefab: {fileID: 0}
+  playerBasketItemId: hotte
+  basket:
+    prefab: {fileID: 2021067034341732903, guid: 34b72c3baf29b31448ad30c423e79838, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: 0, y: 0, z: 0}
+    scale: 1

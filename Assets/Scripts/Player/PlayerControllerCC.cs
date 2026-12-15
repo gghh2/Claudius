@@ -895,6 +895,15 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
     {
         return swimming != null && swimming.IsSwimming;
     }
+
+    /// <summary>On the ground this frame (steep or not).</summary>
+    public bool IsGrounded => isGrounded;
+
+    /// <summary>On ground too steep to stand on (sliding, no jump).</summary>
+    public bool OnSteepSlope => onSteepSlope;
+
+    /// <summary>The player pushes a move key this frame (controls on).</summary>
+    public bool HasMoveInput => isControlEnabled && (Mathf.Abs(inputX) > 0.1f || Mathf.Abs(inputY) > 0.1f);
     
     void OnDrawGizmos()
     {

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a6659f792ab381b448bb29a9cc12ea39, type: 3}
+  m_Name: HeldWeaponProps
+  m_EditorClassIdentifier: Assembly-CSharp::HeldWeaponProps
+  knifePrefab: {fileID: 396895219575832028, guid: 999ff89a4173f3949b5d3f73b2fbf69b, type: 3}
+  knifeGripOffset: {x: 0, y: 0, z: 0}
+  knifeGripEuler: {x: 300, y: 160, z: 270}
+  knifeScale: 0.6
+  spear:
+    prefab: {fileID: 5256662001227478180, guid: 2b1074f89a2168748bcf40fb2d05f927, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: 0, y: 0, z: 0}
+    scale: 1
+  spearTip: {x: 0, y: 0, z: 1.48}
+  bow:
+    prefab: {fileID: 523636751267610891, guid: 8f72b1bc30d9e96458b2bc6cddd20c19, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: 0, y: 0, z: 0}
+    scale: 1
+  arrow:
+    prefab: {fileID: 6440167247270976724, guid: 9334f251167d40d4ba9fc84f19b2d9a2, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: 0, y: 0, z: 0}
+    scale: 1

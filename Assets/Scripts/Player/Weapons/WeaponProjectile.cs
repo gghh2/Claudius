@@ -7,7 +7,8 @@ using UnityEngine;
 /// live animal is struck (<see cref="WeaponHits.Strike"/>) and the projectile sticks in it and
 /// follows it (falls to the ground if the body disappears); scenery: it sticks in; an NPC or a
 /// moving body: it drops at its feet. Once at rest it may be picked up (E, <see cref="HuntInteraction"/>).
-/// Built at runtime from primitives (placeholder models).
+/// Its picture is the subclass's model (<see cref="BuildModel"/>, from <see cref="HeldWeaponProps"/>),
+/// else a primitive shaft.
 /// </summary>
 public abstract class WeaponProjectile : MonoBehaviour
 {
@@ -46,6 +47,8 @@ public abstract class WeaponProjectile : MonoBehaviour
     protected abstract void OnLanded(bool hitAnimal);
     /// <summary>Gives the item back to the player.</summary>
     protected abstract void GiveBack();
+    /// <summary>The model in projectile space (point at the origin, shaft toward −Z), inactive; null = primitive shaft.</summary>
+    protected virtual GameObject BuildModel() => null;
 
     /// <summary>At rest and recoverable within <paramref name="radius"/> of <paramref name="position"/>, nearest first.</summary>
     public static WeaponProjectile Nearest(Vector3 position, float radius)
@@ -72,6 +75,13 @@ public abstract class WeaponProjectile : MonoBehaviour
 
     void BuildVisual()
     {
+        GameObject model = BuildModel();
+        if (model != null)
+        {
+            model.transform.SetParent(transform, false);
+            model.SetActive(true);
+            return;
+        }
         GameObject shaft = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         shaft.name = "Shaft";
         Object.Destroy(shaft.GetComponent<Collider>());

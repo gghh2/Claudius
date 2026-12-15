@@ -8,9 +8,15 @@ using UnityEngine.SceneManagement;
 ///     the prompt « [E] S'asseoir » shows; E claims the seat, snaps the player onto it (root on
 ///     the terrain under the seat, facing the fire) and plays the seated pose
 ///     (<see cref="PlayerBodyStates.SitAtFire"/>: Sitting clips on a stump, GroundSit on the ground);
-///   - any move key, jump or E again gets up (exit clip), then the controls come back;
+///   - any move key, jump or E again gets up (exit clip), then the controls come back; E with an
+///     NPC in interaction focus talks instead, and the player stays seated (BUG-20261214-194722);
+///   - next to an NPC, talking wins: the seat prompt hides, unless the seat is clearly the one
+///     looked at (<see cref="SeatClearlyAimedOver"/>), then the NPC gives way (BUG-20261214-194636).
+///     One E press never does both (<see cref="TookInteractThisFrame"/>).
 ///   - seated, the H panel works as anywhere: near the fire the sleep is rated « Près du feu »
 ///     (<see cref="RestSpot"/>), and the seated pose is kept through the time skip.
+///   - the same goes for every other seat of the world (chairs, stools, benches, logs, stumps:
+///     BUG-20261215-144635), which <see cref="SeatIndex"/> turns into generic <see cref="FireSeat"/>s.
 /// Installs itself on the player in any scene that has one.
 /// </summary>
 public class PlayerFireSeat : MonoBehaviour
@@ -32,9 +38,46 @@ public class PlayerFireSeat : MonoBehaviour
     Vector3 modelBase;
     bool modelShifted;
     const float MaxSeatOffset = 0.3f;
+    /// <summary>Third person: the seat beats the focused NPC only within this angle of the view...</summary>
+    const float ClearAimAngle = 20f;
+    /// <summary>...and this much closer to the view direction than the NPC (degrees).</summary>
+    const float ClearAimMargin = 15f;
+    int sitFrame = -1;
 
     /// <summary>True while the player sits at a fire (or is getting up).</summary>
     public static bool IsSeated => instance != null && instance.seat != null;
+
+    /// <summary>E sat the player down this frame: the NPCs do not take the same press.</summary>
+    public static bool TookInteractThisFrame => instance != null && instance.sitFrame == Time.frameCount;
+
+    /// <summary>
+    /// Third person: is a free seat in reach clearly the thing looked at, rather than <paramref name="npc"/>?
+    /// Used by <see cref="NPCInteractionFocus"/>: then the NPC gives way and the seat is offered.
+    /// First person: false, the reticle (<see cref="InteractionAim"/>) already picks one target.
+    /// </summary>
+    public static bool SeatClearlyAimedOver(NPC npc)
+    {
+        if (instance == null || npc == null || instance.seat != null || InteractionAim.FirstPerson) return false;
+        if (!instance.CanOfferIgnoringNPCs()) return false;
+        FireSeat s = instance.NearestFreeSeat();
+        if (s == null) return false;
+        float seatAngle = instance.ViewAngle(s.transform.position);
+        return seatAngle <= ClearAimAngle && seatAngle + ClearAimMargin <= instance.ViewAngle(npc.transform.position);
+    }
+
+    /// <summary>Flat angle between the camera heading and the direction player -> point (0 right at the feet).</summary>
+    float ViewAngle(Vector3 point)
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return 0f;
+        Vector3 to = point - transform.position;
+        to.y = 0f;
+        if (to.sqrMagnitude < 0.36f) return 0f;
+        Vector3 fwd = cam.transform.forward;
+        fwd.y = 0f;
+        if (fwd.sqrMagnitude < 0.0001f) return 0f;
+        return Vector3.Angle(fwd, to);
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -93,8 +136,15 @@ public class PlayerFireSeat : MonoBehaviour
 
     bool CanOffer()
     {
+        if (NPCInteractionFocus.Any) return false; // E talks to the NPC (it gives way when the seat is clearly aimed)
+        return CanOfferIgnoringNPCs();
+    }
+
+    bool CanOfferIgnoringNPCs()
+    {
         if (Time.timeScale <= 0f || TimeSkipDirector.IsLapsing) return false;
-        if (NPCInteractionFocus.Any) return false;                  // E talks to the NPC
+        if (DialogueUI.Instance != null && DialogueUI.Instance.IsDialogueOpen()) return false; // same E press opened a talk
+        if (HuntInteraction.HasOffer) return false;                 // E cooks, relights or gathers (BUG-20261214-195259)
         if (cc != null && !cc.isGrounded) return false;
         if (player.IsSwimming() || StealthMode.IsActive) return false;
         if (PlayerVitals.Instance != null && PlayerVitals.Instance.IsDead) return false;
@@ -123,13 +173,15 @@ public class PlayerFireSeat : MonoBehaviour
         HidePrompt();
         offered = null;
         seat = target;
+        sitFrame = Time.frameCount;
         standing = false;
         player.EnableControls(false);
 
         float scale = player.animator != null ? Mathf.Max(0.01f, player.animator.transform.lossyScale.y) : 1f;
         Vector3 p = target.RootPoint(scale);
         float groundY;
-        if (!GroundSnap.TryTerrainHeight(p, out groundY)) groundY = transform.position.y;
+        // A chair on a plank floor or a deck: its own floor, not the terrain under the building.
+        if (!target.TryFloorY(out groundY) && !GroundSnap.TryTerrainHeight(p, out groundY)) groundY = transform.position.y;
         seatedAt = new Vector3(p.x, groundY, p.z);
         bool wasEnabled = cc != null && cc.enabled;
         if (cc != null) cc.enabled = false; // the CharacterController would undo a direct move
@@ -168,7 +220,9 @@ public class PlayerFireSeat : MonoBehaviour
         if (player.ControlsEnabled) player.EnableControls(false);
 
         bool move = Mathf.Abs(Input.GetAxisRaw("Horizontal")) > 0.1f || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.1f;
-        if (move || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E)) StandUp();
+        // E with an NPC in focus is « Parler »: the dialogue opens and the player stays seated.
+        bool standKey = Input.GetKeyDown(KeyCode.E) && !NPCInteractionFocus.Any;
+        if (move || Input.GetKeyDown(KeyCode.Space) || standKey) StandUp();
     }
 
     void StandUp()

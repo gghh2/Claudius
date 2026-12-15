@@ -29,7 +29,7 @@ public static class WeaponSetupMenu
         "Pistol_Aim_Neutral", "Pistol_Shoot", "Pistol_Reload",
     };
 
-    static readonly string[] BodyClips = { "Fixing_Kneeling", "PickUp_Kneeling" };
+    static readonly string[] BodyClips = { "Fixing_Kneeling", "PickUp_Kneeling", "Fish_Cast", "Fish_Cast_Idle_Loop", "Fish_Reel" };
 
     [MenuItem("Tools/Claudius/Weapons/Build FX Library")]
     public static void BuildFxLibrary()

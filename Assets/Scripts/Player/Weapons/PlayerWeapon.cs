@@ -362,13 +362,15 @@ public class PlayerWeapon : MonoBehaviour
 
     bool ShootArrow(float draw)
     {
-        if (!TakeAmmo(Equipped)) { Toast("Plus de flèches.", true); return false; }
+        string arrowId;
+        if (!TakeArrow(out arrowId)) { Toast("Plus de flèches.", true); return false; }
         nextAttack = Time.time + Equipped.cooldown;
         Vector3 origin, dir;
         Aim(Equipped.range, out origin, out dir);
         Vector3 start = origin + dir * 0.7f;
         float k = Mathf.Lerp(0.55f, 1f, draw);
-        Arrow.Shoot(start, (dir + Vector3.up * 0.02f).normalized * ArrowSpeed * k, Equipped.damage * k, self, transform);
+        float ammoFactor = arrowId == WeaponCatalog.IronArrow ? WeaponCatalog.IronArrowDamageFactor : 1f;
+        Arrow.Shoot(start, (dir + Vector3.up * 0.02f).normalized * ArrowSpeed * k, Equipped.damage * k * ammoFactor, self, transform, arrowId);
         anim.PlayAction("Bow_Shoot", 0.6f);
         WeaponFxLibrary lib = WeaponFx.Library;
         if (lib != null) WeaponFx.Play(lib.bowRelease, start, 0.8f, 25f);
@@ -470,10 +472,26 @@ public class PlayerWeapon : MonoBehaviour
 
     // ===== Ammunition =====
 
+    /// <summary>Ammunition for <paramref name="w"/> (-1: none needed). The bow counts plain and iron-tipped arrows.</summary>
     public int AmmoCount(WeaponDefinition w)
     {
         if (w == null || string.IsNullOrEmpty(w.ammoId)) return -1;
-        return PlayerInventory.Instance != null ? PlayerInventory.Instance.GetItemQuantity(w.ammoId, "") : 0;
+        PlayerInventory inv = PlayerInventory.Instance;
+        if (inv == null) return 0;
+        int n = inv.GetItemQuantity(w.ammoId, "");
+        if (w.ammoId == WeaponCatalog.Arrow) n += inv.GetItemQuantity(WeaponCatalog.IronArrow, "");
+        return n;
+    }
+
+    /// <summary>Takes one arrow, iron-tipped first (Lot C2); <paramref name="arrowId"/>: the one taken.</summary>
+    bool TakeArrow(out string arrowId)
+    {
+        arrowId = WeaponCatalog.IronArrow;
+        PlayerInventory inv = PlayerInventory.Instance;
+        if (inv == null) return false;
+        if (inv.RemoveItem(WeaponCatalog.IronArrow, 1, "")) return true;
+        arrowId = WeaponCatalog.Arrow;
+        return inv.RemoveItem(WeaponCatalog.Arrow, 1, "");
     }
 
     bool HasAmmo(WeaponDefinition w) { return w == null || string.IsNullOrEmpty(w.ammoId) || AmmoCount(w) > 0; }

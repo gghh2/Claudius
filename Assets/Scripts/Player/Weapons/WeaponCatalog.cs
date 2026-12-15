@@ -87,6 +87,9 @@ public static class WeaponCatalog
     public const string Rifle = "fusil_de_chasse";
 
     public const string Arrow = "fleche";
+    /// <summary>Iron-tipped arrow, made at the forge (Lot C2): <see cref="IronArrowDamageFactor"/> × the bow damage. Shot first.</summary>
+    public const string IronArrow = "fleche_ferree";
+    public const float IronArrowDamageFactor = 1.3f;
     public const string Cartridge = "cartouche";
 
     /// <summary>Rifle shot: the fauna flees within this radius (FaunaAlarm).</summary>
@@ -112,13 +115,24 @@ public static class WeaponCatalog
 
     static readonly List<HuntItemDefinition> items = new List<HuntItemDefinition>
     {
-        new HuntItemDefinition(Arrow, "Flèche", "Flèche de chasse empennée, pointe de fer.", 2, "Icon_Arrow", Armourers),
+        new HuntItemDefinition(Arrow, "Flèche", "Flèche de chasse empennée, pointe de pierre taillée.", 2, "Icon_Arrow", Armourers),
+        // Craft only (forge, Lot C2): no seller, never stocked (AmmoStock stocks Arrow and Cartridge only).
+        new HuntItemDefinition(IronArrow, "Flèche ferrée", "Pointe de fer forgée : elle entre plus profond (dégâts ×1,3).", 3, "Icon_ArrowIron"),
         new HuntItemDefinition(Cartridge, "Cartouche", "Cartouche pour fusil de chasse.", 4, "Icon_Cartridge",
             "armurier", "chasseu", "forgeron"),
+        // Fishing (SPEC_peche §4.1): stocked like the ammunition (AmmoStock), made by hand too.
+        new HuntItemDefinition(FishCatalog.Hooks, "Hameçons", "Petits crochets d'os ou de silex : un se perd quand la ligne casse.", 1, "Icon_Hooks",
+            "pecheu", "pêcheu", "marchand", "colporteu"),
         new HuntItemDefinition("peau_lapin", "Peau de lapin", "Une petite peau, douce.", 3, "Icon_Hide", "tanneu", "marchand"),
         new HuntItemDefinition("griffe_raptor", "Griffe de raptor", "La griffe recourbée d'un vélociraptor : un trophée.", 25, "Icon_Claw",
             "armurier", "chasseu", "marchand"),
         new HuntItemDefinition("peau_ours", "Peau d'ours", "Une lourde fourrure, très recherchée.", 60, "Icon_Hide", "tanneu", "marchand"),
+        new HuntItemDefinition("peau_protoceratops", "Peau de protocératops", "Une peau épaisse et grenue, bonne pour le cuir.", 10, "Icon_Hide",
+            "tanneu", "marchand"),
+        new HuntItemDefinition("corne_triceratops", "Corne de tricératops", "Une corne plus longue qu'un bras, polie par les combats.", 60, "Icon_Claw",
+            "armurier", "chasseu", "marchand"),
+        new HuntItemDefinition("plaque_ankylosaure", "Plaque d'ankylosaure", "Une plaque osseuse de sa cuirasse, dure comme la pierre.", 50, "Icon_Hide",
+            "armurier", "marchand"),
         new HuntItemDefinition("dent_trex", "Dent de T-rex", "Longue comme un avant-bras. Peu de chasseurs en possèdent.", 150, "Icon_Claw",
             "armurier", "chasseu", "marchand"),
     };
@@ -129,6 +143,9 @@ public static class WeaponCatalog
         new HuntYield(CreatureSpeciesId.Velociraptor, "raptor", 4, "griffe_raptor"),
         new HuntYield(CreatureSpeciesId.Bear, "ours", 10, "peau_ours"),
         new HuntYield(CreatureSpeciesId.TRex, "trex", 12, "dent_trex"),
+        new HuntYield(CreatureSpeciesId.Protoceratops, "protoceratops", 6, "peau_protoceratops"),
+        new HuntYield(CreatureSpeciesId.Triceratops, "triceratops", 20, "corne_triceratops"),
+        new HuntYield(CreatureSpeciesId.Ankylosaurus, "ankylosaure", 14, "plaque_ankylosaure"),
         // Brachiosaurus: untouchable by humans (no entry).
     };
 

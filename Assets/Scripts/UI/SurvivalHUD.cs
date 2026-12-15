@@ -9,7 +9,8 @@ using UnityEngine.UI;
 /// and a thin bar. Sober HUD: a gauge shows only below <see cref="ShowBelow"/> (75 %), for a few
 /// seconds after it rose (eating, drinking), or always with « hud survie toujours » (console,
 /// PlayerPrefs). Low gauges pulse; crossing a level raises a toast (« Vous avez soif. »).
-/// Damage flashes the screen edges red; under 25 HP a slow red veil beats.
+/// Blood in the screen corners (<see cref="BloodScreenOverlay"/>): a splatter on each blow, lasting
+/// splatters as health drops, dried stains when starving or parched; the centre stays clear.
 /// Hidden under full-screen panels like the minimap (<see cref="UnifiedUIManager.HudShouldHide"/>).
 /// Self-bootstrapped in the Game scene; own constant-pixel canvas, no raycasts.
 /// </summary>
@@ -40,8 +41,7 @@ public class SurvivalHUD : MonoBehaviour
 
     readonly Gauge[] gauges = new Gauge[4]; // health, satiety, hydration, energy
     CanvasGroup rootGroup;
-    Image flash;
-    float flashAlpha;
+    BloodScreenOverlay blood;
     PlayerVitals vitals;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -100,12 +100,7 @@ public class SurvivalHUD : MonoBehaviour
         UpdateGauge(gauges[2], n.hydration, n.hydration < p.criticalThreshold, dt);
         UpdateGauge(gauges[3], n.energy, n.energy < p.criticalThreshold, dt);
 
-        // Edge flash on damage, slow red beat under 25 HP.
-        flashAlpha = Mathf.MoveTowards(flashAlpha, 0f, dt * 0.9f);
-        float beat = vitals.Health < 25f && !vitals.IsDead ? 0.08f + 0.07f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.2f)) : 0f;
-        Color fc = flash.color;
-        fc.a = visible ? Mathf.Max(flashAlpha, beat) : 0f;
-        flash.color = fc;
+        blood.Tick(dt, vitals, visible);
     }
 
     void UpdateGauge(Gauge g, float value, bool critical, float dt)
@@ -125,7 +120,28 @@ public class SurvivalHUD : MonoBehaviour
 
     void OnDamaged(float amount, DamageCause cause)
     {
-        flashAlpha = Mathf.Max(flashAlpha, Mathf.Clamp(amount / 60f, 0.12f, 0.45f));
+        // Hunger, thirst and exhaustion wear the body slowly: their stains say it, no splatter.
+        if (cause == DamageCause.Hunger || cause == DamageCause.Thirst || cause == DamageCause.Exhaustion) return;
+        Vector2? from = null;
+        if (cause == DamageCause.CreatureBite && vitals != null)
+            from = BloodScreenOverlay.NearestCreatureDirection(vitals.transform.position);
+        blood.Hit(amount, from);
+    }
+
+    /// <summary>Console « sang » : a blow from a side without damage (gauche, droite, avant, arriere).</summary>
+    public static string DebugHit(string side, float amount)
+    {
+        if (Instance == null) return "SurvivalHUD absent (scène Game)";
+        Vector2? from = null;
+        switch (side)
+        {
+            case "gauche": from = new Vector2(-1f, 0.3f); break;
+            case "droite": from = new Vector2(1f, 0.3f); break;
+            case "avant": from = new Vector2(0.4f, 1f); break;
+            case "arriere": from = new Vector2(-0.4f, -1f); break;
+        }
+        Instance.blood.Hit(amount, from);
+        return "Éclaboussure " + (side ?? "au hasard") + " (" + amount + ")";
     }
 
     void OnLevelCrossed(NeedKind kind, NeedLevel level)
@@ -168,13 +184,8 @@ public class SurvivalHUD : MonoBehaviour
         rootGroup.interactable = false;
         rootGroup.alpha = 0f;
 
-        // Full-screen red flash (under the gauges).
-        var fgo = new GameObject("DamageFlash", typeof(RectTransform));
-        fgo.transform.SetParent(cgo.transform, false);
-        flash = fgo.AddComponent<Image>();
-        flash.raycastTarget = false;
-        flash.color = new Color(0.55f, 0.02f, 0.02f, 0f);
-        UIThemeApplier.Stretch(flash.rectTransform);
+        // Blood in the corners (own canvas, under the HUD).
+        blood = new BloodScreenOverlay(transform);
 
         Color violet = new Color(0.68f, 0.56f, 0.95f);
         gauges[0] = BuildGauge(cgo.transform, theme, 3, UIIcons.SurvivalNeed.Health, theme.accentError);

@@ -13,7 +13,7 @@ using UnityEngine.UI;
 /// Available in the editor, in development builds, or with the master debug mode on.
 /// Cheap: screen-space panels pooled once, the nearest <see cref="MaxNpcPanels"/> NPCs within
 /// <see cref="ShowDistance"/> m, the text refreshed 4 times a second (positions every frame).
-/// Off: only the key is read.
+/// Off: only the key is read. Hidden while a UI panel is open (dialogue, shop, inventory...).
 /// </summary>
 public class NPCDebugOverlay : MonoBehaviour
 {
@@ -71,6 +71,9 @@ public class NPCDebugOverlay : MonoBehaviour
     float nextRefresh;
     Camera cam;
 
+    /// <summary>The overlay is on screen (speech bubbles step aside).</summary>
+    public static bool IsVisible => instance != null && instance.visible;
+
     /// <summary>The overlay may be shown: editor, development build, or master debug mode.</summary>
     public static bool Allowed =>
         Application.isEditor || Debug.isDebugBuild
@@ -99,6 +102,11 @@ public class NPCDebugOverlay : MonoBehaviour
         if (!visible) return;
         if (!Allowed) { SetVisible(false); return; }
 
+        // A panel open (dialogue, shop, inventory, map...): the overlay steps aside.
+        bool panelOpen = PanelOpen();
+        if (canvas != null && canvas.enabled == panelOpen) canvas.enabled = !panelOpen;
+        if (panelOpen) return;
+
         cam = Camera.main;
         if (cam == null) { HideAll(); return; }
         if (Time.unscaledTime >= nextRefresh)
@@ -108,9 +116,13 @@ public class NPCDebugOverlay : MonoBehaviour
         }
     }
 
+    static bool PanelOpen() =>
+        (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsShowingPanel)
+        || (ShopUI.Instance != null && ShopUI.Instance.IsOpen);
+
     void LateUpdate()
     {
-        if (!visible || cam == null) return;
+        if (!visible || cam == null || (canvas != null && !canvas.enabled)) return;
         Vector3 camPos = cam.transform.position;
         for (int i = 0; i < hamletPanels.Count; i++) Place(hamletPanels[i], camPos);
         for (int i = 0; i < npcPanels.Count; i++) Place(npcPanels[i], camPos);
@@ -242,6 +254,7 @@ public class NPCDebugOverlay : MonoBehaviour
         }
         sb.Append("\n<color=#").Append(ColorUtility.ToHtmlStringRGB(mood.color)).Append('>').Append(mood.label).Append("</color>");
         sb.Append('\n').Append(r.DebugActionLabel());
+        AppendReputation(npc != null ? npc.npcName : null);
         if (needs != null && r.DebugNeedDriven && !string.IsNullOrEmpty(needs.LastInterruption))
             sb.Append("\n<size=80%><color=#D9A866>").Append(needs.LastInterruption).Append("</color></size>");
         AppendLastLog(npc != null ? npc.npcName : null);
@@ -252,6 +265,16 @@ public class NPCDebugOverlay : MonoBehaviour
         SetBar(p, 0, has ? s.satiety : -1f);
         SetBar(p, 1, has ? s.hydration : -1f);
         SetBar(p, 2, has ? s.energy : -1f);
+    }
+
+    /// <summary>« biais -8 · perçu +15 » when the NPC has a personal feeling toward the traveller.</summary>
+    void AppendReputation(string npcName)
+    {
+        float bias = HamletReputation.Bias(npcName);
+        if (Mathf.Abs(bias) < 0.5f) return;
+        float perceived = HamletReputation.Perceived(npcName);
+        sb.Append("\n<size=80%><color=#").Append(ColorUtility.ToHtmlStringRGB(ReputationGauge.ColorFor(HamletReputation.TierOf(perceived))))
+          .Append(">biais ").Append(bias.ToString("+0;-0")).Append(" · perçu ").Append(perceived.ToString("+0;-0;0")).Append("</color></size>");
     }
 
     void AppendLastLog(string npcName)
@@ -284,6 +307,15 @@ public class NPCDebugOverlay : MonoBehaviour
         sb.Append("\n<size=85%><color=#B4B4B4>Feu ")
           .Append(h.Lit == true ? "allumé" : h.Lit == false ? "éteint" : "?")
           .Append("</color></size>");
+        if (stores != null)
+        {
+            // The traveller's standing there (SPEC_reputation); the market reads the average.
+            float score = HamletReputation.Get(stores.ZoneId);
+            ReputationTier tier = HamletReputation.TierOf(score);
+            sb.Append("\n<size=85%>Rép. <color=#").Append(ColorUtility.ToHtmlStringRGB(ReputationGauge.ColorFor(tier))).Append('>')
+              .Append(score.ToString("+0.#;-0.#;0")).Append(' ').Append(HamletReputation.Label(tier)).Append("</color>")
+              .Append(HamletReputation.IsMarket(stores.ZoneId) ? " (moyenne)" : "").Append("</size>");
+        }
         p.text.SetText(sb);
 
         SetStoreBar(p, 0, stores, HamletResource.Food);

@@ -9,10 +9,14 @@ public struct MapPoint
 {
     public MapPointKind kind;
     public Vector3 position;
+    /// <summary>Quest points: the quest, so the world map can track it on click. Empty otherwise.</summary>
+    public string questId;
     /// <summary>Text shown next to the icon on the world map (may be empty).</summary>
     public string label;
     /// <summary>Tracked quest: drawn larger.</summary>
     public bool highlighted;
+    /// <summary>Hamlet: its zone key (HamletStores), for the reputation gauge. Empty otherwise.</summary>
+    public string zoneId;
 }
 
 /// <summary>
@@ -107,6 +111,7 @@ public static class MapPointCollector
                 position = position,
                 label = label,
                 highlighted = tracked != null && tracked.questId == quest.questId,
+                questId = quest.questId,
             });
         }
     }
@@ -194,7 +199,8 @@ public static class MapPointCollector
             Vector3 pos = hamlet.GatheringPoint;
             if (MapExploration.Explored(pos) < SeenThreshold) continue;
             string zone = string.IsNullOrEmpty(hamlet.ZoneId) ? "" : QuestZone.DisplayNameFor(hamlet.ZoneId);
-            into.Add(new MapPoint { kind = MapPointKind.Hamlet, position = pos, label = zone.Length > 0 ? "Hameau (" + zone + ")" : "Hameau" });
+            into.Add(new MapPoint { kind = MapPointKind.Hamlet, position = pos, label = zone.Length > 0 ? "Hameau (" + zone + ")" : "Hameau",
+                                    zoneId = HamletStores.KeyOf(hamlet) });
         }
 
         if (wreck == null && Time.unscaledTime >= nextWreckLookup)

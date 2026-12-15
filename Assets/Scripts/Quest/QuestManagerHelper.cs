@@ -151,6 +151,9 @@ public static class QuestManagerHelper
             }
         }
         
+        // Rustic look: a container picked from the item name, an engraved stone for INTERACT.
+        QuestObjectVisuals.Apply(obj, objectName, type);
+
         quest.spawnedObjects.Add(obj);
     }
     

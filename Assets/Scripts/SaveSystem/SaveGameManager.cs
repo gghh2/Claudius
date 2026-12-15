@@ -441,7 +441,8 @@ public class SaveGameManager : MonoBehaviour
                 {
                     itemName = item.itemName,
                     quantity = item.quantity,
-                    questId = item.questId
+                    questId = item.questId,
+                    readableContent = item.readableContent   // a note keeps its text (Lot C2 fix)
                 });
             }
         }
@@ -483,6 +484,9 @@ public class SaveGameManager : MonoBehaviour
         {
             data.weaponData = PlayerWeapon.Instance.GetSaveData();
         }
+
+        // Guided start (null when no thread ever ran: older saves unchanged)
+        data.guidedStartData = GuidedStartDirector.GetSaveData();
 
         // Conversations IA (mémoire cross-session)
         if (AIDialogueManager.Instance != null)
@@ -529,11 +533,24 @@ public class SaveGameManager : MonoBehaviour
         // Reserves des hameaux (vivres, bois, peaux, herbes)
         data.hamletStoresData = HamletStoresSaveData.Capture();
 
+        // Reputation du voyageur aupres des hameaux (SPEC_reputation)
+        data.reputationData = ReputationSaveData.Capture();
+
         // Chasses en cours et parts de gibier rapportees (lot 5 PNJ)
         data.huntsData = HamletHunts.CaptureSaveData();
 
+        // Menace nocturne : repit des hameaux, PNJ blesses (SPEC_menace_hameaux)
+        data.threatsData = HamletThreats.CaptureSaveData();
+
         // Rayons des boutiques et chargement des marchands itinerants
         data.shopStockData = ShopStockSaveData.Capture();
+
+        // Points de collecte vides et feux de camp du joueur (lots C1 / C2)
+        data.gatherNodesData = GatherNodes.Capture();
+        data.playerFiresData = PlayerCampfires.Capture();
+
+        // Stocks de poissons par plan d'eau, hamecon perdu (SPEC_peche)
+        data.fishStocksData = FishStocks.Capture();
 
         return data;
     }
@@ -736,7 +753,7 @@ public class SaveGameManager : MonoBehaviour
             
             foreach (var item in data.inventoryData.items)
             {
-                PlayerInventory.Instance.AddItem(item.itemName, item.quantity, item.questId);
+                PlayerInventory.Instance.AddItem(item.itemName, item.quantity, item.questId ?? "", item.readableContent);
             }
         }
         
@@ -777,6 +794,9 @@ public class SaveGameManager : MonoBehaviour
         {
             PlayerWeapon.Instance.LoadSaveData(data.weaponData);
         }
+
+        // Guided start (null: older save or unguided game -> no thread; a loaded game never starts one)
+        GuidedStartDirector.ApplySaveData(data.guidedStartData);
 
         // Conversations IA
         if (AIDialogueManager.Instance != null && data.conversationsData != null)
@@ -824,11 +844,24 @@ public class SaveGameManager : MonoBehaviour
         // Reserves des hameaux (null pour les anciennes sauvegardes : niveaux de nouvelle partie)
         HamletStoresSaveData.Apply(data.hamletStoresData);
 
+        // Reputation aupres des hameaux (anciennes sauvegardes : inconnu partout, 0)
+        ReputationSaveData.Apply(data.reputationData);
+
         // Chasses en cours a la sauvegarde : resolues et livrees une fois le monde revenu (null pour les anciennes saves)
         HamletHunts.ApplySaveData(data.huntsData);
 
+        // Menace nocturne (null pour les anciennes sauvegardes : aucun repit, aucun blesse)
+        HamletThreats.ApplySaveData(data.threatsData);
+
         // Rayons des boutiques (null pour les anciennes sauvegardes : premier reassort a l'ouverture)
         ShopStockSaveData.Apply(data.shopStockData);
+
+        // Points de collecte vides et feux du joueur (null pour les anciennes sauvegardes : tout plein, aucun feu)
+        GatherNodes.Apply(data.gatherNodesData);
+        PlayerCampfires.Apply(data.playerFiresData);
+
+        // Stocks de poissons (null pour les anciennes sauvegardes : tous les plans d'eau pleins)
+        FishStocks.Apply(data.fishStocksData);
     }
     
     /// <summary>
@@ -1281,10 +1314,17 @@ public class SaveData
     public EcosystemSaveData ecosystemData;
     public FaunaNotebookSaveData faunaNotebookData;
     public HamletStoresSaveData hamletStoresData;
+    public ReputationSaveData reputationData;
     public HuntSaveData huntsData;
+    public HamletThreatSaveData threatsData;
     public ShopStockSaveData shopStockData;
+    public GatherNodesSaveData gatherNodesData;
+    public PlayerFiresSaveData playerFiresData;
+    public FishStocksSaveData fishStocksData;
     public PlayerVitalsSaveData vitalsData;
     public WeaponSaveData weaponData;
+    /// <summary>Guided start (SPEC_debut_de_partie §5); null for older saves and unguided games.</summary>
+    public GuidedStartSaveData guidedStartData;
 }
 
 [System.Serializable]
@@ -1394,6 +1434,8 @@ public class ItemSaveInfo
     public string itemName;
     public int quantity;
     public string questId;
+    /// <summary>Text of a readable item (a note); null otherwise. Missing in saves before Lot C2.</summary>
+    public string readableContent;
 }
 
 [System.Serializable]

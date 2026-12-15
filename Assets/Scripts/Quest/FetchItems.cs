@@ -4,11 +4,14 @@ using System.Collections.Generic;
 /// What counts for a FETCH quest at turn-in. The objects the quest placed in the world carry its
 /// quest id (exact match, as before); a meat quest (object id containing « viande ») also takes the
 /// player's own meat, hunted and butchered (viande_crue_*, or grilled), of the species named in the
-/// quest if it names one. Quest-tagged items are used first.
+/// quest if it names one. Quest-tagged items are used first. Same for fish (SPEC_peche §4.3): an object
+/// id containing « poisson » (or a species word: galet, anguille, dos_vert...) takes the player's own
+/// raw or grilled fish, of the species named if it names one.
 /// </summary>
 public static class FetchItems
 {
     static readonly string[] MeatPrefixes = { ConsumableCatalog.RawMeatPrefix, ConsumableCatalog.CookedMeatPrefix };
+    static readonly string[] FishPrefixes = { FishCatalog.RawPrefix, FishCatalog.CookedPrefix };
 
     /// <summary>Items the player can hand in for this quest object.</summary>
     public static int Count(string objectName, string questId)
@@ -44,9 +47,12 @@ public static class FetchItems
     static List<InventoryItem> Substitutes(string objectName)
     {
         var list = new List<InventoryItem>();
-        if (!IsMeatObject(objectName) || PlayerInventory.Instance == null) return list;
-        string species = SpeciesWord(objectName);
-        foreach (string prefix in MeatPrefixes)
+        if (PlayerInventory.Instance == null) return list;
+        string fishSpecies = null;
+        bool fish = !IsMeatObject(objectName) && FishSpeciesOf(objectName, out fishSpecies);
+        if (!IsMeatObject(objectName) && !fish) return list;
+        string species = fish ? fishSpecies : SpeciesWord(objectName);
+        foreach (string prefix in fish ? FishPrefixes : MeatPrefixes)
             foreach (InventoryItem it in PlayerInventory.Instance.GetAllItems())
             {
                 if (it == null || it.quantity <= 0 || !string.IsNullOrEmpty(it.questId) || it.itemName == objectName) continue;
@@ -58,6 +64,21 @@ public static class FetchItems
     }
 
     static bool IsMeatObject(string objectName) => objectName.ToLowerInvariant().Contains("viande");
+
+    /// <summary>A fish quest object (« poisson », « 3_ecailles_cuivre_grillees »): true, with the species id it names (null: any).</summary>
+    static bool FishSpeciesOf(string objectName, out string speciesId)
+    {
+        speciesId = null;
+        List<string> tokens = ItemWords.Tokens(objectName);
+        foreach (FishSpecies s in FishCatalog.Species)
+        {
+            // Every word of the species (« ecaille » + « cuivre », « dos » + « vert »; « anguille » alone).
+            string[] words = s.id == "anguille_roseau" ? new[] { "anguille" }
+                           : s.id == FishCatalog.GreenBack ? new[] { "dos", "vert" } : ItemWords.Tokens(s.id).ToArray();
+            if (ItemWords.ContainsAll(tokens, words)) { speciesId = s.id; return true; }
+        }
+        return tokens.Contains("poisson");
+    }
 
     /// <summary>The hunted species a quest object names (« viande_de_raptor » -> « raptor »), or null for any.</summary>
     static string SpeciesWord(string objectName)

@@ -435,13 +435,32 @@ public class DevConsole : MonoBehaviour
 
         // hameaux : reserves des hameaux (liste ; set / fill / empty, voir HamletStoresConsole)
         commands["hameaux"] = a => Print(HamletStoresConsole.Run(a));
+        // reputation : ce que chaque hameau pense du voyageur ; set, +n (un vrai acte), pnj, log, reset (voir ReputationConsole)
+        commands["reputation"] = a => Print(ReputationConsole.Run(a));
 
         // boutique : rayons et prix d'une boutique ; « boutique <pnj|tous> reassort [jours] » (voir ShopStockConsole)
         commands["boutique"] = a => Print(ShopStockConsole.Run(a));
+        // craft : « craft list » (recettes, poste, ce qui manque) ; « craft <id> » fabrique tout de suite, poste ignoré (voir CraftConsole)
+        commands["craft"] = a => Print(CraftConsole.Run(a));
+        // peche : plans d'eau et stocks ; « peche set <eau|tous> <pct> », « peche donne <espece> [n] », « peche carte » (voir FishConsole)
+        commands["peche"] = a => Print(FishConsole.Run(a));
         // besoins : faim / soif / fatigue des PNJ (liste ; detail ; set, voir NPCNeedsConsole)
         commands["besoins"] = a => Print(NPCNeedsConsole.Run(a));
         // chasse : chasseurs des hameaux et leur etat ; chasse <hameau> : les envoie maintenant (HuntConsole)
         commands["chasse"] = a => Print(HuntConsole.Run(a));
+        // mentor : debut de partie guide (etat ; start ; stop ; fin ; <etape 0-8>), voir GuidedStartDirector
+        commands["mentor"] = a => Print(GuidedStartDirector.ConsoleRun(a));
+        // menace : raids nocturnes des predateurs sur les hameaux (HamletThreatConsole)
+        commands["menace"] = a => Print(HamletThreatConsole.Run(a));
+        // icones : ids connus dont l'icône vient d'un repli ; icones remplir : 1 de chaque dans le sac (IconCoverage)
+        commands["icones"] = a => Print(IconCoverage.Console(a));
+        // sang [gauche|droite|avant|arriere] [force] : éclaboussure de coup sans dégâts (SurvivalHUD / BloodScreenOverlay)
+        commands["sang"] = a => Print(SurvivalHUD.DebugHit(a.Length > 0 ? a[0] : null,
+            a.Length > 1 && float.TryParse(a[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) ? f : 25f));
+        // Se débloquer (BUG-20261214-194540): same as the pause menu entry.
+        commands["debloquer"] = _ => Print(PlayerUnstuck.TryUnstick() ?? "Débloqué.");
+        // Night trips home that failed and what became of them (BUG-20261214-195912, data for the NavMesh work).
+        commands["bloques"] = _ => Print(NightStrandStats.Report());
 
         commands["npcs"] = _ =>
         {

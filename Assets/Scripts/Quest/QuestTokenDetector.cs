@@ -13,7 +13,8 @@ public enum QuestType
     INTERACT,   // Interagir avec un objet
     ESCORT,     // Escorter quelqu'un
     TREASURE,   // Déterrer un trésor à un emplacement aléatoire
-    OBSERVE     // Observer une espèce animale (carnet de faune), cf. ObserveQuestRules
+    OBSERVE,    // Observer une espèce animale (carnet de faune), cf. ObserveQuestRules
+    GUIDED      // Début de partie guidé : mission scriptée du mentor (GuidedStartDirector), jamais émise par l'IA
 }
 
 [System.Serializable]
@@ -494,6 +495,16 @@ public class QuestTokenDetector : MonoBehaviour
             .GetZonesSupportingObjectType(token.objectType.Value)
             .Where(z => z != null).ToList();
 
+        // A FETCH asks for a walk: never a zone around the giver, whose spawn points can sit at his feet
+        // (BUG-20261215-143706: « ferrures » at La Forge, picked up 2 m from the forger). Kept only if no other zone.
+        if (token.questType == QuestType.FETCH && giverPos.HasValue)
+        {
+            List<QuestZone> far = candidates.Where(z => FlatDistance(z.transform.position, giverPos.Value) >= MinFetchZoneDistance).ToList();
+            if (far.Count > 0) candidates = far;
+            else if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
+                Debug.LogWarning($"[QUEST] FETCH : aucune zone à plus de {MinFetchZoneDistance:F0} m du donneur, zone proche gardée");
+        }
+
         QuestZone chosen = null;
         string reason = null;
 
@@ -581,6 +592,15 @@ public class QuestTokenDetector : MonoBehaviour
         return best;
     }
 
+    /// <summary>Minimum distance (m, flat) between a FETCH quest-giver and the zone where the items appear.</summary>
+    const float MinFetchZoneDistance = 80f;
+
+    static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        a.y = 0f; b.y = 0f;
+        return Vector3.Distance(a, b);
+    }
+
     static QuestZone ClosestZone(List<QuestZone> zones, Vector3? pos)
     {
         if (zones.Count == 0) return null;
@@ -635,7 +655,8 @@ public class QuestTokenDetector : MonoBehaviour
         switch (t.questType)
         {
             case QuestType.FETCH:
-                return $"Trouvez {t.quantity} {(display ? InflectFrenchNoun(obj, t.quantity) : obj)}{inZone}";
+                // Agreement in the stored description too (journal title: « Trouvez 1 ferrure », not « 1 ferrures »).
+                return $"Trouvez {t.quantity} {InflectFrenchNoun(display ? obj : obj?.Replace('_', ' '), t.quantity)}{inZone}";
             case QuestType.DELIVERY:
                 return $"Livrez {obj} à {target}{inZone}";
             case QuestType.EXPLORE:
@@ -653,6 +674,8 @@ public class QuestTokenDetector : MonoBehaviour
                 return $"Déterrez {obj} quelque part sur {planet}";
             case QuestType.OBSERVE:
                 return ObserveQuestRules.Sentence(t, display);
+            case QuestType.GUIDED:
+                return t.description ?? string.Empty; // scripted text (GuidedStartSteps)
             default:
                 return obj ?? target ?? zone ?? string.Empty;
         }

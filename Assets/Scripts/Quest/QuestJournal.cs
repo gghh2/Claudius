@@ -228,7 +228,7 @@ public class QuestJournal : MonoBehaviour
 
         // Rumeur : les PNJ alentours apprennent que le voyageur a accompli
         // une mission. À la prochaine convo, l'un d'eux peut le mentionner.
-        if (RumorPool.Instance != null)
+        if (RumorPool.Instance != null && quest.questType != QuestType.GUIDED) // a lesson is no news
         {
             string giver = TextFormatter.FormatName(quest.giverNPCName ?? "un mystérieux contact");
             RumorPool.Instance.AddRumor("quest_" + quest.questId,

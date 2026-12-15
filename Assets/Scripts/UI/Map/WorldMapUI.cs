@@ -34,12 +34,14 @@ public class WorldMapUI : MonoBehaviour
     const float FocusZoom = 4f;
     const float PulseDuration = 2.4f;   // three rings over the focused spot
     const float PulseCycles = 3f;
+    const float GaugeWidth = 90f, GaugeHeight = 7f;   // hamlet reputation, under the name
 
     class Entry
     {
         public RectTransform rect;
         public Image icon;
         public TextMeshProUGUI label;
+        public ReputationGauge gauge;   // hamlets only (SPEC_reputation)
     }
 
     WorldMapCapture capture;
@@ -60,6 +62,9 @@ public class WorldMapUI : MonoBehaviour
     TextMeshProUGUI questHeader;
     readonly List<Button> questRows = new List<Button>();
     readonly List<Vector3> questRowTargets = new List<Vector3>();
+    readonly List<string> questRowIds = new List<string>();
+    readonly List<MapMarkerHit> entryHits = new List<MapMarkerHit>();   // parallel to entries
+    string hoveredQuestId;
 
     readonly List<MapPoint> points = new List<MapPoint>();
     readonly List<Entry> entries = new List<Entry>();
@@ -342,23 +347,41 @@ public class WorldMapUI : MonoBehaviour
         for (int i = 0; i < points.Count; i++)
         {
             MapPoint point = points[i];
+            // Only the tracked quest is named on the map; the others on hover (F7 093329).
+            bool questPoint = point.kind == MapPointKind.Quest && !string.IsNullOrEmpty(point.questId);
+            bool hovered = questPoint && point.questId == hoveredQuestId;
+            if (point.kind == MapPointKind.Quest && !point.highlighted && !hovered) point.label = null;
             Entry e = EntryAt(i);
             e.rect.gameObject.SetActive(true);
             e.rect.anchoredPosition = WorldToContent(point.position);
             e.rect.localScale = new Vector3(inverse, inverse, 1f);
+            entryHits[i].questId = questPoint ? point.questId : null;
+            e.icon.raycastTarget = questPoint;
 
-            float size = MapIcons.SizeFor(point.kind, IconSize) * (point.highlighted ? 1.3f : 1f);
+            float size = MapIcons.SizeFor(point.kind, IconSize) * (point.highlighted ? 1.3f : hovered ? 1.2f : 1f);
             e.icon.sprite = MapIcons.SpriteFor(point.kind);
             e.icon.color = MapIcons.ColorFor(point.kind);
             e.icon.rectTransform.sizeDelta = new Vector2(size, size);
 
+            bool hamletRep = point.kind == MapPointKind.Hamlet && !string.IsNullOrEmpty(point.zoneId);
+            // A hamlet with its reputation gauge is always named (SPEC_reputation: gauge visible per hamlet).
             bool showLabel = !string.IsNullOrEmpty(point.label)
                 && (point.kind == MapPointKind.Place || point.kind == MapPointKind.Quest
-                    || point.kind == MapPointKind.Landmark || detailLabels);
+                    || point.kind == MapPointKind.Landmark || hamletRep || detailLabels);
             e.label.gameObject.SetActive(showLabel);
+            e.gauge.SetActive(hamletRep && showLabel);
             if (showLabel)
             {
                 e.label.text = point.label;
+                if (hamletRep)
+                {
+                    // The traveller's standing there: tier word after the name, gauge under it.
+                    float score = HamletReputation.Get(point.zoneId);
+                    ReputationTier tier = HamletReputation.TierOf(score);
+                    e.label.text = $"{point.label}  <size=80%><color=#{ColorUtility.ToHtmlStringRGB(ReputationGauge.ColorFor(tier))}>{HamletReputation.Label(tier)}</color></size>";
+                    e.gauge.Set(score);
+                    e.gauge.Root.anchoredPosition = new Vector2(size * 0.5f + 5f, -16f);
+                }
                 e.label.color = point.kind == MapPointKind.Quest ? UITheme.Current.accentQuest : UITheme.Current.textPrimary;
                 e.label.fontStyle = point.kind == MapPointKind.Place ? FontStyles.Bold : FontStyles.Normal;
                 e.label.rectTransform.anchoredPosition = new Vector2(size * 0.5f + 4f, 0f);
@@ -423,6 +446,10 @@ public class WorldMapUI : MonoBehaviour
             rect.sizeDelta = Vector2.zero;
 
             Image icon = MapIcons.Create(go.transform, "Icon", MapIcons.Circle, Color.white, IconSize);
+            MapMarkerHit hit = icon.gameObject.AddComponent<MapMarkerHit>();
+            hit.Clicked = h => TrackQuest(h.questId);
+            hit.Hovered = OnMarkerHovered;
+            entryHits.Add(hit);
 
             TextMeshProUGUI label = UITheme.Current.CreateText(go.transform, "Label", UITextRole.Small);
             label.fontSize = 15f;
@@ -435,7 +462,10 @@ public class WorldMapUI : MonoBehaviour
             lrt.pivot = new Vector2(0f, 0.5f);
             lrt.sizeDelta = new Vector2(320f, 22f);
 
-            entries.Add(new Entry { rect = rect, icon = icon, label = label });
+            ReputationGauge gauge = ReputationGauge.Create(go.transform, new Vector2(GaugeWidth, GaugeHeight));
+            gauge.SetActive(false);
+
+            entries.Add(new Entry { rect = rect, icon = icon, label = label, gauge = gauge });
         }
         return entries[index];
     }
@@ -450,6 +480,7 @@ public class WorldMapUI : MonoBehaviour
             : $"Animal (à moins de {MapPointCollector.FaunaRadius:0} m, {MapPointCollector.FaunaRadiusSource})";
 
         questRowTargets.Clear();
+        questRowIds.Clear();
         int shown = 0;
         foreach (MapPoint point in points)
         {
@@ -458,6 +489,9 @@ public class WorldMapUI : MonoBehaviour
             row.gameObject.SetActive(true);
             row.GetComponentInChildren<TMP_Text>(true).text = point.highlighted ? "> " + point.label : point.label;
             questRowTargets.Add(point.position);
+            questRowIds.Add(point.questId);
+            // Selected state: the tracked quest's row uses the primary button colour.
+            UITheme.Current.StyleButton(row, point.highlighted ? UIButtonKind.Primary : UIButtonKind.Secondary);
             shown++;
         }
         for (int i = shown; i < questRows.Count; i++) questRows[i].gameObject.SetActive(false);
@@ -468,6 +502,22 @@ public class WorldMapUI : MonoBehaviour
     {
         if (index < 0 || index >= questRowTargets.Count) return;
         CenterOn(questRowTargets[index]);
+        TrackQuest(questRowIds[index]);
+    }
+
+    /// <summary>Makes the quest the tracked one (journal, compass, HUD marker) and redraws the map.</summary>
+    void TrackQuest(string questId)
+    {
+        QuestJournal journal = QuestJournal.Instance;
+        if (string.IsNullOrEmpty(questId) || journal == null || journal.IsQuestTracked(questId)) return;
+        journal.SetTrackedQuest(questId);
+        RefreshPoints();
+    }
+
+    void OnMarkerHovered(MapMarkerHit hit, bool entered)
+    {
+        if (entered) hoveredQuestId = hit.questId;
+        else if (hoveredQuestId == hit.questId) hoveredQuestId = null;
     }
 
     // ===== Construction =====
@@ -583,6 +633,7 @@ public class WorldMapUI : MonoBehaviour
         LegendRow(legend, ref y, MapIcons.Arrow, MapIcons.PlayerColor, "Vous");
         LegendRow(legend, ref y, MapIcons.Diamond, MapIcons.ColorFor(MapPointKind.Place), "Lieu découvert");
         LegendRow(legend, ref y, MapIcons.House, MapIcons.ColorFor(MapPointKind.Hamlet), "Hameau");
+        ReputationLegendRow(legend, ref y);
         LegendRow(legend, ref y, MapIcons.Cross, MapIcons.ColorFor(MapPointKind.Landmark), "Point d'intérêt");
         LegendRow(legend, ref y, MapIcons.Target, MapIcons.ColorFor(MapPointKind.Quest), "Objectif de quête");
         npcLegend = LegendRow(legend, ref y, MapIcons.Circle, MapIcons.ColorFor(MapPointKind.Npc), "PNJ");
@@ -612,7 +663,7 @@ public class WorldMapUI : MonoBehaviour
         TextMeshProUGUI help = theme.CreateText(legend, "Help", UITextRole.Small);
         help.textWrappingMode = TextWrappingModes.Normal;
         help.alignment = TextAlignmentOptions.BottomLeft;
-        help.text = "Zones sombres : inexplorées\nMolette : zoom\nClic gauche + glisser : déplacer\nEspace : recentrer sur vous\nClic sur une quête : la montrer\nM ou Échap : fermer";
+        help.text = "Zones sombres : inexplorées\nMolette : zoom\nClic gauche + glisser : déplacer\nEspace : recentrer sur vous\nClic sur une quête : la suivre\nM ou Échap : fermer";
         RectTransform hrt = help.rectTransform;
         hrt.anchorMin = new Vector2(0f, 0f);
         hrt.anchorMax = new Vector2(1f, 0f);
@@ -631,6 +682,19 @@ public class WorldMapUI : MonoBehaviour
         Anchor(label.rectTransform, new Vector2(0f, 1f), new Vector2(46f, y), new Vector2(LegendWidth - 70f, 24f), new Vector2(0f, 0.5f));
         y -= 34f;
         return label;
+    }
+
+    /// <summary>A sample gauge (half liked) and what it means.</summary>
+    void ReputationLegendRow(RectTransform parent, ref float y)
+    {
+        ReputationGauge sample = ReputationGauge.Create(parent, new Vector2(24f, GaugeHeight));
+        Anchor(sample.Root, new Vector2(0f, 1f), new Vector2(16f, y), new Vector2(24f, GaugeHeight), new Vector2(0f, 0.5f));
+        sample.Set(HamletReputation.MaxScore * 0.8f);
+        TextMeshProUGUI label = UITheme.Current.CreateText(parent, "Text", UITextRole.Body);
+        label.fontSize = UITheme.Current.smallSize + 1f;
+        label.text = "Votre réputation au hameau";
+        Anchor(label.rectTransform, new Vector2(0f, 1f), new Vector2(46f, y), new Vector2(LegendWidth - 70f, 24f), new Vector2(0f, 0.5f));
+        y -= 34f;
     }
 
     static Image NewImage(string name, Transform parent, Color color)

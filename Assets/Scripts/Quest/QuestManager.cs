@@ -146,6 +146,13 @@ public class QuestManager : MonoBehaviour
     /// </summary>
     public bool CreateQuestFromToken(QuestToken token, string giverNPCName)
     {
+        // Guided start: the mentor gives only her scripted missions while the thread runs (SPEC_debut_de_partie §7).
+        if (GuidedStartDirector.BlocksQuestFrom(giverNPCName, token))
+        {
+            Debug.LogWarning($"[QUEST] Quête refusée : {giverNPCName} est le mentor du début guidé (missions scriptées seulement).");
+            return false;
+        }
+
         // Deduplication guard for NEW quests only (the 3-argument overload is
         // the save reload path: it restores what was saved, as is).
         ActiveQuest duplicate = FindEquivalentActiveQuest(token, giverNPCName);
@@ -248,6 +255,8 @@ public class QuestManager : MonoBehaviour
                 return CreateTreasureQuest(quest);
             case QuestType.OBSERVE:
                 return CreateObserveQuest(quest);
+            case QuestType.GUIDED:
+                return true; // scripted mission: nothing to spawn, progress set by GuidedStartDirector
             default:
                 Debug.LogError($"Type de quête non supporté: {quest.questData.questType}");
                 return false;
@@ -595,6 +604,15 @@ public class QuestManager : MonoBehaviour
     #endregion
     
     #region Quest Events
+
+    /// <summary>GUIDED missions: progress computed by GuidedStartDirector (journal and marker follow).</summary>
+    public void SetGuidedProgress(string questId, int progress)
+    {
+        ActiveQuest quest = GetActiveQuest(questId);
+        if (quest == null || quest.questData.questType != QuestType.GUIDED) return;
+        quest.currentProgress = Mathf.Clamp(progress, 0, quest.questData.quantity);
+        if (QuestJournal.Instance != null) QuestJournal.Instance.UpdateQuestProgress(questId, quest.currentProgress);
+    }
     
     /// <summary>
     /// Appelé quand un objet de quête est collecté

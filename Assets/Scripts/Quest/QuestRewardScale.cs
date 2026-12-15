@@ -15,6 +15,8 @@ public static class QuestRewardScale
     public const int ESCORT = 100;
     public const int TREASURE = 200;
     public const int OBSERVE = 70;
+    /// <summary>Each step of the guided start (modest: the final gift is the mentor's spear).</summary>
+    public const int GUIDED = 20;
 
     // Primes du carnet de faune (versées une seule fois : le carnet sait déjà
     // ce qui est noté). Pas de prime pour un nouveau lieu ni une meilleure esquisse.
@@ -40,6 +42,7 @@ public static class QuestRewardScale
             case QuestType.ESCORT:   return ESCORT;
             case QuestType.TREASURE: return TREASURE;
             case QuestType.OBSERVE:  return OBSERVE;
+            case QuestType.GUIDED:   return GUIDED;
             default:                 return 0;
         }
     }

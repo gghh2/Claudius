@@ -1,0 +1,102 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb4cdbb44435d46468ad1d0a7af9bf54, type: 3}
+  m_Name: QuestVisualProps
+  m_EditorClassIdentifier: Assembly-CSharp::QuestVisualProps
+  containers:
+  - id: bouteille
+    keywords:
+    - bouteille
+    - fiole
+    - flacon
+    - gourde
+    - potion
+    - elixir
+    - vin
+    - liqueur
+    - alcool
+    - sirop
+    - tisane
+    - remede
+    - antidote
+    - teinture
+    - eau
+    prefabs:
+    - {fileID: 4267850862401192781, guid: 98544835f7f663f4892dd21fcbc54d2b, type: 3}
+    - {fileID: 9025266746716127810, guid: ee0416f37c98cb34b9245101162b877c, type: 3}
+    height: 0.32
+    randomYaw: 1
+  - id: coffre
+    keywords:
+    - coffre
+    - malle
+    - cassette
+    - ecrin
+    - tresor
+    - bijou
+    - chest
+    - trunk
+    prefabs:
+    - {fileID: 5465100744814026640, guid: c304d7a744915cd49be029a763770a71, type: 3}
+    - {fileID: 1223915382249154, guid: 81547a1c6ddfb884faaba7a16ef56f57, type: 3}
+    - {fileID: 1947777762874622864, guid: 212cb302bd5277c41bfa01d5e372ab14, type: 3}
+    height: 0.55
+    randomYaw: 1
+  - id: caisse
+    keywords:
+    - caisse
+    - cageot
+    - boite
+    - cargaison
+    - marchandise
+    - outil
+    - clou
+    - crate
+    - box
+    prefabs:
+    - {fileID: 1519524666773970, guid: e161b7c24a4b90e42ab7026e6b4dddaf, type: 3}
+    - {fileID: 1947777762874622864, guid: 212cb302bd5277c41bfa01d5e372ab14, type: 3}
+    height: 0.55
+    randomYaw: 1
+  - id: pot
+    keywords:
+    - pot
+    - jarre
+    - cruche
+    - vase
+    - urne
+    - amphore
+    - miel
+    - huile
+    - onguent
+    - baume
+    - graisse
+    prefabs:
+    - {fileID: 7206677315948871331, guid: c270d7f2ae02c8546b99c315772f1ea0, type: 3}
+    - {fileID: 3389863309061342303, guid: 284c2eae627374b48869e471711b77fe, type: 3}
+    - {fileID: 9025266746716127810, guid: ee0416f37c98cb34b9245101162b877c, type: 3}
+    height: 0.5
+    randomYaw: 1
+  defaultItem:
+    id: sac
+    keywords: []
+    prefabs: []
+    height: 0.45
+    randomYaw: 1
+  inscription:
+    id: inscription
+    keywords: []
+    prefabs:
+    - {fileID: 5218104908808476191, guid: 6ba9fa78c2b128d4ca9d3c9b559ceb51, type: 3}
+    - {fileID: 6480214980320414649, guid: 4f41f455549c76d46857dd4931d656c0, type: 3}
+    height: 1.3
+    randomYaw: 1

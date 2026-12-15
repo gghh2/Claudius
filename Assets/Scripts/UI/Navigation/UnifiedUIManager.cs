@@ -265,6 +265,10 @@ public class UnifiedUIManager : MonoBehaviour
             return;
         }
         
+        // A reading page (ReaderPanel) is modal over the panel that opened it: it takes Échap and the
+        // shortcuts, so the inventory behind does not close or react with it.
+        if (ReaderPanel.OwnsEscape) return;
+
         // Handle ESCAPE key for navigation
         if (Input.GetKeyDown(KeyCode.Escape))
         {
@@ -699,4 +703,5 @@ public static class UnifiedUIPanelNames
     public const string WorldMap = "WorldMap";
     public const string TimeSkip = "TimeSkip";     // TimeSkipPanel chooser (H)
     public const string TimeLapse = "TimeLapse";   // TimeSkipPanel overlay while the hours go by
+    public const string Craft = "Craft";           // CraftPanel (P)
 }

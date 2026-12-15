@@ -33,7 +33,8 @@ public static class UIInputUtils
         var es = EventSystem.current;
         if (es == null) return false;
         var go = es.currentSelectedGameObject;
-        if (go == null) return false;
+        // A field left selected in a closed panel (dialogue closed by code) is not typing.
+        if (go == null || !go.activeInHierarchy) return false;
         return go.GetComponent<TMP_InputField>() != null
             || go.GetComponent<InputField>() != null;
     }

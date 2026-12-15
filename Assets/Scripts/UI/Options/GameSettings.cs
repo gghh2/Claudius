@@ -93,6 +93,19 @@ public static class GameSettings
         set { PlayerPrefs.SetInt(ShowCompassKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
+    // ---- NPC chatter
+
+    /// <summary>
+    /// How NPCs talking to each other near the player get their lines (speech bubbles):
+    /// Auto = AI with the local model, templates with the paid cloud model.
+    /// Resolved by <see cref="NPCChatterSettings.UseAI"/>.
+    /// </summary>
+    public static NPCChatterMode NpcChatter
+    {
+        get => (NPCChatterMode)PlayerPrefs.GetInt(NPCChatterSettings.ModeKey, (int)NPCChatterMode.Auto);
+        set { PlayerPrefs.SetInt(NPCChatterSettings.ModeKey, (int)value); PlayerPrefs.Save(); }
+    }
+
     // ---- Debug
 
     public const string DebugFaunaKey = "Debug.ShowFauna";

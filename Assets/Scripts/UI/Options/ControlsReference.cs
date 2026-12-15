@@ -80,7 +80,8 @@ public static class ControlsReference
         B(Category.Interaction, "Arc : bander puis tirer ; lance : lancer", "Maintenir puis relâcher le clic gauche"),
         B(Category.Interaction, "Ramasser une flèche / la lance", K(KeyCode.E)),
         B(Category.Interaction, "Dépecer une carcasse / griller la viande au feu (maintenir)", K(KeyCode.E)),
-        B(Category.Interaction, "Jumelles (maintenir)", K(KeyCode.G)),
+        // FaunaObservationTracker, Binoculars (same key: the binoculars zoom while observing)
+        B(Category.Interaction, "Observer la faune (maintenir ; avec les jumelles : vue rapprochée)", K(KeyCode.O)),
         B(Category.Interaction, "Identifier la faune (guide du naturaliste)", K(KeyCode.N)),
         B(Category.Interaction, "Dialogue : envoyer", K(KeyCode.Return)),
         B(Category.Interaction, "Dialogue : compléter la suggestion", K(KeyCode.Tab)),
@@ -93,6 +94,7 @@ public static class ControlsReference
         B(Category.Interface, "Journal de missions", K(KeyCode.J)),
         B(Category.Interface, "Journal d'aventure", K(KeyCode.L)),
         B(Category.Interface, "Carnet de faune", K(KeyCode.K)),
+        B(Category.Interface, "Fabriquer (aussi : onglet de l'inventaire)", K(KeyCode.P)),
         B(Category.Interface, "Passer le temps : attendre / dormir", K(KeyCode.H)),
         B(Category.Interface, "Passer le temps : durée / valider", "Flèches gauche droite, molette / " + K(KeyCode.Return)),
         B(Category.Interface, "Carnet de faune : tourner les pages", "Flèche gauche / droite"),

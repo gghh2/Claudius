@@ -304,7 +304,7 @@ public class DialogueUI : MonoBehaviour
             npcNameText.textWrappingMode = TextWrappingModes.NoWrap;
             npcNameText.overflowMode = TextOverflowModes.Ellipsis;
             UIThemeApplier.Place(npcNameText.rectTransform, top, topRight, new Vector2(0f, 1f),
-                new Vector2(ThemePadding, -14f), new Vector2(-(ThemePadding + 330f), HeaderButtonHeight));
+                new Vector2(ThemePadding, -14f), new Vector2(-(ThemePadding + 450f), HeaderButtonHeight));
         }
         if (closeButton != null)
         {
@@ -331,7 +331,7 @@ public class DialogueUI : MonoBehaviour
             }
             // Same band as the header buttons: showing it never resizes the text area.
             UIThemeApplier.Place((RectTransform)loadingIndicator.transform, topRight, topRight, topRight,
-                new Vector2(-190f, -14f), new Vector2(136f, HeaderButtonHeight));
+                new Vector2(-308f, -14f), new Vector2(130f, HeaderButtonHeight));
         }
 
         // Reply text (moved into the scroll viewport by SetupScrollableText).
@@ -599,6 +599,9 @@ public class DialogueUI : MonoBehaviour
 
         // Affiche le bouton historique si on a déjà parlé à ce NPC
         UpdateHistoryButtonVisibility();
+        currentShop = FindShopOf(currentNPC);
+        UpdateShopButton();
+        UpdateHealButton();
         
         // Active les éléments d'interface
         SetAIElementsVisibility(true);
@@ -658,6 +661,8 @@ public class DialogueUI : MonoBehaviour
         SetQuestButtonsVisibility(false);
         if (deliverButton != null) deliverButton.gameObject.SetActive(false);
         if (historyButton != null) historyButton.gameObject.SetActive(false);
+        if (shopButton != null) shopButton.gameObject.SetActive(false);
+        if (healButton != null) healButton.gameObject.SetActive(false);
     }
     
     void SetAIElementsVisibility(bool visible)
@@ -718,6 +723,8 @@ public class DialogueUI : MonoBehaviour
         // NPC's history: the button must appear during the first conversation,
         // not only when the player talks to the NPC again.
         UpdateHistoryButtonVisibility();
+        UpdateShopButton();
+        UpdateHealButton();
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log($"[UI] Texte affiché: {coloredText}");
     }
@@ -1116,12 +1123,84 @@ public class DialogueUI : MonoBehaviour
         if (currentNPC == null) return "Merci !";
         
         string formattedNPCName = TextFormatter.FormatName(currentNPC.name);
-        string formattedObjectName = TextFormatter.FormatName(pendingFetchObjectName);
-        
+        // Common noun, lower case and agreed with the quantity; no article (the gender of an AI-made item is unknown).
+        int quantity = Mathf.Max(1, pendingFetchQuantity);
+        string item = QuestTokenDetector.InflectFrenchNoun(TextFormatter.FormatName(pendingFetchObjectName).ToLowerInvariant(), quantity);
+
         // L'IA devrait gérer ces messages, mais on garde un fallback minimal
-        return $"{formattedNPCName}: Excellent ! Vous avez récupéré tous les {formattedObjectName}. Merci !";
+        return $"{formattedNPCName}: Excellent ! C'est exactement ce qu'il me fallait : {quantity} {item}. Merci !";
     }
     
+    // ───────── « Soigner »: a villager bitten in a night raid, dressed with a bandage (NPCInjuries) ─────────
+
+    Button healButton;
+
+    /// <summary>« Soigner » left of « Boutique » / « Historique » while the NPC is wounded and not dressed yet.</summary>
+    void UpdateHealButton()
+    {
+        bool show = currentNPC != null && NPCInjuries.NeedsBandage(currentNPC.name);
+        if (!show)
+        {
+            if (healButton != null) healButton.gameObject.SetActive(false);
+            return;
+        }
+        if (healButton == null)
+        {
+            Transform header = historyButton != null ? historyButton.transform.parent
+                             : closeButton != null ? closeButton.transform.parent : dialoguePanel.transform;
+            healButton = UITheme.Current.CreateButton(header, "Soigner", UIButtonKind.Secondary);
+            healButton.name = "HealButton";
+            healButton.onClick.AddListener(() =>
+            {
+                if (currentNPC != null && NPCInjuries.BandageByPlayer(currentNPC.name)) UpdateHealButton();
+            });
+        }
+        bool historyShown = historyButton != null && historyButton.gameObject.activeSelf;
+        bool shopShown = shopButton != null && shopButton.gameObject.activeSelf;
+        float right = (historyShown ? -190f : -62f) - (shopShown ? 128f : 0f);
+        Vector2 topRight = Vector2.one;
+        UIThemeApplier.Place((RectTransform)healButton.transform, topRight, topRight, topRight,
+            new Vector2(right, -14f), new Vector2(110f, HeaderButtonHeight));
+        healButton.gameObject.SetActive(true);
+    }
+
+    // ───────── « Boutique » tab: an NPC with a shop opens it from the dialogue header ─────────
+
+    Button shopButton;
+    Shop currentShop;
+
+    static Shop FindShopOf(NPCData npc)
+    {
+        if (npc == null || string.IsNullOrEmpty(npc.name)) return null;
+        foreach (NPC n in FindObjectsByType<NPC>(FindObjectsSortMode.None))
+            if (n.npcName == npc.name) return n.GetComponent<Shop>();
+        return null;
+    }
+
+    /// <summary>« Boutique » left of « Historique » (or in its place when hidden) while the NPC sells something.</summary>
+    void UpdateShopButton()
+    {
+        bool has = currentShop != null && currentShop.catalog != null && currentShop.catalog.Count > 0;
+        if (!has)
+        {
+            if (shopButton != null) shopButton.gameObject.SetActive(false);
+            return;
+        }
+        if (shopButton == null)
+        {
+            Transform header = historyButton != null ? historyButton.transform.parent
+                             : closeButton != null ? closeButton.transform.parent : dialoguePanel.transform;
+            shopButton = UITheme.Current.CreateButton(header, "Boutique", UIButtonKind.Secondary);
+            shopButton.name = "ShopButton";
+            shopButton.onClick.AddListener(() => { if (currentShop != null) ShopUI.Open(currentShop); });
+        }
+        bool historyShown = historyButton != null && historyButton.gameObject.activeSelf;
+        Vector2 topRight = Vector2.one;
+        UIThemeApplier.Place((RectTransform)shopButton.transform, topRight, topRight, topRight,
+            new Vector2(historyShown ? -190f : -62f, -14f), new Vector2(110f, HeaderButtonHeight));
+        shopButton.gameObject.SetActive(true);
+    }
+
     void UpdateHistoryButtonVisibility()
     {
         if (historyButton != null && AIDialogueManager.Instance != null && currentNPC != null)

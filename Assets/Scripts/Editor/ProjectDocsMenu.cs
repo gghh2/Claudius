@@ -15,6 +15,9 @@ public static class ProjectDocsMenu
     [MenuItem(MenuRoot + "Images et icônes à générer (ChatGPT)", priority = 2)]
     private static void OpenImageRequests() => OpenDoc("reference/IMAGE_REQUESTS.md");
 
+    [MenuItem(MenuRoot + "Modèles 3D à trouver (Sketchfab)", priority = 3)]
+    private static void OpenModelRequests() => OpenDoc("reference/MODEL_REQUESTS.md");
+
     [MenuItem(MenuRoot + "Bugs (F7)", priority = 20)]
     private static void OpenBugs() => OpenDoc("BUGS.md");
 

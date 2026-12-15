@@ -8,15 +8,18 @@ using UnityEngine.UI;
 /// the quest journal. The panel comes from the Game scene (registered in
 /// UnifiedUIManager as Inventory); its legacy content is hidden and the screen
 /// is rebuilt at runtime inside it:
-/// - header: title, summary, credits balance, close;
+/// - header: title, « Sac » / « Fabriquer » tabs, summary, credits balance, close;
 /// - left: two grids of icon cells, « Sac » (carried items, quantity in the corner)
 ///   then « Équipement » (owned tools and weapons); hovering a cell shows a tooltip
 ///   (name, description, characteristics), clicking selects it;
 /// - right: the selected entry (icon, category, name, quantity, description,
 ///   characteristics, linked mission, excerpt of a readable item + « Lire » /
 ///   « Consommer »).
+/// - « Fabriquer » tab: the craft screen (<see cref="CraftView"/>, same as the P panel) in place of
+///   the grids and the pane. The inventory always opens on « Sac ».
 /// Presentation only: data comes from <see cref="PlayerInventory"/> and
-/// <see cref="PlayerEquipment"/>.
+/// <see cref="PlayerEquipment"/>. The grid and the detail pane are shared with the shop
+/// (<see cref="ItemGridView"/>, <see cref="ItemDetailPane"/>).
 /// </summary>
 public class InventoryUI : MonoBehaviour
 {
@@ -45,10 +48,6 @@ public class InventoryUI : MonoBehaviour
     const float HeaderHeight = 92f;
     const float FooterHeight = 52f;
     const float ListWidth = 480f;
-    const float CellSize = 84f;
-    const float CellGap = 8f;
-    const float CellIcon = 52f;
-    const float InfoLabelWidth = 130f;
 
     /// <summary>One cell: a carried item or an owned piece of equipment.</summary>
     class Entry
@@ -63,14 +62,12 @@ public class InventoryUI : MonoBehaviour
         public string Key => (equip != null ? "eq:" : "it:") + id;
     }
 
-    // Built cells, to update the selection in place (a click must not rebuild the grid).
-    class CellView
-    {
-        public Entry entry;
-        public Button button;
-        public Outline outline;
-    }
-    readonly List<CellView> cells = new List<CellView>();
+    ItemGridView grid;
+    ItemDetailPane details;
+    CraftView craftView;
+    bool craftTab;
+    Button bagTabButton;
+    Button craftTabButton;
 
     RectTransform listContent;
     ScrollRect listScroll;
@@ -78,28 +75,9 @@ public class InventoryUI : MonoBehaviour
     TextMeshProUGUI headerCredits;
     ItemTooltip tooltip;
 
-    // Detail pane
-    GameObject detailRoot;
-    TextMeshProUGUI detailEmpty;
-    TextMeshProUGUI detailCategory;
-    GameObject detailIconRow;
-    Image detailIcon;
-    TextMeshProUGUI detailName;
-    GameObject quantityRow;
-    TextMeshProUGUI detailQuantity;
-    TextMeshProUGUI detailDescription;
-    TextMeshProUGUI detailSpecs;
-    GameObject questRow;
-    TextMeshProUGUI detailQuest;
-    GameObject excerptBlock;
-    TextMeshProUGUI detailExcerpt;
-    Button readButton;
-    Button consumeButton;
-
     bool built;
     bool isOpen;
     bool wasPanelActive;
-    string selectedKey;
     bool equipmentSubscribed;
 
     #region Unity Lifecycle
@@ -134,6 +112,7 @@ public class InventoryUI : MonoBehaviour
             PlayerInventory.Instance.OnItemsChanged -= OnInventoryChanged;
         if (equipmentSubscribed && PlayerEquipment.Instance != null)
             PlayerEquipment.Instance.OnEquipmentChanged -= OnEquipmentChanged;
+        if (craftView != null) craftView.Release();
         if (Instance == this) Instance = null;
     }
 
@@ -146,14 +125,16 @@ public class InventoryUI : MonoBehaviour
         if (active && !wasPanelActive)
         {
             isOpen = true;
-            Refresh();
+            ShowTab(false);
         }
         else if (!active && wasPanelActive)
         {
             isOpen = false;
+            if (craftView != null) craftView.SetVisible(false);
             if (tooltip != null) tooltip.Hide();
         }
         wasPanelActive = active;
+        if (isOpen && craftTab && craftView != null) craftView.Tick();
     }
 
     #endregion
@@ -218,15 +199,7 @@ public class InventoryUI : MonoBehaviour
         }
         SubscribeEquipment();
 
-        // Out of the layout at once: Destroy waits for the end of the frame, and the
-        // old cells would push the new ones down for one frame (a flash).
-        foreach (Transform child in listContent)
-        {
-            child.gameObject.SetActive(false);
-            Destroy(child.gameObject);
-        }
-        cells.Clear();
-        if (tooltip != null) tooltip.Hide();
+        grid.Clear();
 
         List<Entry> items = CollectItems();
         List<Entry> equipment = CollectEquipment();
@@ -235,28 +208,72 @@ public class InventoryUI : MonoBehaviour
         foreach (Entry e in items) units += e.Quantity;
         var parts = new List<string>();
         if (items.Count > 0)
-            parts.Add($"{items.Count} objet{(items.Count > 1 ? "s" : "")}  ·  {units} unité{(units > 1 ? "s" : "")}");
+            parts.Add($"{items.Count} objet{(items.Count > 1 ? "s" : "")} ({units})");
         if (equipment.Count > 0)
-            parts.Add($"{equipment.Count} équipement{(equipment.Count > 1 ? "s" : "")}");
-        summaryText.text = string.Join("   ·   ", parts);
+            parts.Add($"{equipment.Count} équip.");
+        summaryText.text = string.Join("  ·  ", parts);
+        if (craftTab) UpdateCraftSummary();
 
-        Entry selected = Find(items, selectedKey) ?? Find(equipment, selectedKey);
+        Entry selected = Find(items, grid.SelectedKey) ?? Find(equipment, grid.SelectedKey);
         if (selected == null) selected = items.Count > 0 ? items[0] : equipment.Count > 0 ? equipment[0] : null;
-        selectedKey = selected != null ? selected.Key : null;
+        grid.SelectedKey = selected != null ? selected.Key : null;
 
-        BuildSectionTitle("Sac");
+        grid.SectionTitle("Sac");
         if (items.Count == 0)
-            BuildEmptyLine("Votre sac est vide. Les objets ramassés, achetés ou confiés pour une mission apparaîtront ici.");
+            grid.EmptyLine("Votre sac est vide. Les objets ramassés, achetés ou confiés pour une mission apparaîtront ici.");
         else
-            BuildGrid("SacGrid", items);
+            grid.Grid("SacGrid", Cells(items));
 
         if (equipment.Count > 0)
         {
-            BuildSectionTitle("Équipement");
-            BuildGrid("EquipmentGrid", equipment);
+            grid.SectionTitle("Équipement");
+            grid.Grid("EquipmentGrid", Cells(equipment));
         }
 
         ShowDetails(selected);
+    }
+
+    /// <summary>« Sac » (grids and pane) or « Fabriquer » (<see cref="CraftView"/>).</summary>
+    void ShowTab(bool craft)
+    {
+        EnsureBuilt();
+        if (!built) return;
+        craftTab = craft;
+        if (tooltip != null) tooltip.Hide();
+        listScroll.gameObject.SetActive(!craft);
+        details.Pane.SetActive(!craft);
+        UIThemeApplier.Button(bagTabButton, craft ? UIButtonKind.Secondary : UIButtonKind.Primary, "Sac");
+        UIThemeApplier.Button(craftTabButton, craft ? UIButtonKind.Primary : UIButtonKind.Secondary, "Fabriquer");
+        if (craftView != null) craftView.SetVisible(craft);
+        Refresh();
+    }
+
+    void UpdateCraftSummary()
+    {
+        if (craftView == null || summaryText == null) return;
+        summaryText.text = craftView.Summary;
+    }
+
+    static List<ItemCellData> Cells(List<Entry> entries)
+    {
+        var list = new List<ItemCellData>(entries.Count);
+        foreach (Entry e in entries)
+        {
+            Entry captured = e;
+            list.Add(new ItemCellData
+            {
+                key = e.Key,
+                id = e.id,
+                name = e.name,
+                icon = EntryIcon(e),
+                accent = EntryAccent(e),
+                bottomRight = e.item != null && e.Quantity > 1 ? "×" + e.Quantity : null,
+                category = CategoryLabel(e),
+                tooltipBody = () => TooltipBody(captured),
+                payload = e,
+            });
+        }
+        return list;
     }
 
     static List<Entry> CollectItems()
@@ -296,186 +313,33 @@ public class InventoryUI : MonoBehaviour
         return null;
     }
 
-    // Only the cells' look and the detail pane change: no rebuild, no flicker.
-    void Select(Entry entry)
-    {
-        selectedKey = entry.Key;
-        foreach (CellView view in cells) ApplySelection(view);
-        ShowDetails(entry);
-    }
-
-    void ApplySelection(CellView view)
-    {
-        var theme = UITheme.Current;
-        bool selected = view.entry.Key == selectedKey;
-        Color baseColor = selected ? Shade(theme.cardColor, 2.1f, 1f) : theme.cardColor;
-        var colors = view.button.colors;
-        colors.normalColor = baseColor;
-        colors.highlightedColor = Shade(baseColor, 1.45f, 1f);
-        colors.selectedColor = baseColor;
-        colors.pressedColor = Shade(baseColor, 0.85f, 1f);
-        view.button.colors = colors;
-
-        if (selected && view.outline == null)
-        {
-            Color accent = EntryAccent(view.entry);
-            view.outline = view.button.gameObject.AddComponent<Outline>();
-            view.outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.9f);
-            view.outline.effectDistance = new Vector2(1.5f, -1.5f);
-        }
-        if (view.outline != null) view.outline.enabled = selected;
-    }
-
-    void BuildSectionTitle(string text)
-    {
-        var t = UITheme.Current.CreateText(listContent, "Section_" + text, UITextRole.Label);
-        t.text = text;
-        t.alignment = TextAlignmentOptions.BottomLeft;
-        t.margin = new Vector4(2f, 0f, 0f, 2f);
-        AddHeight(t.gameObject, 28f);
-    }
-
-    void BuildEmptyLine(string message)
-    {
-        var t = UITheme.Current.CreateText(listContent, "Empty", UITextRole.Muted);
-        t.text = message;
-        t.textWrappingMode = TextWrappingModes.Normal;
-        t.alignment = TextAlignmentOptions.TopLeft;
-        t.margin = new Vector4(4f, 8f, 4f, 0f);
-        AddHeight(t.gameObject, 80f);
-    }
-
-    void BuildGrid(string name, List<Entry> entries)
-    {
-        var gridGO = new GameObject(name, typeof(RectTransform));
-        gridGO.transform.SetParent(listContent, false);
-        var grid = gridGO.AddComponent<GridLayoutGroup>();
-        grid.cellSize = new Vector2(CellSize, CellSize);
-        grid.spacing = new Vector2(CellGap, CellGap);
-        grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
-        grid.startAxis = GridLayoutGroup.Axis.Horizontal;
-        grid.childAlignment = TextAnchor.UpperLeft;
-        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        grid.constraintCount = Mathf.Max(1, Mathf.FloorToInt((ListWidth - 12f + CellGap) / (CellSize + CellGap)));
-        foreach (Entry e in entries) BuildCell(gridGO.transform, e);
-    }
-
-    void BuildCell(Transform parent, Entry entry)
-    {
-        var theme = UITheme.Current;
-        Color accent = EntryAccent(entry);
-
-        var cell = new GameObject("Cell_" + entry.id, typeof(RectTransform));
-        cell.transform.SetParent(parent, false);
-        var bg = cell.AddComponent<Image>();
-        UIThemeApplier.Card(bg);
-        // Top line: quest, document or equipment colour; plain items keep a faint one.
-        UIThemeApplier.SetAccentColor(bg.rectTransform, accent, top: true);
-
-        // Whole cell is clickable; the background tint shows hover / selection.
-        bg.color = Color.white;
-        var button = cell.AddComponent<Button>();
-        button.targetGraphic = bg;
-        var colors = button.colors;
-        colors.colorMultiplier = 1f;
-        colors.fadeDuration = theme.buttonFadeDuration;
-        button.colors = colors;
-        Navigation nav = button.navigation;
-        nav.mode = Navigation.Mode.None;
-        button.navigation = nav;
-        Entry captured = entry;
-        button.onClick.AddListener(() => Select(captured));
-
-        var view = new CellView { entry = entry, button = button };
-        cells.Add(view);
-        ApplySelection(view);
-
-        // Icon, or the initials when the item has none yet.
-        Sprite sprite = EntryIcon(entry);
-        if (sprite != null)
-        {
-            Image icon = UIIcons.CreateImage(cell.transform, sprite, CellIcon);
-            UIThemeApplier.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 4f), new Vector2(CellIcon, CellIcon));
-        }
-        else
-        {
-            var initials = theme.CreateText(cell.transform, "Initials", UITextRole.Heading);
-            initials.text = Initials(entry.name);
-            initials.color = theme.textMuted;
-            initials.alignment = TextAlignmentOptions.Center;
-            initials.raycastTarget = false;
-            UIThemeApplier.Stretch(initials.rectTransform, new Vector2(4f, 8f), new Vector2(4f, 4f));
-        }
-
-        if (entry.item != null && entry.Quantity > 1)
-        {
-            var qty = theme.CreateText(cell.transform, "Quantity", UITextRole.Small);
-            qty.text = "×" + entry.Quantity;
-            qty.color = theme.textPrimary;
-            qty.fontStyle = FontStyles.Bold;
-            qty.alignment = TextAlignmentOptions.BottomRight;
-            qty.raycastTarget = false;
-            UIThemeApplier.Stretch(qty.rectTransform, new Vector2(4f, 4f), new Vector2(7f, 4f));
-        }
-
-        var hover = cell.AddComponent<UIHoverHandler>();
-        hover.Entered = () => { if (tooltip != null) tooltip.Show(captured.name, CategoryLabel(captured), EntryAccent(captured), TooltipBody(captured)); };
-        hover.Exited = () => { if (tooltip != null) tooltip.Hide(); };
-    }
-
     void ShowDetails(Entry entry)
     {
-        var theme = UITheme.Current;
-        bool has = entry != null;
-        detailRoot.SetActive(has);
-        detailEmpty.gameObject.SetActive(!has);
-        readButton.gameObject.SetActive(false);
-        consumeButton.gameObject.SetActive(false);
-        if (!has) return;
+        if (entry == null) { details.ShowEmpty(null); return; }
 
-        Color accent = EntryAccent(entry);
-        Sprite iconSprite = EntryIcon(entry);
-        UIIcons.SetSprite(detailIcon, iconSprite);
-        detailIconRow.SetActive(iconSprite != null);
-        detailCategory.text = CategoryLabel(entry);
-        detailCategory.color = accent;
-        detailName.text = entry.name;
-
-        quantityRow.SetActive(entry.item != null);
-        detailQuantity.text = entry.Quantity.ToString();
-
-        string description = ItemInfo.Description(entry.id);
-        detailDescription.text = description ?? "";
-        detailDescription.gameObject.SetActive(!string.IsNullOrEmpty(description));
-
-        List<string> specs = ItemInfo.Specs(entry.id);
-        detailSpecs.text = string.Join("\n", specs);
-        detailSpecs.gameObject.SetActive(specs.Count > 0);
+        details.Show(EntryIcon(entry), CategoryLabel(entry), EntryAccent(entry), entry.name);
+        if (entry.item != null) details.SetRow(0, "Quantité", entry.Quantity.ToString());
+        details.SetDescription(ItemInfo.Description(entry.id));
+        details.SetSpecs(ItemInfo.Specs(entry.id));
 
         bool quest = entry.Quest;
-        questRow.SetActive(quest);
-        if (quest) detailQuest.text = QuestLabel(entry.item);
+        if (quest) details.SetBlock(0, "Mission", QuestLabel(entry.item), UITheme.Current.accentQuest);
 
         bool readable = entry.Readable;
-        excerptBlock.SetActive(readable);
         if (readable)
         {
-            detailExcerpt.text = Excerpt(entry.item.readableContent, 220);
-            readButton.gameObject.SetActive(true);
-            readButton.onClick.RemoveAllListeners();
+            details.SetBlock(1, "Extrait", Excerpt(entry.item.readableContent, 220), null, italic: true);
             string title = entry.name;
             string body = entry.item.readableContent;
-            readButton.onClick.AddListener(() => ReaderPanel.Show(title, body));
+            string itemId = entry.id;
+            ItemDetailPane.SetButton(details.Primary, "Lire", UIButtonKind.Primary, () => ReaderPanel.Show(title, body, itemId));
         }
 
         // Food and drink (SPEC_survie P2): « Consommer » eats one; the grid refreshes through OnItemsChanged.
         if (entry.item != null && !quest && ConsumableCatalog.IsEdible(entry.id) && PlayerVitals.Instance != null)
         {
-            consumeButton.gameObject.SetActive(true);
-            consumeButton.onClick.RemoveAllListeners();
             string id = entry.id;
-            consumeButton.onClick.AddListener(() =>
+            ItemDetailPane.SetButton(readable ? details.Secondary : details.Primary, "Consommer", UIButtonKind.Primary, () =>
             {
                 if (PlayerVitals.Instance != null) PlayerVitals.Instance.Consume(id);
             });
@@ -514,20 +378,6 @@ public class InventoryUI : MonoBehaviour
 
     static Sprite EntryIcon(Entry entry) =>
         entry.equip != null ? UIIcons.ForItem(entry.equip.id) : UIIcons.ForItem(entry.id, entry.Readable);
-
-    static string Initials(string name)
-    {
-        if (string.IsNullOrEmpty(name)) return "?";
-        var sb = new System.Text.StringBuilder();
-        foreach (string word in name.Split(' ', '\'', '-'))
-        {
-            if (word.Length == 0 || !char.IsLetter(word[0])) continue;
-            if (word.Length <= 2 && sb.Length > 0) continue; // « de », « la »
-            sb.Append(char.ToUpperInvariant(word[0]));
-            if (sb.Length == 2) break;
-        }
-        return sb.Length > 0 ? sb.ToString() : name.Substring(0, 1).ToUpperInvariant();
-    }
 
     // Consumables (survival) carry their own French name, « Viande crue (raptor) »;
     // ConsumableCatalog.DisplayName falls back to FormatName for any other item.
@@ -651,10 +501,23 @@ public class InventoryUI : MonoBehaviour
         UIThemeApplier.Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(Pad, -26f), new Vector2(360f, 44f));
 
+        // Tabs: « Sac » / « Fabriquer » (the active one is the primary button).
+        bagTabButton = theme.CreateButton(bodyRT, "Sac", UIButtonKind.Primary);
+        UIThemeApplier.Place((RectTransform)bagTabButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(Pad + 190f, -28f), new Vector2(90f, 34f));
+        bagTabButton.onClick.AddListener(() => { if (craftTab) ShowTab(false); });
+        craftTabButton = theme.CreateButton(bodyRT, "Fabriquer", UIButtonKind.Secondary);
+        UIThemeApplier.Place((RectTransform)craftTabButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(Pad + 288f, -28f), new Vector2(120f, 34f));
+        craftTabButton.onClick.AddListener(() => { if (!craftTab) ShowTab(true); });
+
+        // Summary: right-aligned, just left of the credits.
         summaryText = theme.CreateText(bodyRT, "Summary", UITextRole.Small);
-        summaryText.alignment = TextAlignmentOptions.MidlineLeft;
-        UIThemeApplier.Place(summaryText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(Pad + 230f, -32f), new Vector2(420f, 32f));
+        summaryText.alignment = TextAlignmentOptions.MidlineRight;
+        summaryText.textWrappingMode = TextWrappingModes.NoWrap;
+        summaryText.overflowMode = TextOverflowModes.Ellipsis;
+        UIThemeApplier.Place(summaryText.rectTransform, Vector2.one, Vector2.one, Vector2.one,
+            new Vector2(-(Pad + 52f + 220f + 12f), -32f), new Vector2(230f, 32f));
 
         headerCredits = theme.CreateText(bodyRT, "Credits", UITextRole.Price);
         headerCredits.alignment = TextAlignmentOptions.MidlineRight;
@@ -687,7 +550,8 @@ public class InventoryUI : MonoBehaviour
         listContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 0, 0, 8);
 
         // ---- Details (right)
-        BuildDetailPane(bodyRT, theme);
+        details = ItemDetailPane.Build(bodyRT, new Vector2(Pad + ListWidth + Pad, FooterHeight), new Vector2(-Pad, -HeaderHeight),
+            "Aucun objet à afficher.", 74f, 130f);
 
         // ---- Footer hint
         var hint = theme.CreateText(bodyRT, "Hint", UITextRole.Small);
@@ -698,134 +562,16 @@ public class InventoryUI : MonoBehaviour
 
         // ---- Tooltip, above everything else in the panel
         tooltip = ItemTooltip.Create(panel);
+        grid = new ItemGridView(listContent, tooltip, ListWidth);
+        grid.Selected += cell => ShowDetails(cell.payload as Entry);
+
+        // ---- « Fabriquer » tab: same place as the grids and the pane
+        craftView = new CraftView(bodyRT,
+            new Vector2(Pad, FooterHeight), new Vector2(Pad + ListWidth, -HeaderHeight),
+            new Vector2(Pad + ListWidth + Pad, FooterHeight), new Vector2(-Pad, -HeaderHeight),
+            tooltip, ListWidth);
+        craftView.Rebuilt += () => { if (craftTab) UpdateCraftSummary(); };
     }
-
-    void BuildDetailPane(RectTransform parent, UITheme theme)
-    {
-        var pane = new GameObject("Details", typeof(RectTransform), typeof(Image));
-        pane.transform.SetParent(parent, false);
-        var paneRT = (RectTransform)pane.transform;
-        paneRT.anchorMin = Vector2.zero;
-        paneRT.anchorMax = Vector2.one;
-        paneRT.offsetMin = new Vector2(Pad + ListWidth + Pad, FooterHeight);
-        paneRT.offsetMax = new Vector2(-Pad, -HeaderHeight);
-        var paneBg = pane.GetComponent<Image>();
-        UIThemeApplier.Card(paneBg);
-        paneBg.raycastTarget = false;
-
-        detailEmpty = theme.CreateText(paneRT, "Empty", UITextRole.Muted);
-        detailEmpty.text = "Aucun objet à afficher.";
-        detailEmpty.alignment = TextAlignmentOptions.Center;
-        UIThemeApplier.Stretch(detailEmpty.rectTransform);
-
-        detailRoot = new GameObject("Content", typeof(RectTransform));
-        detailRoot.transform.SetParent(paneRT, false);
-        var rootRT = (RectTransform)detailRoot.transform;
-        UIThemeApplier.Stretch(rootRT, new Vector2(Pad, 80f), new Vector2(Pad, 20f));
-        var layout = detailRoot.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = 8f;
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = false;
-
-        // Icon (64 px), top left of the pane; the row is hidden when the item has none.
-        detailIconRow = new GameObject("IconRow", typeof(RectTransform));
-        detailIconRow.transform.SetParent(rootRT, false);
-        AddHeight(detailIconRow, UIIcons.DetailSize);
-        detailIcon = UIIcons.CreateImage(detailIconRow.transform, null, UIIcons.DetailSize);
-        UIThemeApplier.Place(detailIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            Vector2.zero, new Vector2(UIIcons.DetailSize, UIIcons.DetailSize));
-
-        detailCategory = theme.CreateText(rootRT, "Category", UITextRole.Label);
-        AddHeight(detailCategory.gameObject, 22f);
-
-        detailName = theme.CreateText(rootRT, "Name", UITextRole.Heading);
-        detailName.fontStyle = FontStyles.Bold;
-        detailName.textWrappingMode = TextWrappingModes.Normal;
-        detailName.overflowMode = TextOverflowModes.Ellipsis;
-        detailName.alignment = TextAlignmentOptions.TopLeft;
-        detailName.enableAutoSizing = true;
-        detailName.fontSizeMax = theme.headingSize + 2f;
-        detailName.fontSizeMin = theme.smallSize;
-        AddHeight(detailName.gameObject, 34f);
-
-        detailQuantity = InfoRow(rootRT, theme, "Quantité");
-        quantityRow = detailQuantity.transform.parent.gameObject;
-
-        // Description and characteristics: as tall as their text (TMP preferred height).
-        detailDescription = theme.CreateText(rootRT, "Description", UITextRole.Muted);
-        detailDescription.textWrappingMode = TextWrappingModes.Normal;
-        detailDescription.alignment = TextAlignmentOptions.TopLeft;
-
-        detailSpecs = theme.CreateText(rootRT, "Specs", UITextRole.Small);
-        detailSpecs.color = theme.textPrimary;
-        detailSpecs.textWrappingMode = TextWrappingModes.Normal;
-        detailSpecs.alignment = TextAlignmentOptions.TopLeft;
-        detailSpecs.lineSpacing = 6f;
-
-        questRow = new GameObject("QuestBlock", typeof(RectTransform));
-        questRow.transform.SetParent(rootRT, false);
-        AddHeight(questRow, 74f);
-        var qLabel = theme.CreateText(questRow.transform, "Label", UITextRole.Label);
-        qLabel.text = "Mission";
-        UIThemeApplier.Place(qLabel.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, 1f),
-            Vector2.zero, new Vector2(0f, 20f));
-        detailQuest = theme.CreateText(questRow.transform, "Value", UITextRole.Body);
-        detailQuest.color = theme.accentQuest;
-        detailQuest.textWrappingMode = TextWrappingModes.Normal;
-        detailQuest.overflowMode = TextOverflowModes.Ellipsis;
-        detailQuest.alignment = TextAlignmentOptions.TopLeft;
-        UIThemeApplier.Stretch(detailQuest.rectTransform, Vector2.zero, new Vector2(0f, 24f));
-
-        excerptBlock = new GameObject("ExcerptBlock", typeof(RectTransform));
-        excerptBlock.transform.SetParent(rootRT, false);
-        AddHeight(excerptBlock, 130f);
-        var eLabel = theme.CreateText(excerptBlock.transform, "Label", UITextRole.Label);
-        eLabel.text = "Extrait";
-        UIThemeApplier.Place(eLabel.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, 1f),
-            Vector2.zero, new Vector2(0f, 20f));
-        detailExcerpt = theme.CreateText(excerptBlock.transform, "Value", UITextRole.Muted);
-        detailExcerpt.fontStyle = FontStyles.Italic;
-        detailExcerpt.textWrappingMode = TextWrappingModes.Normal;
-        detailExcerpt.overflowMode = TextOverflowModes.Ellipsis;
-        detailExcerpt.alignment = TextAlignmentOptions.TopLeft;
-        UIThemeApplier.Stretch(detailExcerpt.rectTransform, Vector2.zero, new Vector2(0f, 24f));
-
-        // Action, bottom of the pane.
-        readButton = theme.CreateButton(paneRT, "Lire", UIButtonKind.Primary);
-        UIThemeApplier.Place((RectTransform)readButton.transform, Vector2.zero, Vector2.zero, Vector2.zero,
-            new Vector2(Pad, 20f), new Vector2(160f, 44f));
-        consumeButton = theme.CreateButton(paneRT, "Consommer", UIButtonKind.Primary);
-        UIThemeApplier.Place((RectTransform)consumeButton.transform, Vector2.zero, Vector2.zero, Vector2.zero,
-            new Vector2(Pad, 20f), new Vector2(160f, 44f));
-    }
-
-    static TextMeshProUGUI InfoRow(RectTransform parent, UITheme theme, string label)
-    {
-        var row = new GameObject("Row_" + label, typeof(RectTransform));
-        row.transform.SetParent(parent, false);
-        AddHeight(row, 26f);
-        var l = theme.CreateText(row.transform, "Label", UITextRole.Label);
-        l.text = label;
-        UIThemeApplier.Place(l.rectTransform, Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-            Vector2.zero, new Vector2(InfoLabelWidth, 0f));
-        var v = theme.CreateText(row.transform, "Value", UITextRole.Body);
-        UIThemeApplier.Stretch(v.rectTransform, new Vector2(InfoLabelWidth, 0f), Vector2.zero);
-        return v;
-    }
-
-    static void AddHeight(GameObject go, float height)
-    {
-        var le = go.GetComponent<LayoutElement>();
-        if (le == null) le = go.AddComponent<LayoutElement>();
-        le.minHeight = height;
-        le.preferredHeight = height;
-        le.flexibleHeight = 0f;
-    }
-
-    static Color Shade(Color c, float k, float alpha) =>
-        new Color(Mathf.Clamp01(c.r * k), Mathf.Clamp01(c.g * k), Mathf.Clamp01(c.b * k), alpha);
 
     #endregion
 }

@@ -150,6 +150,10 @@ public class OptionsScreen : MonoBehaviour
             new[] { SurvivalSettings.Label(SurvivalDifficulty.Detente), SurvivalSettings.Label(SurvivalDifficulty.Normal),
                     SurvivalSettings.Label(SurvivalDifficulty.Rude) },
             () => (int)GameSettings.Difficulty, i => GameSettings.Difficulty = (SurvivalDifficulty)i);
+        MultiChoiceRow("Bavardages des PNJ",
+            new[] { NPCChatterSettings.Label(NPCChatterMode.Auto), NPCChatterSettings.Label(NPCChatterMode.Templates),
+                    NPCChatterSettings.Label(NPCChatterMode.AI) },
+            () => (int)GameSettings.NpcChatter, i => GameSettings.NpcChatter = (NPCChatterMode)i);
 
         // Debug: world inspection toggles everywhere (persisted), player tuning in game only.
         Section("Débogage");

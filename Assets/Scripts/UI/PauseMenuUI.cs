@@ -34,7 +34,8 @@ public class PauseMenuUI : MonoBehaviour
     // Private variables
     private GameObject player;
     private PlayerControllerCC playerController;
-    
+    private Button unstuckButton;
+
     void Start()
     {
         // Find player
@@ -66,7 +67,9 @@ public class PauseMenuUI : MonoBehaviour
             
         if (respawnButton != null)
             respawnButton.onClick.AddListener(ResetPlayerPosition);
-            
+
+        AddUnstuckButton();
+
         if (saveLoadButton != null)
             saveLoadButton.onClick.AddListener(ShowSaveMenu);
             
@@ -102,6 +105,11 @@ public class PauseMenuUI : MonoBehaviour
             else if (Input.GetKeyDown(KeyCode.R))
             {
                 ResetPlayerPosition();
+            }
+            // U - Se débloquer (not D: a move key on AZERTY)
+            else if (Input.GetKeyDown(KeyCode.U))
+            {
+                Unstick();
             }
             // O - Options (only if not already in options)
             else if (Input.GetKeyDown(KeyCode.O) && (optionsPanel == null || !optionsPanel.activeSelf))
@@ -164,6 +172,52 @@ public class PauseMenuUI : MonoBehaviour
         }
     }
     
+    /// <summary>
+    /// « Se débloquer » (BUG-20261214-194540): a copy of the respawn button, right under it, built
+    /// at runtime (the scene is untouched). The buttons' container grows by one row.
+    /// </summary>
+    void AddUnstuckButton()
+    {
+        if (respawnButton == null || unstuckButton != null) return;
+        Transform row = respawnButton.transform;
+        unstuckButton = Instantiate(respawnButton, row.parent, false);
+        unstuckButton.name = "UnstuckButton";
+        unstuckButton.onClick.RemoveAllListeners(); // persistent listeners of the copy stay off
+        for (int i = 0; i < unstuckButton.onClick.GetPersistentEventCount(); i++)
+            unstuckButton.onClick.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
+        unstuckButton.onClick.AddListener(Unstick);
+        unstuckButton.transform.SetSiblingIndex(row.GetSiblingIndex() + 1);
+        TMP_Text tmp = unstuckButton.GetComponentInChildren<TMP_Text>(true);
+        if (tmp != null) tmp.text = "Se débloquer (U)";
+        else
+        {
+            Text text = unstuckButton.GetComponentInChildren<Text>(true);
+            if (text != null) text.text = "Se débloquer (U)";
+        }
+
+        // One more row: the vertical layout would squeeze every button otherwise.
+        RectTransform container = row.parent as RectTransform;
+        RectTransform rowRect = row as RectTransform;
+        if (container != null && rowRect != null)
+        {
+            var layout = container.GetComponent<VerticalLayoutGroup>();
+            float spacing = layout != null ? layout.spacing : 0f;
+            container.sizeDelta += new Vector2(0f, rowRect.rect.height + spacing);
+        }
+    }
+
+    void Unstick()
+    {
+        string refused = PlayerUnstuck.TryUnstick();
+        if (refused == null)
+        {
+            Resume();
+            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowInfo("Débloqué.", 2f);
+            return;
+        }
+        if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(refused, 3f);
+    }
+
     IEnumerator ApplyAudioVolumesDelayed()
     {
         yield return new WaitForSeconds(0.5f);

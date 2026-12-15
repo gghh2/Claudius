@@ -55,11 +55,20 @@ public class NotificationManager : MonoBehaviour
 
     // Layout, in reference pixels (1920x1080, scaled with screen height).
     const float TopMargin = 76f;   // below the compass bar (CompassBar: band + quest distance)
-    const float ToastHeight = 62f;
+    const float ToastHeight = 62f;  // minimum: label + one line of text
     const float Spacing = 8f;
-    // One width for every toast: a stack of ragged widths reads messy.
-    const float ToastWidth = 480f;
+    // One width for every toast: a stack of ragged widths reads messy. Long messages
+    // wrap and the toast grows in height instead, up to MaxLines (then an ellipsis).
+    const float ToastWidth = 560f;
+    const int MaxLines = 4;
     const float SlideDistance = 14f;
+    // Main text padding inside the card (left, right, below the label, bottom).
+    const float TextLeft = 20f, TextRight = 18f, TextTop = 26f, TextBottom = 10f;
+
+    // Display time grows with the text: about 18 characters a second, plus a moment to notice it.
+    const float ReadCharsPerSecond = 18f;
+    const float ReadBaseSeconds = 1.5f;
+    const float ReadMaxSeconds = 12f;
 
     static UITheme Theme => UITheme.Current;
     float fadeInTime => Theme.fadeIn;
@@ -73,6 +82,7 @@ public class NotificationManager : MonoBehaviour
         public float age;       // seconds since shown
         public float duration;  // time fully shown
         public float y;         // current animated y
+        public float height;    // card height, grows with the number of text lines
         public bool leaving;
         public float leaveTimer;
     }
@@ -111,7 +121,7 @@ public class NotificationManager : MonoBehaviour
         // Loading a save replays quests, items and discoveries: their toasts are dropped
         // (RestoreScope shows one summary afterwards).
         if (RestoreScope.Active) { RestoreScope.CountDropped(); return; }
-        if (duration < 0) duration = Theme.toastDuration;
+        duration = DisplayTime(message, duration);
         if (enableDebugLogs) Debug.Log($"[NotificationManager] '{message}' ({type})");
 
         foreach (var t in toasts)
@@ -147,16 +157,18 @@ public class NotificationManager : MonoBehaviour
         if (toasts.Count == 0) return;
         float dt = Time.unscaledDeltaTime;
 
-        // Newest at the top: walk from the end.
-        float slot = 0f;
+        // Newest at the top: walk from the end. Toasts have their own heights,
+        // so the column is the sum of the heights above, not a fixed row size.
+        float offset = 0f;
         float newerY = float.MaxValue; // y of the toast just above (newer) in the column
+        float newerHeight = 0f;
         for (int i = toasts.Count - 1; i >= 0; i--)
         {
             var t = toasts[i];
             t.age += dt;
             if (!t.leaving && t.age >= fadeInTime + t.duration) t.leaving = true;
 
-            float targetY = -TopMargin - slot * (ToastHeight + Spacing);
+            float targetY = -TopMargin - offset;
             float alpha;
             float slide = 0f;
             if (t.leaving)
@@ -175,15 +187,16 @@ public class NotificationManager : MonoBehaviour
             }
             // Every toast, leaving ones included, keeps its slot until gone:
             // the ones below never climb onto a toast that is still fading out.
-            slot += 1f;
+            offset += t.height + Spacing;
 
             // Smoothly follow the stack when toasts above/below come and go.
             t.y = Mathf.Lerp(t.y, targetY, 1f - Mathf.Exp(-14f * dt));
-            // Hard rule: never closer than one row to the newer toast above. A burst
+            // Hard rule: never closer than the newer toast's height to it. A burst
             // (scene load: "Partie chargée" + quests) spawns several toasts in one
             // frame at the top; they are pushed down at once instead of overlapping.
-            if (newerY != float.MaxValue) t.y = Mathf.Min(t.y, newerY - (ToastHeight + Spacing));
+            if (newerY != float.MaxValue) t.y = Mathf.Min(t.y, newerY - (newerHeight + Spacing));
             newerY = t.y;
+            newerHeight = t.height;
             t.rect.anchoredPosition = new Vector2(0f, t.y + slide);
             t.group.alpha = alpha;
 
@@ -254,15 +267,41 @@ public class NotificationManager : MonoBehaviour
         var mr = mainText.rectTransform;
         mr.anchorMin = new Vector2(0f, 0f);
         mr.anchorMax = new Vector2(1f, 1f);
-        mr.offsetMin = new Vector2(20f, 8f);
-        mr.offsetMax = new Vector2(-18f, -26f);
+        mr.offsetMin = new Vector2(TextLeft, TextBottom);
+        mr.offsetMax = new Vector2(-TextRight, -TextTop);
+        // Wraps on words; past MaxLines the rect is full and the ellipsis applies.
+        mainText.textWrappingMode = TextWrappingModes.Normal;
+        mainText.overflowMode = TextOverflowModes.Ellipsis;
 
-        // Fixed width; longer messages end with an ellipsis.
-        rt.sizeDelta = new Vector2(ToastWidth, ToastHeight);
+        // Fixed width, height measured from the wrapped text.
+        float height = MeasureHeight(mainText, text);
+        rt.sizeDelta = new Vector2(ToastWidth, height);
 
         float startY = -TopMargin;
         rt.anchoredPosition = new Vector2(0f, startY);
-        return new Toast { rect = rt, group = group, message = message, duration = duration, y = startY };
+        return new Toast { rect = rt, group = group, message = message, duration = duration, y = startY, height = height };
+    }
+
+    /// <summary>Card height for the wrapped text, at least <see cref="ToastHeight"/>, at most <see cref="MaxLines"/> lines.</summary>
+    static float MeasureHeight(TextMeshProUGUI mainText, string text)
+    {
+        float width = ToastWidth - TextLeft - TextRight;
+        float oneLine = mainText.GetPreferredValues("Ag", width, 0f).y;
+        float wanted = string.IsNullOrEmpty(text) ? oneLine : mainText.GetPreferredValues(text, width, 0f).y;
+        // Few pixels of slack so the last allowed line is never dropped by rounding.
+        float textHeight = Mathf.Min(wanted, oneLine * MaxLines) + 2f;
+        return Mathf.Max(ToastHeight, Mathf.Ceil(TextTop + textHeight + TextBottom));
+    }
+
+    /// <summary>
+    /// Time fully shown: long enough to read the message. The theme duration is the default
+    /// for short messages; an explicit duration is kept unless the text needs longer.
+    /// </summary>
+    static float DisplayTime(string message, float requested)
+    {
+        float reading = Mathf.Min(ReadMaxSeconds, ReadBaseSeconds + message.Trim().Length / ReadCharsPerSecond);
+        float baseTime = requested < 0f ? Theme.toastDuration : requested;
+        return Mathf.Max(baseTime, reading);
     }
 
     /// <summary>

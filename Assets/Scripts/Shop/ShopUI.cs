@@ -1,27 +1,42 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
 /// <summary>
-/// UI auto-construite pour une boutique. Singleton. OpenFor(Shop) affiche
-/// le catalogue ; chaque entrée a un bouton "Acheter" qui débite le wallet
-/// et ajoute l'objet à l'inventaire. Deux onglets (Lot 4) : « Acheter » montre
-/// les quantités en rayon et les prix du jour (ShopStock) ; « Vendre » liste la
-/// viande, les peaux, le bois et les herbes du joueur que la boutique rachète,
-/// versés aux réserves de son hameau.
+/// UI auto-construite pour une boutique. Singleton. OpenFor(Shop) affiche le catalogue sous la
+/// forme de l'inventaire (grille d'icônes à gauche, fiche détaillée à droite : <see cref="ItemGridView"/>,
+/// <see cref="ItemDetailPane"/>). Deux onglets (Lot 4) :
+/// - « Acheter » : les articles en rayon (prix du jour et quantité sur chaque case, ShopStock) ; les
+///   articles épuisés ou déjà possédés sont rangés dans une section repliée en bas ;
+/// - « Vendre » : la viande, les peaux, le bois et les herbes du joueur que la boutique rachète,
+///   versés aux réserves de son hameau.
+/// La grille défile dans une zone fixe ; le bouton de fermeture est dans l'en-tête.
 /// </summary>
 public class ShopUI : MonoBehaviour
 {
     public static ShopUI Instance { get; private set; }
 
     GameObject root;
-    Transform itemsContainer;
     TextMeshProUGUI titleText;
     TextMeshProUGUI creditsText;
     Shop currentShop;
     Transform tabsContainer;
     bool sellTab;
+    bool showUnavailable;
+    ItemGridView grid;
+    ItemDetailPane details;
+    ItemTooltip tooltip;
+    ItemCellData shown;
     public bool IsOpen => root != null && root.activeSelf;
+
+    /// <summary>Opens <paramref name="shop"/>, creating the UI on first use (dialogue « Boutique » tab, B key).</summary>
+    public static void Open(Shop shop)
+    {
+        if (shop == null) return;
+        if (Instance == null) new GameObject("ShopUI").AddComponent<ShopUI>();
+        Instance.OpenFor(shop);
+    }
 
     void Awake()
     {
@@ -36,6 +51,7 @@ public class ShopUI : MonoBehaviour
         if (IsOpen) Time.timeScale = 1f; // never leave the game frozen behind us
         if (PlayerWallet.Instance != null)
             PlayerWallet.Instance.OnCreditsChanged -= OnWalletChanged;
+        if (Instance == this) Instance = null;
     }
 
     void OnEnable()
@@ -53,18 +69,14 @@ public class ShopUI : MonoBehaviour
         }
     }
 
-    // Layout (reference resolution from UITheme, scaled with the screen height).
-    const float PanelWidth = 820f;
-    const float PanelHeight = 700f;     // maximum: 7 rows (and the tabs)
-    const float HeaderHeight = 134f;   // title, balance, then the Acheter / Vendre tabs
+    // Layout (reference resolution from UITheme, scaled with the screen height), as the inventory.
+    static readonly Vector2 PanelSize = new Vector2(980f, 640f);
+    const float Pad = 24f;
+    const float HeaderHeight = 132f;   // title, balance, then the Acheter / Vendre tabs
+    const float FooterHeight = 52f;
+    const float ListWidth = 480f;
     const float TabWidth = 150f;
     const float TabHeight = 34f;
-    const float FooterHeight = 76f;
-    const float RowSpacing = 6f;
-    const float RowHeight = 62f;
-    const float PriceColumnWidth = 110f;
-    const float ButtonWidth = 120f;
-    const float RowPadding = 16f;
 
     void BuildUI()
     {
@@ -82,42 +94,47 @@ public class ShopUI : MonoBehaviour
         root = new GameObject("ShopPanel");
         root.transform.SetParent(cgo.transform, false);
         var rt = root.AddComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(PanelWidth, PanelHeight);
         var bg = root.AddComponent<Image>();
         theme.StylePanel(bg, UIAccent.Credits);
         // Modal: fully opaque so world labels (NPC names) never show through.
         bg.color = new Color(bg.color.r, bg.color.g, bg.color.b, 1f);
+        UIThemeApplier.Place(rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, PanelSize);
+        UIScreenFit.Apply(rt, PanelSize, 0.9f, 0.92f, capAtReferenceScale: true);
 
-        // Header: shop name on the left, balance on the right.
+        // Header: shop name on the left, balance and close on the right.
         titleText = theme.CreateText(root.transform, "Title", UITextRole.Title);
+        titleText.textWrappingMode = TextWrappingModes.NoWrap;
+        titleText.overflowMode = TextOverflowModes.Ellipsis;
         var trt = titleText.rectTransform;
         trt.anchorMin = new Vector2(0, 1); trt.anchorMax = new Vector2(1, 1); trt.pivot = new Vector2(0, 1);
-        trt.offsetMin = new Vector2(28, -70); trt.offsetMax = new Vector2(-220, -22);
+        trt.offsetMin = new Vector2(Pad + 4f, -70); trt.offsetMax = new Vector2(-290, -22);
 
         var balanceLabel = theme.CreateText(root.transform, "BalanceLabel", UITextRole.Label);
         balanceLabel.text = "Vos crédits";
         balanceLabel.alignment = TextAlignmentOptions.BottomRight;
         var blrt = balanceLabel.rectTransform;
         blrt.anchorMin = blrt.anchorMax = blrt.pivot = new Vector2(1, 1);
-        blrt.anchoredPosition = new Vector2(-28, -22);
+        blrt.anchoredPosition = new Vector2(-(Pad + 56f), -22);
         blrt.sizeDelta = new Vector2(200, 20);
 
         creditsText = theme.CreateText(root.transform, "Credits", UITextRole.Price);
         creditsText.alignment = TextAlignmentOptions.TopRight;
         var crt = creditsText.rectTransform;
         crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
-        crt.anchoredPosition = new Vector2(-28, -44);
+        crt.anchoredPosition = new Vector2(-(Pad + 56f), -44);
         crt.sizeDelta = new Vector2(200, 30);
 
-        // Tabs: Acheter / Vendre, rebuilt with the list (the active one is the primary button).
+        var close = theme.CreateButton(root.transform, "X", UIButtonKind.Secondary);
+        UIThemeApplier.Place((RectTransform)close.transform, Vector2.one, Vector2.one, Vector2.one,
+            new Vector2(-Pad + 4f, -22f), new Vector2(40f, 34f));
+        close.onClick.AddListener(Close);
+
+        // Tabs: Acheter / Vendre (the active one is the primary button).
         var tabsGo = new GameObject("Tabs");
         tabsGo.transform.SetParent(root.transform, false);
         var tabsRt = tabsGo.AddComponent<RectTransform>();
         tabsRt.anchorMin = new Vector2(0, 1); tabsRt.anchorMax = new Vector2(1, 1); tabsRt.pivot = new Vector2(0, 1);
-        tabsRt.offsetMin = new Vector2(28, -(HeaderHeight - 8)); tabsRt.offsetMax = new Vector2(-28, -(HeaderHeight - 8 - TabHeight));
+        tabsRt.offsetMin = new Vector2(Pad + 4f, -(HeaderHeight - 12f)); tabsRt.offsetMax = new Vector2(-Pad, -(HeaderHeight - 12f - TabHeight));
         var tabsLayout = tabsGo.AddComponent<HorizontalLayoutGroup>();
         tabsLayout.spacing = 8f;
         tabsLayout.childAlignment = TextAnchor.MiddleLeft;
@@ -127,37 +144,38 @@ public class ShopUI : MonoBehaviour
         tabsLayout.childControlHeight = true;
         tabsContainer = tabsGo.transform;
 
-        // Item list (no ScrollRect: the catalogue is capped at 7 rows, see EquipmentStock).
-        var listGo = new GameObject("Items");
-        listGo.transform.SetParent(root.transform, false);
-        var listRt = listGo.AddComponent<RectTransform>();
-        listRt.anchorMin = new Vector2(0, 0);
-        listRt.anchorMax = new Vector2(1, 1);
-        listRt.offsetMin = new Vector2(20, FooterHeight);
-        listRt.offsetMax = new Vector2(-20, -HeaderHeight);
-        var layout = listGo.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = RowSpacing;
-        layout.childAlignment = TextAnchor.UpperCenter;
-        layout.childForceExpandHeight = false;
-        layout.childForceExpandWidth = true;
-        layout.childControlHeight = true;
-        layout.childControlWidth = true;
-        itemsContainer = listGo.transform;
+        // Grid (left): scrolls inside its own area, never under the footer.
+        ScrollRect scroll = UIThemeApplier.CreateScrollList(root.transform, "ShopGrid", out RectTransform listContent, theme.spacing);
+        var listRT = (RectTransform)scroll.transform;
+        listRT.anchorMin = Vector2.zero;
+        listRT.anchorMax = new Vector2(0f, 1f);
+        listRT.pivot = new Vector2(0f, 0.5f);
+        listRT.offsetMin = new Vector2(Pad, FooterHeight);
+        listRT.offsetMax = new Vector2(Pad + ListWidth, -HeaderHeight);
+        listContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 0, 0, 8);
 
-        var closeBtn = theme.CreateButton(root.transform, "Fermer (ESC)", UIButtonKind.Secondary);
-        var closeRt = (RectTransform)closeBtn.transform;
-        closeRt.anchorMin = new Vector2(0.5f, 0);
-        closeRt.anchorMax = new Vector2(0.5f, 0);
-        closeRt.pivot = new Vector2(0.5f, 0);
-        closeRt.anchoredPosition = new Vector2(0, 18);
-        closeRt.sizeDelta = new Vector2(200, 44);
-        closeBtn.onClick.AddListener(Close);
+        // Details (right).
+        details = ItemDetailPane.Build((RectTransform)root.transform, new Vector2(Pad + ListWidth + Pad, FooterHeight),
+            new Vector2(-Pad, -HeaderHeight), "Choisissez un article.");
+
+        // Footer hint.
+        var hint = theme.CreateText(root.transform, "Hint", UITextRole.Small);
+        hint.text = "Survol : détails rapides   ·   Clic : sélectionner   ·   Échap : fermer";
+        hint.color = theme.textDisabled;
+        UIThemeApplier.Place(hint.rectTransform, Vector2.zero, new Vector2(1f, 0f), Vector2.zero,
+            new Vector2(Pad, 14f), new Vector2(-2f * Pad, 24f));
+
+        tooltip = ItemTooltip.Create(rt);
+        grid = new ItemGridView(listContent, tooltip, ListWidth);
+        grid.Selected += ShowDetails;
     }
 
     public void OpenFor(Shop shop)
     {
         currentShop = shop;
         sellTab = false;
+        showUnavailable = false;
+        grid.SelectedKey = null;
         titleText.text = shop.GetShopName();
         UpdateCredits();
         Rebuild();
@@ -172,6 +190,7 @@ public class ShopUI : MonoBehaviour
     public void Close()
     {
         SetVisible(false);
+        if (tooltip != null) tooltip.Hide();
         ResumeIfNothingElseBlocks();
     }
 
@@ -231,109 +250,220 @@ public class ShopUI : MonoBehaviour
         }
     }
 
+    // ───────────────────────── Content ─────────────────────────
+
+    /// <summary>One shop article as shown: data of the cell and of the detail pane.</summary>
+    class Article
+    {
+        public string id;
+        public ShopItem item;              // Buy tab
+        public EquipmentDefinition equip;
+        public bool owned, soldOut;
+        public int price;                  // buy price, or sell price (-1 refused)
+        public int stock;                  // int.MaxValue: never runs out
+        public int held;                   // in the player's bag
+        public string refusal;             // Sell tab
+        public bool sell;
+    }
+
     void Rebuild()
     {
-        foreach (Transform c in itemsContainer) Destroy(c.gameObject);
         if (currentShop == null) return;
         BuildTabs();
-        int count;
-        if (sellTab) count = BuildSellRows();
-        else
-        {
-            foreach (var item in currentShop.catalog)
-            {
-                BuildRow(item);
-            }
-            count = currentShop.catalog.Count;
-        }
-        // Panel height fits the rows (no empty well under a short catalogue).
-        int rows = Mathf.Max(3, count);
-        float h = HeaderHeight + FooterHeight + rows * RowHeight + (rows - 1) * RowSpacing + 8f;
-        ((RectTransform)root.transform).sizeDelta = new Vector2(PanelWidth, Mathf.Min(PanelHeight, h));
+        grid.Clear();
+        List<ItemCellData> cells = sellTab ? BuildSell() : BuildBuy();
+
+        ItemCellData selected = null;
+        foreach (ItemCellData c in cells) if (c.key == grid.SelectedKey) { selected = c; break; }
+        if (selected == null && cells.Count > 0 && !(cells[0].payload as Article).soldOut && !(cells[0].payload as Article).owned)
+            selected = cells[0];
+        grid.Select(selected);
+        if (selected == null) details.ShowEmpty(sellTab ? "Rien à vendre ici." : "Choisissez un article.");
     }
 
-    /// <summary>
-    /// One row: [name + tag / description] [price, right-aligned] [button].
-    /// Every block is anchored to the row's edges, so nothing overlaps
-    /// whatever the panel width; long descriptions end with an ellipsis.
-    /// Equipment rows get the equipment accent bar on the left.
-    /// </summary>
-    void BuildRow(ShopItem item)
+    List<ItemCellData> BuildBuy()
+    {
+        var available = new List<ItemCellData>();
+        var unavailable = new List<ItemCellData>();
+        foreach (ShopItem item in currentShop.catalog)
+        {
+            if (item == null || string.IsNullOrEmpty(item.itemName)) continue;
+            var a = new Article { id = item.itemName, item = item, equip = EquipmentCatalog.Get(item.itemName) };
+            a.owned = a.equip != null && PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(a.equip.id);
+            a.stock = ShopStock.Quantity(currentShop, item.itemName);
+            a.soldOut = !a.owned && a.stock <= 0;
+            a.price = ShopStock.BuyPrice(currentShop, item);
+            a.held = Held(item.itemName);
+            (a.owned || a.soldOut ? unavailable : available).Add(Cell(a));
+        }
+
+        var all = new List<ItemCellData>(available);
+        if (available.Count > 0) grid.Grid("BuyGrid", available);
+        else grid.EmptyLine("Plus rien en rayon aujourd'hui. Revenez demain.");
+
+        if (unavailable.Count > 0)
+        {
+            grid.SectionToggle($"Épuisé ou déjà possédé ({unavailable.Count})", showUnavailable, () =>
+            {
+                showUnavailable = !showUnavailable;
+                Rebuild();
+            });
+            if (showUnavailable)
+            {
+                grid.Grid("UnavailableGrid", unavailable);
+                all.AddRange(unavailable);
+            }
+        }
+        return all;
+    }
+
+    List<ItemCellData> BuildSell()
+    {
+        var owned = new Dictionary<string, int>();
+        if (PlayerInventory.Instance != null)
+            foreach (InventoryItem it in PlayerInventory.Instance.GetAllItems())
+            {
+                if (it == null || it.quantity <= 0 || !string.IsNullOrEmpty(it.questId)) continue;
+                if (!ShopGoods.IsSellable(it.itemName)) continue;
+                owned.TryGetValue(it.itemName, out int q);
+                owned[it.itemName] = q + it.quantity;
+            }
+
+        var cells = new List<ItemCellData>();
+        foreach (KeyValuePair<string, int> kv in owned)
+        {
+            var a = new Article { id = kv.Key, sell = true, held = kv.Value };
+            a.price = ShopStock.SellPrice(currentShop, kv.Key, out a.refusal);
+            cells.Add(Cell(a));
+        }
+        if (cells.Count == 0)
+            grid.EmptyLine("Rien à vendre ici. On rachète la viande, les peaux, les trophées, le bois et les herbes.");
+        else
+            grid.Grid("SellGrid", cells);
+        return cells;
+    }
+
+    ItemCellData Cell(Article a)
     {
         var theme = UITheme.Current;
-        // Functional equipment (EquipmentCatalog) shows its display name, a tag, and "Possédé" once bought.
-        var equip = EquipmentCatalog.Get(item.itemName);
-        bool owned = equip != null && PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(equip.id);
-
-        var row = new GameObject($"Row_{item.itemName}");
-        row.transform.SetParent(itemsContainer, false);
-        row.AddComponent<RectTransform>();
-        var bg = row.AddComponent<Image>();
-        if (equip != null) theme.StyleCard(bg, theme.cardColor, UIAccent.Equipment);
-        else theme.StyleCard(bg, theme.cardColor);
-        var le = row.AddComponent<LayoutElement>();
-        le.minHeight = RowHeight;
-        le.preferredHeight = RowHeight;
-
-        float textRight = RowPadding + ButtonWidth + 12f + PriceColumnWidth + 12f;
-
-        // Icon (32 px), left; the texts start after it.
-        Image icon = UIIcons.CreateImage(row.transform, UIIcons.ForItem(item.itemName), UIIcons.ListSize);
-        icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = icon.rectTransform.pivot = new Vector2(0f, 0.5f);
-        icon.rectTransform.anchoredPosition = new Vector2(RowPadding, 0f);
-        float textLeft = RowPadding + UIIcons.ListSize + 12f;
-
-        // Line 1: name (+ tag).
-        var nameTxt = theme.CreateText(row.transform, "Name", UITextRole.Heading);
-        Anchor(nameTxt.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(textLeft, 0), new Vector2(-textRight, -6));
-        nameTxt.alignment = TextAlignmentOptions.BottomLeft;
-        string tagHex = ColorUtility.ToHtmlStringRGB(theme.accentEquipment);
-        nameTxt.text = equip != null
-            ? $"{equip.displayName}  <size={theme.labelSize}><color=#{tagHex}>ÉQUIPEMENT</color></size>"
-            : ConsumableCatalog.DisplayName(item.itemName); // accents of the catalogues (« Flèche »), FormatName otherwise
-
-        // Line 2: description, one line, ellipsis.
-        var descTxt = theme.CreateText(row.transform, "Description", UITextRole.Small);
-        Anchor(descTxt.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(textLeft, 6), new Vector2(-textRight, 0));
-        descTxt.alignment = TextAlignmentOptions.TopLeft;
-        descTxt.text = item.description ?? "";
-
-        // Price column, right-aligned, just left of the button.
-        var priceTxt = theme.CreateText(row.transform, "Price", UITextRole.Price);
-        Anchor(priceTxt.rectTransform, new Vector2(1, 0), new Vector2(1, 1),
-            new Vector2(-(RowPadding + ButtonWidth + 12f + PriceColumnWidth), 0), new Vector2(-(RowPadding + ButtonWidth + 12f), 0));
-        priceTxt.alignment = TextAlignmentOptions.MidlineRight;
-        int price = ShopStock.BuyPrice(currentShop, item);
-        int left = ShopStock.Quantity(currentShop, item.itemName);
-        bool soldOut = !owned && left <= 0;
-        priceTxt.text = $"{price} cr";
-        if (owned || soldOut) priceTxt.color = theme.textDisabled;
-        if (left != int.MaxValue && !owned)
-            descTxt.text = $"En rayon : {left}" + (string.IsNullOrEmpty(item.description) ? "" : $"  ·  {item.description}");
-
-        // Buy button, on the right edge.
-        string label = owned ? "Possédé" : soldOut ? "Épuisé" : "Acheter";
-        var bbtn = theme.CreateButton(row.transform, label, owned || soldOut ? UIButtonKind.Disabled : UIButtonKind.Primary);
-        var brt = (RectTransform)bbtn.transform;
-        brt.anchorMin = new Vector2(1, 0.5f);
-        brt.anchorMax = new Vector2(1, 0.5f);
-        brt.pivot = new Vector2(1, 0.5f);
-        brt.anchoredPosition = new Vector2(-RowPadding, 0);
-        brt.sizeDelta = new Vector2(ButtonWidth, 40);
-        bbtn.onClick.AddListener(() => Buy(item));
+        bool dimmed = a.sell ? a.price < 0 : (a.owned || a.soldOut);
+        return new ItemCellData
+        {
+            key = (a.sell ? "sell:" : "buy:") + a.id,
+            id = a.id,
+            name = NameOf(a),
+            icon = UIIcons.ForItem(a.id),
+            accent = Accent(a),
+            topRight = a.sell ? null : a.owned ? "Possédé" : a.soldOut ? "Épuisé" : a.stock != int.MaxValue ? "×" + a.stock : null,
+            bottomRight = a.sell && a.held > 1 ? "×" + a.held : null,
+            bottomLeft = a.price >= 0 ? a.price + " cr" : "-",
+            bottomLeftColor = dimmed ? theme.textDisabled : theme.accentCredits,
+            dimmed = dimmed,
+            category = CategoryOf(a),
+            tooltipBody = () => Body(a),
+            payload = a,
+        };
     }
 
-    static void Anchor(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+    void ShowDetails(ItemCellData cell)
     {
-        rt.anchorMin = anchorMin;
-        rt.anchorMax = anchorMax;
-        rt.offsetMin = offsetMin;
-        rt.offsetMax = offsetMax;
+        shown = cell;
+        var a = cell != null ? cell.payload as Article : null;
+        if (a == null) { details.ShowEmpty(null); return; }
+        var theme = UITheme.Current;
+
+        details.Show(cell.icon, cell.category, cell.accent, cell.name);
+        details.SetDescription(Description(a));
+        details.SetSpecs(ItemInfo.Specs(a.id));
+
+        if (a.sell)
+        {
+            details.SetRow(0, "Rachat", a.price >= 0 ? $"{a.price} cr" : "-", a.price >= 0 ? theme.accentCredits : theme.textDisabled);
+            details.SetRow(1, "Vous en avez", a.held.ToString());
+            HamletStores store = ShopStock.StoreOf(currentShop);
+            if (store != null)
+            {
+                ReputationTier tier = HamletReputation.TierOf(store.ZoneId);
+                details.SetRow(2, "Réputation ici", HamletReputation.Label(tier), ReputationGauge.ColorFor(tier));
+            }
+            if (a.price < 0) details.SetNote(a.refusal, theme.accentWarning);
+            ItemDetailPane.SetButton(details.Primary, "Vendre", a.price >= 0 ? UIButtonKind.Primary : UIButtonKind.Disabled, () => Sell(a.id));
+            // Giving to the hamlet (SPEC_reputation): store goods only, the hamlet remembers it.
+            if (ShopGoods.TrySale(a.id, out ShopGoods.Sale sale) && sale.toStore && store != null)
+            {
+                bool canGive = ShopStock.CanGive(currentShop, a.id, out _);
+                ItemDetailPane.SetButton(details.Secondary, "Donner", canGive ? UIButtonKind.Secondary : UIButtonKind.Disabled, () => Give(a.id));
+            }
+            return;
+        }
+
+        details.SetRow(0, "Prix", $"{a.price} cr", a.owned || a.soldOut ? theme.textDisabled : theme.accentCredits);
+        if (a.owned) details.SetRow(1, "En rayon", "Déjà possédé", theme.textDisabled);
+        else details.SetRow(1, "En rayon", a.stock == int.MaxValue ? "Toujours" : a.stock > 0 ? a.stock.ToString() : "Épuisé",
+            a.soldOut ? theme.accentWarning : (Color?)null);
+        if (a.equip == null && a.held > 0) details.SetRow(2, "Dans le sac", a.held.ToString());
+
+        bool canAfford = PlayerWallet.Instance == null || PlayerWallet.Instance.Credits >= a.price;
+        bool available = !a.owned && !a.soldOut;
+        if (a.soldOut) details.SetNote("Épuisé : revenez demain.", theme.accentWarning);
+        else if (available && !canAfford) details.SetNote("Crédits insuffisants.", theme.accentWarning);
+        else if (a.equip != null && !a.owned) details.SetNote(a.equip.usageHint);
+        string label = a.owned ? "Possédé" : a.soldOut ? "Épuisé" : "Acheter";
+        ItemDetailPane.SetButton(details.Primary, label, available && canAfford ? UIButtonKind.Primary : UIButtonKind.Disabled,
+            () => Buy(a.item));
     }
+
+    // ───────────────────────── Texts ─────────────────────────
+
+    static string NameOf(Article a) =>
+        a.equip != null ? a.equip.displayName : ConsumableCatalog.DisplayName(a.id); // accents of the catalogues, FormatName otherwise
+
+    static string CategoryOf(Article a)
+    {
+        if (a.equip != null) return WeaponCatalog.Get(a.id) != null ? "Arme" : "Équipement";
+        ConsumableDefinition c = ConsumableCatalog.Get(a.id);
+        if (c != null && c.isService) return "Service";
+        if (ConsumableCatalog.IsEdible(a.id)) return "Vivres";
+        if (WeaponCatalog.GetItem(a.id) != null) return "Chasse";
+        return "Objet";
+    }
+
+    static Color Accent(Article a)
+    {
+        var theme = UITheme.Current;
+        if (a.equip != null) return theme.accentEquipment;
+        if (ConsumableCatalog.IsEdible(a.id)) return theme.accentSuccess;
+        Color m = theme.textMuted;
+        return new Color(m.r, m.g, m.b, 0.6f);
+    }
+
+    static string Description(Article a)
+    {
+        string own = ItemInfo.Description(a.id);
+        if (a.item != null && !string.IsNullOrEmpty(a.item.description) && a.equip == null) return a.item.description;
+        return !string.IsNullOrEmpty(own) ? own : a.item != null ? a.item.description : null;
+    }
+
+    static string Body(Article a)
+    {
+        var lines = new List<string>();
+        string d = Description(a);
+        if (!string.IsNullOrEmpty(d)) lines.Add(d);
+        string credits = UIThemeApplier.Hex(UITheme.Current.accentCredits);
+        if (a.sell) lines.Add(a.price >= 0 ? $"<color=#{credits}>Rachat : {a.price} cr</color>" : a.refusal);
+        else if (a.owned) lines.Add("Déjà possédé");
+        else if (a.soldOut) lines.Add("Épuisé : revenez demain");
+        else lines.Add($"<color=#{credits}>{a.price} cr</color>" + (a.stock != int.MaxValue ? $"  ·  en rayon : {a.stock}" : ""));
+        return string.Join("\n", lines);
+    }
+
+    static int Held(string id) => PlayerInventory.Instance != null ? PlayerInventory.Instance.GetItemQuantity(id) : 0;
+
+    // ───────────────────────── Actions ─────────────────────────
 
     void Buy(ShopItem item)
     {
-        if (PlayerWallet.Instance == null) return;
+        if (PlayerWallet.Instance == null || item == null) return;
         var equip = EquipmentCatalog.Get(item.itemName);
         if (equip != null)
         {
@@ -368,23 +498,24 @@ public class ShopUI : MonoBehaviour
             PlayerEquipment.Instance.Grant(equip.id);
             if (NotificationManager.Instance != null)
                 NotificationManager.Instance.ShowSuccess($"{equip.displayName} : {equip.usageHint}");
-            Rebuild(); // the row now shows "Possédé"
         }
         else
         {
             PlayerInventory.Instance.AddItem(item.itemName, 1, "");
             if (NotificationManager.Instance != null)
                 NotificationManager.Instance.ShowSuccess($"Achat : {ConsumableCatalog.DisplayName(item.itemName)}");
-            Rebuild(); // one less on the shelf
         }
         UpdateCredits();
+        Rebuild(); // one less on the shelf, or « Possédé »
     }
-
-    // ───────────────────────── Tabs, selling (Lot 4) ─────────────────────────
 
     void BuildTabs()
     {
-        foreach (Transform c in tabsContainer) Destroy(c.gameObject);
+        foreach (Transform c in tabsContainer)
+        {
+            c.gameObject.SetActive(false);
+            Destroy(c.gameObject);
+        }
         AddTab("Acheter", false);
         AddTab("Vendre", true);
     }
@@ -395,77 +526,13 @@ public class ShopUI : MonoBehaviour
         var le = btn.gameObject.AddComponent<LayoutElement>();
         le.preferredWidth = TabWidth;
         le.preferredHeight = TabHeight;
-        btn.onClick.AddListener(() => { if (sellTab == sell) return; sellTab = sell; Rebuild(); });
-    }
-
-    /// <summary>One row per kind of goods the player holds (no quest item) that this shop buys. Returns the row count.</summary>
-    int BuildSellRows()
-    {
-        var owned = new System.Collections.Generic.Dictionary<string, int>();
-        if (PlayerInventory.Instance != null)
-            foreach (InventoryItem it in PlayerInventory.Instance.GetAllItems())
-            {
-                if (it == null || it.quantity <= 0 || !string.IsNullOrEmpty(it.questId)) continue;
-                if (!ShopGoods.IsSellable(it.itemName)) continue;
-                owned.TryGetValue(it.itemName, out int q);
-                owned[it.itemName] = q + it.quantity;
-            }
-        if (owned.Count == 0)
+        btn.onClick.AddListener(() =>
         {
-            var theme = UITheme.Current;
-            var info = theme.CreateText(itemsContainer, "Nothing", UITextRole.Small);
-            info.text = "Rien à vendre ici. On rachète la viande, les peaux, les trophées, le bois et les herbes.";
-            info.alignment = TextAlignmentOptions.Center;
-            var le = info.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = RowHeight;
-            return 1;
-        }
-        foreach (var kv in owned) BuildSellRow(kv.Key, kv.Value);
-        return owned.Count;
-    }
-
-    void BuildSellRow(string itemId, int count)
-    {
-        var theme = UITheme.Current;
-        int pay = ShopStock.SellPrice(currentShop, itemId, out string refusal);
-
-        var row = new GameObject($"Sell_{itemId}");
-        row.transform.SetParent(itemsContainer, false);
-        row.AddComponent<RectTransform>();
-        theme.StyleCard(row.AddComponent<Image>(), theme.cardColor);
-        var le = row.AddComponent<LayoutElement>();
-        le.minHeight = RowHeight;
-        le.preferredHeight = RowHeight;
-
-        float textRight = RowPadding + ButtonWidth + 12f + PriceColumnWidth + 12f;
-        Image icon = UIIcons.CreateImage(row.transform, UIIcons.ForItem(itemId), UIIcons.ListSize);
-        icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = icon.rectTransform.pivot = new Vector2(0f, 0.5f);
-        icon.rectTransform.anchoredPosition = new Vector2(RowPadding, 0f);
-        float textLeft = RowPadding + UIIcons.ListSize + 12f;
-
-        var nameTxt = theme.CreateText(row.transform, "Name", UITextRole.Heading);
-        Anchor(nameTxt.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(textLeft, 0), new Vector2(-textRight, -6));
-        nameTxt.alignment = TextAlignmentOptions.BottomLeft;
-        nameTxt.text = ConsumableCatalog.DisplayName(itemId);
-
-        var descTxt = theme.CreateText(row.transform, "Description", UITextRole.Small);
-        Anchor(descTxt.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(textLeft, 6), new Vector2(-textRight, 0));
-        descTxt.alignment = TextAlignmentOptions.TopLeft;
-        descTxt.text = $"Vous en avez {count}" + (pay < 0 ? $"  ·  {refusal}" : "");
-
-        var priceTxt = theme.CreateText(row.transform, "Price", UITextRole.Price);
-        Anchor(priceTxt.rectTransform, new Vector2(1, 0), new Vector2(1, 1),
-            new Vector2(-(RowPadding + ButtonWidth + 12f + PriceColumnWidth), 0), new Vector2(-(RowPadding + ButtonWidth + 12f), 0));
-        priceTxt.alignment = TextAlignmentOptions.MidlineRight;
-        priceTxt.text = pay >= 0 ? $"{pay} cr" : "-";
-        if (pay < 0) priceTxt.color = theme.textDisabled;
-
-        var sbtn = theme.CreateButton(row.transform, "Vendre", pay >= 0 ? UIButtonKind.Primary : UIButtonKind.Disabled);
-        var brt = (RectTransform)sbtn.transform;
-        brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1, 0.5f);
-        brt.anchoredPosition = new Vector2(-RowPadding, 0);
-        brt.sizeDelta = new Vector2(ButtonWidth, 40);
-        sbtn.onClick.AddListener(() => Sell(itemId));
+            if (sellTab == sell) return;
+            sellTab = sell;
+            grid.SelectedKey = null;
+            Rebuild();
+        });
     }
 
     /// <summary>One item to the shop: out of the inventory, into the hamlet stores, credits to the player.</summary>
@@ -494,11 +561,38 @@ public class ShopUI : MonoBehaviour
         Rebuild();
     }
 
+    /// <summary>One item given to the shop's hamlet: out of the inventory, into its stores, no payment (SPEC_reputation).</summary>
+    void Give(string itemId)
+    {
+        if (PlayerInventory.Instance == null) return;
+        if (!ShopStock.CanGive(currentShop, itemId, out string refusal))
+        {
+            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(refusal);
+            return;
+        }
+        if (!PlayerInventory.Instance.RemoveItem(itemId, 1, "")) return;
+        if (!ShopStock.Give(currentShop, itemId, out refusal))
+        {
+            PlayerInventory.Instance.AddItem(itemId, 1, "");   // refused at the last moment: give it back
+            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(refusal);
+        }
+        else if (NotificationManager.Instance != null)
+        {
+            HamletStores store = ShopStock.StoreOf(currentShop);
+            NotificationManager.Instance.ShowSuccess($"Don : {ConsumableCatalog.DisplayName(itemId)} à « {(store != null ? HamletLabel.Of(store.ZoneId) : "ce hameau")} »");
+        }
+        Rebuild();
+    }
+
     void UpdateCredits()
     {
         if (creditsText != null && PlayerWallet.Instance != null)
             creditsText.text = $"{PlayerWallet.Instance.Credits} cr";
     }
 
-    void OnWalletChanged(int credits) => UpdateCredits();
+    void OnWalletChanged(int credits)
+    {
+        UpdateCredits();
+        if (IsOpen && shown != null) ShowDetails(shown);   // « Acheter » follows the balance
+    }
 }

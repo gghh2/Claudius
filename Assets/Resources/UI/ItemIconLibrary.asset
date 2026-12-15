@@ -13,54 +13,202 @@ MonoBehaviour:
   m_Name: ItemIconLibrary
   m_EditorClassIdentifier: Assembly-CSharp::ItemIconLibrary
   icons:
+  - name: Icon_AmpouleDeLumiereEternelle
+    sprite: {fileID: 21300000, guid: 6ce5960cbf5e6b44c95d68dc05f68122, type: 3}
+  - name: Icon_AnneauDeFer
+    sprite: {fileID: 21300000, guid: a2f6cb45c6e42404c9ec830b80d783d4, type: 3}
   - name: Icon_Arrow
     sprite: {fileID: 21300000, guid: a994696f575c62a46b3fb49551c6180a, type: 3}
+  - name: Icon_ArrowIron
+    sprite: {fileID: 21300000, guid: ac587ad26dbd72341a60739bd5d19b6c, type: 3}
+  - name: Icon_Bandage
+    sprite: {fileID: 21300000, guid: ad04257bc0c241d43ae6df5788f5bc2b, type: 3}
+  - name: Icon_BarreDeReparations
+    sprite: {fileID: 21300000, guid: 81f8ce8f50c86dc42a199e6f8ecdcb82, type: 3}
   - name: Icon_Bed
     sprite: {fileID: 21300000, guid: e054e488a2f996d4898fc1c928e0cd0f, type: 3}
   - name: Icon_Binoculars
     sprite: {fileID: 21300000, guid: cd6c8b869f0cb004fa0e31e49f67b67d, type: 3}
+  - name: Icon_BoisDeReparations
+    sprite: {fileID: 21300000, guid: 5f6aa30884ff2c146becf9ef457fd877, type: 3}
+  - name: Icon_BoisEterno
+    sprite: {fileID: 21300000, guid: ef2563379cfdd0b4eb0565cfb8cbf1d7, type: 3}
+  - name: Icon_BoiteMystique
+    sprite: {fileID: 21300000, guid: 2d85c75ef4121d440bc7f574f99c187c, type: 3}
+  - name: Icon_BoitierDeStabilisation
+    sprite: {fileID: 21300000, guid: 3dbe2641120759940acd325985e30951, type: 3}
+  - name: Icon_BouclierDeFerraille
+    sprite: {fileID: 21300000, guid: 99c9a471d79717747a0e6e0aa7541afa, type: 3}
   - name: Icon_Bow
     sprite: {fileID: 21300000, guid: 21c890c1182942e429ba9c2c9e246572, type: 3}
+  - name: Icon_Branch
+    sprite: {fileID: 21300000, guid: ba9bd2f560fa0954b8896ab67dafc4c2, type: 3}
+  - name: Icon_Campfire
+    sprite: {fileID: 21300000, guid: 5fe2361f2057c0c42a22b3c24922da51, type: 3}
   - name: Icon_CarryBelt
     sprite: {fileID: 21300000, guid: 1c1e3b31a4876fc40b4f577e698050a9, type: 3}
   - name: Icon_Cartridge
     sprite: {fileID: 21300000, guid: 8eb205d1860caa44daa4da9d2ca20aff, type: 3}
+  - name: Icon_CharbeDeSerpentAntique
+    sprite: {fileID: 21300000, guid: 86aba53bceb7b4e44bd38dd415dd1cc3, type: 3}
+  - name: Icon_CharteD'energie
+    sprite: {fileID: 21300000, guid: e598688685977d14ca5e5faeb6c3c0d2, type: 3}
   - name: Icon_Claw
     sprite: {fileID: 21300000, guid: 927db9c990d21794fab22c73a2d0f366, type: 3}
+  - name: "Icon_ClefD'acc\xE8sRare"
+    sprite: {fileID: 21300000, guid: 956c1c71d2d2345409e452ec2d421628, type: 3}
   - name: Icon_Coins
     sprite: {fileID: 21300000, guid: 0da96abaa6080394bb6e355193f379a5, type: 3}
+  - name: Icon_CristalEnergie
+    sprite: {fileID: 21300000, guid: 98d5ab7cca8b28f49babdbec9ee818d5, type: 3}
+  - name: Icon_CristauxLumineux
+    sprite: {fileID: 21300000, guid: 1e6b733aac4b6be4d9944d29bcaf6703, type: 3}
   - name: Icon_Document
     sprite: {fileID: 21300000, guid: 3cd61364f153800428aef989f705868f, type: 3}
   - name: Icon_DroppedBag
     sprite: {fileID: 21300000, guid: 806c657d3373ca3448a43b5948937842, type: 3}
+  - name: Icon_EchantillonPlaneteTropicale
+    sprite: {fileID: 21300000, guid: 5b8f1d1126f85d14ead097fad8a7672b, type: 3}
+  - name: Icon_EchantillonUranium
+    sprite: {fileID: 21300000, guid: 54f6272e5ef668747b47cc81bc36c9dc, type: 3}
   - name: Icon_Fatigue
     sprite: {fileID: 21300000, guid: a2f0e9ec8f7bc4947b5fffeabacf9e85, type: 3}
+  - name: Icon_Fiber
+    sprite: {fileID: 21300000, guid: 8eed5c66100ae154d8e66542c2555d92, type: 3}
+  - name: Icon_FiltreHyperspatialRare
+    sprite: {fileID: 21300000, guid: 7664948f062e7d748a7edafe91dbd07d, type: 3}
+  - name: Icon_FiltreOptiqueRare
+    sprite: {fileID: 21300000, guid: 3e81ee77e87cd9d44b711985605136f8, type: 3}
+  - name: Icon_Firewood
+    sprite: {fileID: 21300000, guid: ea93e399bc6f83449a13a680026c5247, type: 3}
+  - name: Icon_FishCooked
+    sprite: {fileID: 21300000, guid: 28b5b4eb27165404e9ef7cb5afd7b829, type: 3}
+  - name: Icon_FishDried
+    sprite: {fileID: 21300000, guid: e3ceeb1cfe491d24aba399d3ae26e422, type: 3}
+  - name: Icon_FishRaw
+    sprite: {fileID: 21300000, guid: 93aa1ba108609ed4fa6483643f145c84, type: 3}
+  - name: Icon_FishSpear
+    sprite: {fileID: 21300000, guid: 744d0858335b1e441ad490950ba1d7ee, type: 3}
+  - name: Icon_FishTrophy
+    sprite: {fileID: 21300000, guid: f54439a1f9b09714a9587aff89545d50, type: 3}
+  - name: Icon_FishingLine
+    sprite: {fileID: 21300000, guid: e24b0a3296bdde7449f85ba9cd69f4ed, type: 3}
   - name: Icon_Flask
     sprite: {fileID: 21300000, guid: 959e6eab4ff8d5948bfc09dba312b21d, type: 3}
   - name: Icon_Flint
     sprite: {fileID: 21300000, guid: c93f6d8590bf42d47b17cb633f8e7584, type: 3}
+  - name: Icon_FlintStone
+    sprite: {fileID: 21300000, guid: d3f655746d533cd4f84b496d6e2bb5cc, type: 3}
+  - name: Icon_FoodSack
+    sprite: {fileID: 21300000, guid: 879bb95c3caddda419d82870311564b7, type: 3}
+  - name: Icon_FragmentCrystallographique
+    sprite: {fileID: 21300000, guid: 4d54ba95cd551a54fa30c52b2ea2268d, type: 3}
+  - name: Icon_FragmentDeBrasierMecanique
+    sprite: {fileID: 21300000, guid: fa9a0be474982154b8ad76afee535441, type: 3}
+  - name: Icon_FragmentDeCircuit
+    sprite: {fileID: 21300000, guid: fcd7985ad858de640a0bdbeab132534f, type: 3}
+  - name: Icon_FragmentDeLegendeTerraine
+    sprite: {fileID: 21300000, guid: 9036f99e2f6f68f4ea0806441d129319, type: 3}
+  - name: Icon_FragmentDeLivresPerdus
+    sprite: {fileID: 21300000, guid: 3d4d7452d2842f642bfe8098a6fc49c5, type: 3}
+  - name: Icon_FragmentDePharmacie
+    sprite: {fileID: 21300000, guid: 941c3a0797520ea4c826835c1ca23e6a, type: 3}
+  - name: Icon_FragmentDePlaquetteIsolante
+    sprite: {fileID: 21300000, guid: 98d4330240f74b34b841be9ace785e0b, type: 3}
+  - name: Icon_FragmentDeTissueVital
+    sprite: {fileID: 21300000, guid: 75f7f2157af9bbe4b8cb6725f337f742, type: 3}
+  - name: Icon_FragmentResteDeCarburant
+    sprite: {fileID: 21300000, guid: 8774042605db2e34f99c677aaf4a1fe7, type: 3}
   - name: Icon_Health
     sprite: {fileID: 21300000, guid: cbf61e18e39f63243bc9d6ce0a9269c7, type: 3}
+  - name: Icon_Herbs
+    sprite: {fileID: 21300000, guid: 7c8eb521403910a468807df6715a0aa2, type: 3}
   - name: Icon_Hide
     sprite: {fileID: 21300000, guid: 7788f60eb00a3d244a3858c003fc2831, type: 3}
+  - name: Icon_Hooks
+    sprite: {fileID: 21300000, guid: 8e1cd9c3c0d00c24c9fcb1f42fc64886, type: 3}
   - name: Icon_Hourglass
     sprite: {fileID: 21300000, guid: 1e05710d3c563f247b45408e773aecb5, type: 3}
   - name: Icon_Hunger
     sprite: {fileID: 21300000, guid: 6c17e5d3c5e24464d88718e1ade283bf, type: 3}
+  - name: Icon_Infusion
+    sprite: {fileID: 21300000, guid: ae9800578b8b7df41aaa1d375d04b9aa, type: 3}
+  - name: Icon_InscriptumFroid
+    sprite: {fileID: 21300000, guid: bfab71a09af082d43927dae98b6c9d2e, type: 3}
+  - name: "Icon_KitReanimationAvanc\xE9"
+    sprite: {fileID: 21300000, guid: 4e272283703a90c4f8a364fac93dcfec, type: 3}
+  - name: Icon_KitReparation
+    sprite: {fileID: 21300000, guid: 92a73eddb46956044b31bada5010d512, type: 3}
   - name: Icon_Knife
     sprite: {fileID: 21300000, guid: c2b8e524637a53043b0ba8058a04020d, type: 3}
+  - name: Icon_LaserPenTronc
+    sprite: {fileID: 21300000, guid: 586bfb43930f8bf499dc288127940c9e, type: 3}
+  - name: Icon_LasergunLeger
+    sprite: {fileID: 21300000, guid: 99762cdc125e0034e8778744dad0f63e, type: 3}
+  - name: Icon_Leather
+    sprite: {fileID: 21300000, guid: bd21f317797e3494fb11ff9890289b73, type: 3}
+  - name: Icon_LiquideEtoile
+    sprite: {fileID: 21300000, guid: 1f16ac87aed8c7d40abbc2e7699bda53, type: 3}
+  - name: Icon_ManuelDeReparation
+    sprite: {fileID: 21300000, guid: eb459d9b814cdf041814531a5d38afe2, type: 3}
+  - name: Icon_ManuelReparations
+    sprite: {fileID: 21300000, guid: 5c83f789aec94de4dadf100b52bfa8b4, type: 3}
+  - name: Icon_MapaRustique
+    sprite: {fileID: 21300000, guid: a0db02b45dc63a04ebbd3ad1909e27cb, type: 3}
+  - name: Icon_MappeVierge
+    sprite: {fileID: 21300000, guid: 3f58964573f5b10499527190833e10dd, type: 3}
   - name: Icon_MeatCooked
     sprite: {fileID: 21300000, guid: cb24b03df5a9e61429e2d15ec12dbb09, type: 3}
   - name: Icon_MeatRaw
     sprite: {fileID: 21300000, guid: 055bda3dadf5bd24eb306c0db330c357, type: 3}
+  - name: Icon_MecanismeDeReparateur
+    sprite: {fileID: 21300000, guid: 91f8b2470341e0141a117d9f2d5d2fe9, type: 3}
+  - name: Icon_MicroOrganismeRare
+    sprite: {fileID: 21300000, guid: eb3659be697a96344aebf027c561c2fe, type: 3}
+  - name: Icon_MorceauDeFerrailleLeger
+    sprite: {fileID: 21300000, guid: 1f8aa5e5ae159ae4e9305b929c61de6b, type: 3}
+  - name: Icon_MoteurReparateur
+    sprite: {fileID: 21300000, guid: 7bd0ba08b8b87e14789bd828f9efd6d7, type: 3}
+  - name: "Icon_NanoRegen\xE9rant"
+    sprite: {fileID: 21300000, guid: b97049fd04e9d884284afd40dee54e52, type: 3}
   - name: Icon_NaturalistGuide
     sprite: {fileID: 21300000, guid: 30187c050a219d94bb79dcd3e6944ffe, type: 3}
   - name: Icon_OilLantern
     sprite: {fileID: 21300000, guid: 343d15629662390419755d4fe330aa84, type: 3}
+  - name: Icon_PatrimoineIntergalactique
+    sprite: {fileID: 21300000, guid: 0c3f117825304f2459a9192b091c74fd, type: 3}
+  - name: Icon_PiegeAFourmis
+    sprite: {fileID: 21300000, guid: 40f47af1b1d1dfb4a8e8ec660e8d2fe7, type: 3}
+  - name: Icon_PierreDeEtherium
+    sprite: {fileID: 21300000, guid: b1a0c9a00f20772458a17a91bfb879b5, type: 3}
+  - name: Icon_PierreDeFoudre
+    sprite: {fileID: 21300000, guid: d3303ce87f9d8db4ab157dc987e7f24b, type: 3}
+  - name: Icon_PierreDeSoin
+    sprite: {fileID: 21300000, guid: 54cf96a4d7faaad4fad85c0d65405a46, type: 3}
+  - name: Icon_Plank
+    sprite: {fileID: 21300000, guid: 50c5a27de794b16499591887707abe66, type: 3}
+  - name: Icon_PotentielDeLubrifiant
+    sprite: {fileID: 21300000, guid: 99c5ffa95829c024d80a2a62c5ab52ca, type: 3}
+  - name: Icon_PoudreDeCombustion
+    sprite: {fileID: 21300000, guid: c6420d9685be62b439db4c2548a55c51, type: 3}
+  - name: Icon_PoudreDeMalachite
+    sprite: {fileID: 21300000, guid: bfcaac619f6b65348ac497476a48c52c, type: 3}
+  - name: Icon_PoudreThermaleKraken
+    sprite: {fileID: 21300000, guid: d0e5bdeeb2bcd854fbe222e16e5d0909, type: 3}
+  - name: Icon_Poultice
+    sprite: {fileID: 21300000, guid: 1af955bc9e6e77644b89b7006d3e78ce, type: 3}
   - name: Icon_Ration
     sprite: {fileID: 21300000, guid: 778426724d7f10544a98310c54b14f19, type: 3}
+  - name: Icon_RecetteAntipoison
+    sprite: {fileID: 21300000, guid: 11f90851d1f03b0468be8588ab59915b, type: 3}
+  - name: Icon_Relic
+    sprite: {fileID: 21300000, guid: c59962ea4aad23242bb14dd944324b3b, type: 3}
+  - name: Icon_Resin
+    sprite: {fileID: 21300000, guid: e2d0b2e67a552e74db1d4474b7d0a658, type: 3}
   - name: Icon_Rifle
     sprite: {fileID: 21300000, guid: ee256abc040fcc24aa1d929816438a15, type: 3}
+  - name: Icon_SeringueVapeur
+    sprite: {fileID: 21300000, guid: acd503a8d17e4764382bacf274ebbcd2, type: 3}
   - name: Icon_Shovel
     sprite: {fileID: 21300000, guid: cd1fe3c6c4b10314ca85432f47ea7432, type: 3}
   - name: Icon_SleepingBag
@@ -69,7 +217,19 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: fc17e8e044512ce4fb9940bff50e91d1, type: 3}
   - name: Icon_SwimSuit
     sprite: {fileID: 21300000, guid: e44a67eada04eb942be62e9b40fd296c, type: 3}
+  - name: "Icon_Syst\xE8meDeFiltre"
+    sprite: {fileID: 21300000, guid: 64b37c8d42d3b164db1a0d9401c89cff, type: 3}
+  - name: Icon_TeintureMorte
+    sprite: {fileID: 21300000, guid: a6d386fa6b91f9846a07f21f39e3fd3c, type: 3}
   - name: Icon_Tent
     sprite: {fileID: 21300000, guid: 5174a26e06278d245afd3ede675c1963, type: 3}
+  - name: Icon_TexteArcheologique
+    sprite: {fileID: 21300000, guid: a318952b648a6814bae30c09efdf4fc7, type: 3}
   - name: Icon_Thirst
     sprite: {fileID: 21300000, guid: 83f51a49830dc8a46b825f45ea5cf9cf, type: 3}
+  - name: "Icon_Tron\xE7onneuseDeTubeLeger"
+    sprite: {fileID: 21300000, guid: 728f863b966566842855854933627dba, type: 3}
+  - name: Icon_TrouvailleArcheologiqueAntique
+    sprite: {fileID: 21300000, guid: c8f87f9a4013e654f9182095f0ae9bf0, type: 3}
+  - name: Icon_TrouvaillesArcheologiques
+    sprite: {fileID: 21300000, guid: 215249d736fc6164fab23b499a060a5e, type: 3}

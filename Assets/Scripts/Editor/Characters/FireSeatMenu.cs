@@ -10,7 +10,7 @@ using UnityEngine;
 /// </summary>
 public static class FireSeatMenu
 {
-    [MenuItem("Tools/Claudius/World/Tag Fire Seats")]
+    [MenuItem("Tools/Claudius/World/Hameaux/Sièges de veillée - marquer autour des feux", priority = 214)]
     public static void TagFireSeats()
     {
         int added = 0, refreshed = 0, stumps = 0;

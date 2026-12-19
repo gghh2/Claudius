@@ -19,7 +19,14 @@ public class MaterialDefinition
 }
 
 /// <summary>What a gather node gives (Lot C1, SPEC_survie §2.1 « P3b »).</summary>
-public enum GatherKind : byte { Branch = 0, Fibre = 1, Flint = 2, Herbs = 3, Resin = 4 }
+/// <remarks>
+/// Vines and Stone (lot « ressources ») have no placed node: they come from the world itself, the terrain
+/// trees that carry lianas and the visible stones (<see cref="GatherNodes"/>, « world nodes »).
+/// Stone: a small stone, taken away by hand (hidden until it grows back); Boulder: a big river or scree rock
+/// that stays, broken with a pickaxe (<see cref="EquipmentCatalog.Pickaxe"/>) for a few stones, now and then a
+/// flint on a scree (BUG-20261215-221113).
+/// </remarks>
+public enum GatherKind : byte { Branch = 0, Fibre = 1, Flint = 2, Herbs = 3, Resin = 4, Vines = 5, Stone = 6, Boulder = 7 }
 
 /// <summary>How a gather kind yields and grows back. Data only.</summary>
 public class GatherDefinition
@@ -32,6 +39,24 @@ public class GatherDefinition
     public string verb;          // « Ramasser des branches »
     /// <summary>Only seen and gathered at night (the glowing herbs, BUG-20261215-093800): see <see cref="MaterialCatalog.IsNight"/>.</summary>
     public bool nightOnly;
+    /// <summary>Gathered standing, hands up (the lianas of a trunk), not kneeling.</summary>
+    public bool standing;
+    /// <summary>Equipment id needed to gather (the pickaxe for the big rocks); null = bare hands.</summary>
+    public string tool;
+    /// <summary>The prompt without <see cref="tool"/> (an explanation, no action).</summary>
+    public string toolMissing;
+    /// <summary>Seconds of the action; 0 = <see cref="MaterialCatalog.GatherSeconds"/>.</summary>
+    public float seconds;
+    /// <summary>Progress line while gathering (« Ramassage » when null).</summary>
+    public string doing;
+    /// <summary>Chance of one flint more, on a scree only (<see cref="GatherNodes"/> knows which rocks are screes).</summary>
+    public float screeFlintChance;
+
+    /// <summary>The player has what it takes (no tool needed, or the tool owned).</summary>
+    public bool HasTool => string.IsNullOrEmpty(tool) || PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Has(tool);
+
+    /// <summary>Same, for a given player (the one who gathers: <see cref="GatherNodes.TryGather"/>).</summary>
+    public bool HasToolFor(PlayerIdentity who) => string.IsNullOrEmpty(tool) || who != null && who.Equipment != null && who.Equipment.Has(tool);
 
     public GatherDefinition(GatherKind kind, string itemId, int minYield, int maxYield, float regrowHours, string verb)
     {
@@ -60,6 +85,10 @@ public static class MaterialCatalog
     public const string Resin = "resine";
     public const string Leather = "cuir";
     public const string Faggot = "fagots_de_bois";
+    /// <summary>A plain stone, picked up on the visible stones (river banks, screes, path stones). Lot « ressources ».</summary>
+    public const string Stone = "pierre";
+    /// <summary>A sharp flake knapped from two stones (recipe « tailler_eclat »): a makeshift point, below flint.</summary>
+    public const string StoneFlake = "eclat_de_pierre";
 
     /// <summary>Seconds E is held to gather a node (same action as butchering, kneeling).</summary>
     public const float GatherSeconds = 2.5f;
@@ -68,7 +97,9 @@ public static class MaterialCatalog
     {
         new MaterialDefinition(Branch, "Branche", "Bois mort tombé : à fagoter, ou pour des flèches et une lance.", "Icon_Branch"),
         new MaterialDefinition(Fibre, "Fibre végétale", "Fibres de liane et de fougère, tressables : liens, bandages.", "Icon_Fiber"),
-        new MaterialDefinition(Flint, "Silex", "Éclat de pierre dure, tranchant une fois taillé : pointes de flèche et de lance.", "Icon_FlintStone"),
+        new MaterialDefinition(Flint, "Silex", "Pierre dure, tranchante une fois taillée : les meilleures pointes de flèche et de lance, et l'étincelle du briquet.", "Icon_FlintStone"),
+        new MaterialDefinition(Stone, "Pierre", "Un caillou dur, ramassé au bord de l'eau ou dans un éboulis : frappé contre un autre, il donne un éclat.", "Icon_Stone"),
+        new MaterialDefinition(StoneFlake, "Éclat de pierre", "Un éclat tranchant détaché d'un caillou : une pointe de fortune, moins bonne que le silex.", "Icon_StoneFlake"),
         new MaterialDefinition(Herbs, "Herbes médicinales", "Plantes basses et lumineuses qui soignent : cataplasmes, infusions. On ne les trouve que la nuit, quand elles brillent (de 19 h à 6 h).", "Icon_Herbs"),
         new MaterialDefinition(Resin, "Résine", "Sève durcie de certains troncs : colle et poix.", "Icon_Resin"),
         new MaterialDefinition(Leather, "Cuir tanné", "Peaux tannées au séchoir du hameau : la base des pièces de cuir.", "Icon_Leather"),
@@ -84,6 +115,15 @@ public static class MaterialCatalog
         new GatherDefinition(GatherKind.Flint, Flint, 1, 2, 72f, "Ramasser du silex"),
         new GatherDefinition(GatherKind.Herbs, Herbs, 1, 2, 36f, "Cueillir des herbes lumineuses") { nightOnly = true },
         new GatherDefinition(GatherKind.Resin, Resin, 1, 1, 48f, "Récolter de la résine"),
+        // Lot « ressources » (BUG-20261215-210556, -210225): from the world itself, no placed node.
+        new GatherDefinition(GatherKind.Vines, Fibre, 2, 3, 48f, "Décrocher des lianes") { standing = true },
+        new GatherDefinition(GatherKind.Stone, Stone, 1, 2, 36f, "Ramasser des pierres"),
+        // A big rock: the pickaxe breaks 2 to 4 stones off it, and on a scree (flint-bearing strata) a flint now and then.
+        new GatherDefinition(GatherKind.Boulder, Stone, 2, 4, 48f, "Casser des pierres")
+        {
+            tool = EquipmentCatalog.Pickaxe, toolMissing = "Il faudrait une pioche", seconds = 4f,
+            doing = "On casse la roche", screeFlintChance = 0.15f,
+        },
     };
 
     /// <summary>Night for the night-only gathering (glowing herbs): from <see cref="NightStartHour"/> to <see cref="NightEndHour"/>.</summary>

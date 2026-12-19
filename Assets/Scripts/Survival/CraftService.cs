@@ -27,6 +27,9 @@ public struct CraftNeed
 /// items (questId ""): a quest item is never used. Output: <see cref="PlayerInventory.AddItem(string, int, string)"/>,
 /// or <see cref="PlayerEquipment.Grant"/> for equipment; the campfire recipe places a fire instead.
 /// A workbench takes its fee: the artisan's credits (the rétameur at the forge) and the hamlet's stores (the forge's wood).
+/// World request (ADR 0003, <see cref="RequestFeedback"/>): <see cref="TryCraft"/> checks then applies for the player who
+/// crafts; the queries without a player (<see cref="CanCraft(CraftRecipe, out string)"/>, <see cref="Needs"/>...) are the
+/// local player's, for the panel.
 /// </summary>
 public static class CraftService
 {
@@ -61,12 +64,21 @@ public static class CraftService
     {
         get
         {
-            PlayerControllerCC p = UnityEngine.Object.FindFirstObjectByType<PlayerControllerCC>();
+            PlayerControllerCC p = PlayerRegistry.Local;
             return p != null ? p.transform : null;
         }
     }
 
     // ───────────────────────── Queries ─────────────────────────
+
+    /// <summary>The player knows <paramref name="r"/> (hand recipes always; station recipes once learnt, <see cref="PlayerRecipes"/>).</summary>
+    public static bool IsKnown(CraftRecipe r)
+    {
+        Transform p = Player;
+        return PlayerRecipes.Knows(p != null ? PlayerRecipes.Of(p.gameObject) : null, r);
+    }
+
+    static bool IsKnown(PlayerIdentity who, CraftRecipe r) => PlayerRecipes.Knows(who != null ? PlayerRecipes.Of(who.gameObject) : null, r);
 
     /// <summary>Stations usable from the player's position (Hand first), see <see cref="CraftStations"/>.</summary>
     public static IReadOnlyList<CraftStationInfo> NearbyStations()
@@ -80,6 +92,13 @@ public static class CraftService
     {
         Transform p = Player;
         return r != null && p != null && CraftStations.TryFind(r, p.position, out _);
+    }
+
+    /// <summary>Where the station of <paramref name="r"/> is and how to reach it, from the player (<see cref="CraftStationHints"/>).</summary>
+    public static List<string> StationHints(CraftRecipe r)
+    {
+        Transform p = Player;
+        return p != null ? CraftStationHints.Describe(r, p.position) : new List<string>();
     }
 
     /// <summary>
@@ -112,39 +131,48 @@ public static class CraftService
     {
         var list = new List<CraftNeed>();
         if (r == null) return list;
-        CraftInput[] option = BestOption(r);
+        CraftInput[] option = BestOption(PlayerRegistry.LocalInventory, r);
         if (option != null)
             foreach (CraftInput input in option)
                 list.Add(new CraftNeed { id = input.id, label = InputLabel(input), have = Count(input), need = input.quantity });
         foreach (string tool in r.tools)
         {
-            bool owned = PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(tool);
+            bool owned = PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Has(tool);
             list.Add(new CraftNeed { id = tool, label = ConsumableCatalog.DisplayName(tool) + " (gardé)", have = owned ? 1 : 0, need = 1 });
         }
         return list;
     }
 
     /// <summary>Can the player make <paramref name="r"/> here and now? <paramref name="reason"/>: why not, in French.</summary>
-    public static bool CanCraft(CraftRecipe r, out string reason) => Check(r, false, out reason, out _, out _);
+    public static bool CanCraft(CraftRecipe r, out string reason) => Check(PlayerRegistry.LocalIdentity, r, false, out reason, out _, out _);
 
     /// <summary>Same, the station ignored (console).</summary>
-    public static bool CanCraftAnywhere(CraftRecipe r, out string reason) => Check(r, true, out reason, out _, out _);
+    public static bool CanCraftAnywhere(CraftRecipe r, out string reason) => Check(PlayerRegistry.LocalIdentity, r, true, out reason, out _, out _);
 
-    static bool Check(CraftRecipe r, bool ignoreStation, out string reason, out CraftInput[] option, out CraftStationInfo station)
+    /// <summary>Can <paramref name="who"/> make <paramref name="r"/> here and now (the checks of <see cref="TryCraft"/>)?</summary>
+    static bool Check(PlayerIdentity who, CraftRecipe r, bool ignoreStation, out string reason, out CraftInput[] option, out CraftStationInfo station) =>
+        Check(who, r, ignoreStation, false, out reason, out option, out station);
+
+    /// <summary><paramref name="feePaid"/>: the host already took the hamlet's fee (network client, lot mp_requetes_1).</summary>
+    static bool Check(PlayerIdentity who, CraftRecipe r, bool ignoreStation, bool feePaid, out string reason, out CraftInput[] option, out CraftStationInfo station)
     {
         option = null;
         station = default(CraftStationInfo);
         if (r == null) { reason = "Recette inconnue."; return false; }
-        PlayerInventory inv = PlayerInventory.Instance;
-        PlayerVitals vitals = PlayerVitals.Instance;
+        PlayerInventory inv = who != null ? who.Inventory : null;
+        PlayerVitals vitals = who != null ? who.Vitals : null;
+        PlayerEquipment gear = who != null ? who.Equipment : null;
+        PlayerWallet wallet = who != null ? who.Wallet : null;
         if (inv == null) { reason = "Pas d'inventaire."; return false; }
         if (vitals != null && vitals.IsDead) { reason = "Impossible maintenant."; return false; }
-        if (IsCrafting) { reason = "Une fabrication est déjà en cours."; return false; }
+        if (CraftDriver.IsRunningOn(who)) { reason = "Une fabrication est déjà en cours."; return false; }
+        // Station recipes are learnt from their artisan (BACKLOG 1044); the console (station ignored) skips it.
+        if (!ignoreStation && !IsKnown(who, r)) { reason = "À apprendre auprès de : " + CraftingCatalog.TeacherLabel(r) + "."; return false; }
 
-        if (r.OutputIsEquipment && PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(r.outputId))
+        if (r.OutputIsEquipment && gear != null && gear.Has(r.outputId))
         { reason = "Vous l'avez déjà."; return false; }
 
-        Transform p = Player;
+        Transform p = who.transform;
         if (!ignoreStation && r.station != CraftStation.Hand)
         {
             if (p == null || !CraftStations.TryFind(r, p.position, out station))
@@ -153,18 +181,18 @@ public static class CraftService
         else if (p != null && CraftStations.TryFind(r, p.position, out CraftStationInfo found)) station = found;
 
         foreach (string tool in r.tools)
-            if (PlayerEquipment.Instance == null || !PlayerEquipment.Instance.Has(tool))
+            if (gear == null || !gear.Has(tool))
             { reason = "Il faut : " + ConsumableCatalog.DisplayName(tool).ToLowerInvariant() + "."; return false; }
 
-        option = FirstSatisfied(r);
-        if (option == null) { reason = "Il manque : " + MissingList(r) + "."; return false; }
+        option = FirstSatisfied(inv, r);
+        if (option == null) { reason = "Il manque : " + MissingList(inv, r) + "."; return false; }
 
         if (r.needsFlaskCharge && (vitals == null || !vitals.HasFlask || vitals.FlaskCharges <= 0))
         { reason = "Il faut de l'eau dans la gourde."; return false; }
         int credits = CreditCostAt(r, station);
-        if (credits > 0 && (PlayerWallet.Instance == null || PlayerWallet.Instance.Credits < credits))
+        if (credits > 0 && (wallet == null || wallet.Credits < credits))
         { reason = $"Il faut {credits} crédits pour {(r.creditCost > 0 ? "l'artisan" : "le hameau")}."; return false; }
-        if (r.storeFeeUnits > 0 && station.stores != null && station.stores.Amount(r.storeFee) < r.storeFeeUnits)
+        if (!feePaid && r.storeFeeUnits > 0 && station.stores != null && station.stores.Amount(r.storeFee) < r.storeFeeUnits)
         { reason = $"Le hameau n'a plus de {HamletStores.Label(r.storeFee)} pour l'atelier."; return false; }
         if (r.effect == CraftEffect.PlaceCampfire && !PlayerCampfires.CanPlace(p, out string where))
         { reason = where; return false; }
@@ -204,42 +232,57 @@ public static class CraftService
     /// <summary>Stops the current work; nothing is taken.</summary>
     public static void Cancel() => CraftDriver.Stop("Fabrication interrompue.");
 
-    /// <summary>Makes <paramref name="r"/> at once (console « craft id », or the end of the timed work).</summary>
-    public static bool CraftNow(CraftRecipe r, bool ignoreStation, out string reason)
+    /// <summary>Makes <paramref name="r"/> at once for the local player (console « craft id »).</summary>
+    public static bool CraftNow(CraftRecipe r, bool ignoreStation, out string reason) =>
+        TryCraft(PlayerRegistry.LocalIdentity, r, ignoreStation, out reason);
+
+    /// <summary>
+    /// World request (ADR 0003, <see cref="RequestFeedback"/>): <paramref name="who"/> makes <paramref name="r"/> at once
+    /// (the end of his timed work, or the console). Every check again (station near him, inputs, tools, credits, flask,
+    /// the hamlet's fee), then all or nothing. World: the hamlet's stores (the workshop fee), a campfire placed.
+    /// Character: inputs out of the bag, a flask charge, credits, the output into the bag or the equipment.
+    /// The toast goes to <paramref name="who"/>; <paramref name="reason"/>: why not, in French.
+    /// </summary>
+    public static bool TryCraft(PlayerIdentity who, CraftRecipe r, bool ignoreStation, out string reason)
     {
-        if (!Check(r, ignoreStation, out reason, out CraftInput[] option, out CraftStationInfo station)) return false;
-        Complete(r, option, station);
+        if (!Check(who, r, ignoreStation, out reason, out CraftInput[] option, out CraftStationInfo station)) return false;
+        // Network client: the workshop's fee is the host's hamlet stores; it takes it first, the rest follows its answer.
+        if (r.storeFeeUnits > 0 && station.stores != null && WorldRequests.Routes(who)) { SendFee(who, r, ignoreStation); return true; }
+        Complete(who, r, option, station);
         return true;
     }
 
-    internal static bool FinishTimed(CraftRecipe r, out string reason)
+    internal static bool FinishTimed(PlayerIdentity who, CraftRecipe r, out string reason)
     {
         // Same checks as at the start (things may have changed), but the work itself is not « in progress » any more.
-        if (!Check(r, false, out reason, out CraftInput[] option, out CraftStationInfo station)) return false;
-        Complete(r, option, station);
-        return true;
+        return TryCraft(who, r, false, out reason);
     }
 
-    static void Complete(CraftRecipe r, CraftInput[] option, CraftStationInfo station)
+    static void Complete(PlayerIdentity who, CraftRecipe r, CraftInput[] option, CraftStationInfo station) =>
+        Complete(who, r, option, station, false);
+
+    static void Complete(PlayerIdentity who, CraftRecipe r, CraftInput[] option, CraftStationInfo station, bool feePaid)
     {
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = who.Inventory;
+        PlayerVitals vitals = who.Vitals;
+        PlayerWallet wallet = who.Wallet;
+        PlayerEquipment gear = who.Equipment;
         // All or nothing: every input was counted just before (same frame), take them now.
         foreach (CraftInput input in option) Take(inv, input);
-        if (r.needsFlaskCharge && PlayerVitals.Instance != null) PlayerVitals.Instance.UseFlaskCharge();
+        if (r.needsFlaskCharge && vitals != null) vitals.UseFlaskCharge();
         int credits = CreditCostAt(r, station);
-        if (credits > 0 && PlayerWallet.Instance != null) PlayerWallet.Instance.SpendCredits(credits);
-        if (r.storeFeeUnits > 0 && station.stores != null) station.stores.TryTake(r.storeFee, r.storeFeeUnits, "atelier du voyageur");
+        if (credits > 0 && wallet != null) wallet.SpendCredits(credits);
+        if (!feePaid && r.storeFeeUnits > 0 && station.stores != null) station.stores.TryTake(r.storeFee, r.storeFeeUnits, "atelier du voyageur");
 
         string toast;
         if (r.effect == CraftEffect.PlaceCampfire)
         {
-            Transform p = Player;
-            PlayerCampfires.PlaceInFront(p);
+            PlayerCampfires.PlaceInFront(who.transform);
             toast = "Feu de camp allumé : il brûlera quelques heures.";
         }
         else if (r.OutputIsEquipment)
         {
-            if (PlayerEquipment.Instance != null) PlayerEquipment.Instance.Grant(r.outputId);
+            if (gear != null) gear.Grant(r.outputId);
             EquipmentDefinition def = EquipmentCatalog.Get(r.outputId);
             toast = (def != null ? def.displayName : ConsumableCatalog.DisplayName(r.outputId)) + " : fabriqué.";
         }
@@ -248,10 +291,55 @@ public static class CraftService
             inv.AddItem(r.outputId, r.outputQuantity, "");
             toast = (r.outputQuantity > 1 ? r.outputQuantity + " × " : "") + ConsumableCatalog.DisplayName(r.outputId) + " : fabriqué.";
         }
-        if (NotificationManager.Instance != null) NotificationManager.Instance.ShowSuccess(toast);
+        RequestFeedback.Success(who, toast);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Player))
             Debug.Log($"[Craft] {r.id} ({CraftingCatalog.StationLabel(r)}{(station.label != null ? ", " + station.label : "")})");
         OnCrafted?.Invoke(r);
+    }
+
+    // ───────────────────────── Network (lot mp_requetes_1) ─────────────────────────
+
+    public const string FeeKind = "craft.fee";
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void RegisterRequests() => WorldRequests.Register(FeeKind, HostFee);
+
+    /// <summary>
+    /// Network client: asks the host's hamlet for the workshop fee (its wood); on its yes the craft completes here (inputs,
+    /// credits, output: the character), checked again; on its no the work is cancelled with the reason, nothing taken.
+    /// </summary>
+    static void SendFee(PlayerIdentity who, CraftRecipe r, bool ignoreStation)
+    {
+        WorldRequests.Send(FeeKind, new RequestArgs().S(r.id), reply =>
+        {
+            if (who == null) return;
+            if (!reply.Ok)
+            {
+                string why = !string.IsNullOrEmpty(reply.Message) ? reply.Message : "Fabrication impossible.";
+                RaiseCancelled(r, why);
+                RequestFeedback.Warning(who, why);
+                return;
+            }
+            if (!Check(who, r, ignoreStation, true, out string reason, out CraftInput[] option, out CraftStationInfo station))
+            {
+                RaiseCancelled(r, reason);   // changed meanwhile (the bag): the fee stays with the hamlet
+                RequestFeedback.Warning(who, reason);
+                return;
+            }
+            Complete(who, r, option, station, true);
+        });
+    }
+
+    /// <summary>Host: args (recipe id). The client's avatar must stand at that recipe's workbench; its hamlet pays the fee.</summary>
+    static void HostFee(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        CraftRecipe r = CraftingCatalog.Get(args.Str(0));
+        if (r == null || r.storeFeeUnits <= 0) { reply.Refuse("Recette inconnue de l'hôte."); return; }
+        if (!actor.TryGetPosition(out Vector3 p) || !CraftStations.TryFind(r, p, out CraftStationInfo station) || station.stores == null)
+        { reply.Refuse(MissingStationReason(r) ?? "Il faut être à l'atelier."); return; }
+        if (!station.stores.TryTake(r.storeFee, r.storeFeeUnits, "atelier du voyageur"))
+        { reply.Refuse($"Le hameau n'a plus de {HamletStores.Label(r.storeFee)} pour l'atelier."); return; }
+        reply.Done();
     }
 
     internal static void RaiseProgress(CraftRecipe r, float t) => OnProgress?.Invoke(r, t);
@@ -260,9 +348,11 @@ public static class CraftService
     // ───────────────────────── Inventory (questId "" only) ─────────────────────────
 
     /// <summary>How many of <paramref name="input"/> the player owns (never quest items).</summary>
-    public static int Count(CraftInput input)
+    public static int Count(CraftInput input) => Count(PlayerRegistry.LocalInventory, input);
+
+    /// <summary>How many of <paramref name="input"/> the bag <paramref name="inv"/> holds (never quest items).</summary>
+    static int Count(PlayerInventory inv, CraftInput input)
     {
-        PlayerInventory inv = PlayerInventory.Instance;
         if (inv == null) return 0;
         if (!input.prefix) return inv.GetItemQuantity(input.id, "");
         int n = 0;
@@ -297,22 +387,22 @@ public static class CraftService
         return s != null ? s.rawValue : 0;
     }
 
-    static bool Satisfied(CraftInput[] option)
+    static bool Satisfied(PlayerInventory inv, CraftInput[] option)
     {
-        foreach (CraftInput input in option) if (Count(input) < input.quantity) return false;
+        foreach (CraftInput input in option) if (Count(inv, input) < input.quantity) return false;
         return true;
     }
 
-    static CraftInput[] FirstSatisfied(CraftRecipe r)
+    static CraftInput[] FirstSatisfied(PlayerInventory inv, CraftRecipe r)
     {
-        foreach (CraftInput[] option in r.options) if (Satisfied(option)) return option;
+        foreach (CraftInput[] option in r.options) if (Satisfied(inv, option)) return option;
         return null;
     }
 
     /// <summary>The option the player can make, else the one with the smallest share missing.</summary>
-    static CraftInput[] BestOption(CraftRecipe r)
+    static CraftInput[] BestOption(PlayerInventory inv, CraftRecipe r)
     {
-        CraftInput[] ok = FirstSatisfied(r);
+        CraftInput[] ok = FirstSatisfied(inv, r);
         if (ok != null) return ok;
         CraftInput[] best = null;
         float bestShare = float.MaxValue;
@@ -322,7 +412,7 @@ public static class CraftService
             foreach (CraftInput input in option)
             {
                 total += input.quantity;
-                missing += Mathf.Max(0, input.quantity - Count(input));
+                missing += Mathf.Max(0, input.quantity - Count(inv, input));
             }
             float share = total > 0f ? missing / total : 0f;
             if (share < bestShare) { bestShare = share; best = option; }
@@ -330,14 +420,14 @@ public static class CraftService
         return best;
     }
 
-    static string MissingList(CraftRecipe r)
+    static string MissingList(PlayerInventory inv, CraftRecipe r)
     {
-        CraftInput[] option = BestOption(r);
+        CraftInput[] option = BestOption(inv, r);
         var parts = new List<string>();
         if (option != null)
             foreach (CraftInput input in option)
             {
-                int missing = input.quantity - Count(input);
+                int missing = input.quantity - Count(inv, input);
                 if (missing > 0) parts.Add(missing + " × " + InputLabel(input).ToLowerInvariant());
             }
         string list = string.Join(", ", parts);
@@ -378,6 +468,14 @@ public class CraftDriver : MonoBehaviour
             if (instance == null) instance = player.gameObject.AddComponent<CraftDriver>();
         }
         instance.StartWork(r);
+    }
+
+    /// <summary>A timed work runs on <paramref name="who"/> (null: none).</summary>
+    internal static bool IsRunningOn(PlayerIdentity who)
+    {
+        if (who == null) return false;
+        CraftDriver d = who.GetComponent<CraftDriver>();
+        return d != null && d.recipe != null;
     }
 
     internal static void Stop(string why)
@@ -429,16 +527,17 @@ public class CraftDriver : MonoBehaviour
         if ((transform.position - start).sqrMagnitude > CraftService.CancelDistance * CraftService.CancelDistance)
         { Stop("Vous vous êtes éloigné : fabrication interrompue."); return; }
 
-        timer += Time.timeScale > 0f ? Time.deltaTime : Time.unscaledDeltaTime;
+        timer += !GamePause.IsPaused ? Time.deltaTime : Time.unscaledDeltaTime;
         CraftRecipe r = recipe;
         CraftService.RaiseProgress(r, Mathf.Clamp01(timer / total));
         if (timer < total) return;
 
         EndWork();
-        if (!CraftService.FinishTimed(r, out string reason))
+        PlayerIdentity who = PlayerIdentity.Of(this);
+        if (!CraftService.FinishTimed(who, r, out string reason))
         {
             CraftService.RaiseCancelled(r, reason);
-            if (NotificationManager.Instance != null && reason != null) NotificationManager.Instance.ShowWarning(reason);
+            RequestFeedback.Warning(who, reason);
         }
     }
 }

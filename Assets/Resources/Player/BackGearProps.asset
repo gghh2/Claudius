@@ -16,12 +16,16 @@ MonoBehaviour:
   player:
   - item: 0
     enabled: 1
-    offset: {x: 0.22, y: -0.38, z: -0.23}
+    offset: {x: 0.22, y: -0.2, z: -0.23}
     tilt: -35
     lean: 6
     spin: 0
-    scale: 1
+    scale: 0.9
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0.27, y: -0.02, z: -0.36}
+    basketTilt: 0
+    basketLean: 3
   - item: 2
     enabled: 1
     offset: {x: -0.22, y: -0.32, z: -0.2}
@@ -30,6 +34,10 @@ MonoBehaviour:
     spin: 0
     scale: 1
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: -0.27, y: -0.08, z: -0.36}
+    basketTilt: 0
+    basketLean: 3
   - item: 4
     enabled: 1
     offset: {x: 0, y: 0.12, z: -0.17}
@@ -38,31 +46,59 @@ MonoBehaviour:
     spin: 0
     scale: 1.25
     prefab: {fileID: 0}
+    basketPose: 0
+    basketOffset: {x: 0, y: 0, z: 0}
+    basketTilt: 0
+    basketLean: 0
   - item: 1
     enabled: 1
-    offset: {x: 0.18, y: -0.38, z: -0.27}
+    offset: {x: 0.18, y: -0.22, z: -0.27}
     tilt: -25
     lean: 8
     spin: 0
-    scale: 1
+    scale: 0.9
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0.32000002, y: -0.02, z: -0.44}
+    basketTilt: 0
+    basketLean: 3
   - item: 3
     enabled: 1
-    offset: {x: 0, y: -0.05, z: -0.22}
+    offset: {x: 0, y: -0.05, z: -0.23}
     tilt: 30
     lean: 0
+    spin: 90
+    scale: 1
+    prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0, y: -0.1, z: -0.60999995}
+    basketTilt: 30
+    basketLean: 0
+  - item: 5
+    enabled: 1
+    offset: {x: 0.02, y: -0.12, z: -0.26}
+    tilt: -10
+    lean: 4
     spin: 0
     scale: 1
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0.04, y: -0.12, z: -0.64}
+    basketTilt: -10
+    basketLean: 2
   npc:
   - item: 0
     enabled: 1
-    offset: {x: 0.22, y: -0.38, z: -0.2}
+    offset: {x: 0.22, y: -0.2, z: -0.2}
     tilt: -35
     lean: 6
     spin: 0
-    scale: 1
+    scale: 0.9
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0.27, y: -0.02, z: -0.32999998}
+    basketTilt: 0
+    basketLean: 3
   - item: 2
     enabled: 1
     offset: {x: -0.22, y: -0.32, z: -0.17}
@@ -71,6 +107,10 @@ MonoBehaviour:
     spin: 0
     scale: 1
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: -0.27, y: -0.08, z: -0.32999998}
+    basketTilt: 0
+    basketLean: 3
   - item: 4
     enabled: 1
     offset: {x: 0, y: 0.1, z: -0.15}
@@ -79,25 +119,54 @@ MonoBehaviour:
     spin: 0
     scale: 1.2
     prefab: {fileID: 0}
+    basketPose: 0
+    basketOffset: {x: 0, y: 0, z: 0}
+    basketTilt: 0
+    basketLean: 0
   - item: 1
     enabled: 1
-    offset: {x: 0.18, y: -0.38, z: -0.24000001}
+    offset: {x: 0.18, y: -0.22, z: -0.24000001}
     tilt: -25
     lean: 8
     spin: 0
-    scale: 1
+    scale: 0.9
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0.32000002, y: -0.02, z: -0.40999997}
+    basketTilt: 0
+    basketLean: 3
   - item: 3
     enabled: 1
-    offset: {x: 0, y: -0.05, z: -0.19}
+    offset: {x: 0, y: -0.05, z: -0.2}
     tilt: 30
     lean: 0
+    spin: 90
+    scale: 1
+    prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0, y: -0.1, z: -0.58}
+    basketTilt: 30
+    basketLean: 0
+  - item: 5
+    enabled: 1
+    offset: {x: 0.02, y: -0.12, z: -0.23}
+    tilt: -10
+    lean: 4
     spin: 0
     scale: 1
     prefab: {fileID: 0}
+    basketPose: 1
+    basketOffset: {x: 0.04, y: -0.12, z: -0.61}
+    basketTilt: -10
+    basketLean: 2
   playerBasketItemId: hotte
   basket:
     prefab: {fileID: 2021067034341732903, guid: 34b72c3baf29b31448ad30c423e79838, type: 3}
     gripOffset: {x: 0, y: 0, z: 0}
     gripEuler: {x: 0, y: 0, z: 0}
+    scale: 1
+  pickaxe:
+    prefab: {fileID: 9050525692632612169, guid: eec82d3125545a74a9290eae79dfbaaa, type: 3}
+    gripOffset: {x: 0, y: 0, z: 0}
+    gripEuler: {x: 90, y: 0, z: 0}
     scale: 1

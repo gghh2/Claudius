@@ -141,7 +141,27 @@ public static class CraftStations
         return best;
     }
 
-    static bool NearestRack(Vector3 position, out Vector3 rack)
+    /// <summary>The metal worker nearest <paramref name="position"/>, at any distance (craft hint, <see cref="CraftStationHints"/>).</summary>
+    public static NPC NearestSmithAnywhere(Vector3 position)
+    {
+        NearestSmith(position);   // refreshes the cached list
+        NPC best = null;
+        float bestSq = float.MaxValue;
+        foreach (NPC n in npcs)
+        {
+            if (n == null || !n.isActiveAndEnabled) continue;
+            float sq = (n.transform.position - position).sqrMagnitude;
+            if (sq < bestSq) { bestSq = sq; best = n; }
+        }
+        return best;
+    }
+
+    /// <summary>The hide rack nearest <paramref name="position"/>, at any distance (craft hint).</summary>
+    public static bool NearestRackAnywhere(Vector3 position, out Vector3 rack) => NearestRack(position, float.MaxValue, out rack);
+
+    static bool NearestRack(Vector3 position, out Vector3 rack) => NearestRack(position, RackRadius, out rack);
+
+    static bool NearestRack(Vector3 position, float radius, out Vector3 rack)
     {
         if (racks == null)
         {
@@ -162,7 +182,7 @@ public static class CraftStations
             }
         }
         rack = Vector3.zero;
-        float bestSq = RackRadius * RackRadius;
+        float bestSq = radius >= float.MaxValue ? float.MaxValue : radius * radius;
         bool found = false;
         foreach (Vector3 p in racks)
         {

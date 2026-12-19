@@ -35,7 +35,7 @@ public static class EquipmentStock
         }
         EnsureCoverage(npcs);
         ConsumableStock.EnsureCoverage(npcs); // food, water, inn night (SPEC_survie P2)
-        AmmoStock.EnsureCoverage(npcs);       // arrows, cartridges (SPEC_survie P3)
+        AmmoStock.EnsureCoverage(npcs);       // arrows, hooks (SPEC_survie P3)
     }
 
     /// <summary>Adds 0-2 equipment items to one shop (only if it already sells something).</summary>
@@ -43,12 +43,13 @@ public static class EquipmentStock
     {
         if (npc == null || shop == null || shop.catalog == null || shop.catalog.Count == 0) return;
 
-        // The knife is given, never sold: an AI item that happens to carry its id leaves the shelf.
-        shop.catalog.RemoveAll(it => { var d = EquipmentCatalog.Get(it.itemName); return d != null && d.notSold; });
+        // The knife is given, never sold: an AI item that happens to carry its id leaves the shelf. So does a firearm
+        // or its cartridges (no firearm in the colony, 2026-12-16), from an old save or made up by the AI.
+        shop.catalog.RemoveAll(it => { var d = EquipmentCatalog.Get(it.itemName); return d != null && d.notSold || ItemIdMigration.IsRetired(it.itemName); });
         if (shop.catalog.Count == 0) return;
         NormalizeExistingEquipment(npc, shop);
         ConsumableStock.Stock(npc, shop); // food, water, inn night: independent of the equipment below
-        AmmoStock.Stock(npc, shop);       // arrows, cartridges: by role, independent too
+        AmmoStock.Stock(npc, shop);       // arrows, hooks: by role, independent too
         if (shop.catalog.Any(it => EquipmentCatalog.IsEquipment(it.itemName))) return;
 
         string role = (npc.npcRole ?? "").ToLowerInvariant();
@@ -77,7 +78,7 @@ public static class EquipmentStock
             .ToList();
         if (sellers.Count == 0) return;
 
-        var player = Object.FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         Vector3 origin = player != null ? player.transform.position : Vector3.zero;
 
         foreach (var def in EquipmentCatalog.All)

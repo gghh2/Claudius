@@ -130,4 +130,13 @@ public class FirstPersonBody : MonoBehaviour
     }
 
     void OnDisable() => SetHeadHidden(false);
+
+    /// <summary>The head parts were swapped (character look, PlayerLook): find them again, keep the view state.</summary>
+    public void RefreshParts()
+    {
+        bool wasHidden = hidden;
+        SetHeadHidden(false);
+        Resolve();
+        if (wasHidden) SetHeadHidden(true);
+    }
 }

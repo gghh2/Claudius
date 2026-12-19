@@ -9,7 +9,7 @@ using UnityEngine.UI;
 /// Stealth / hunting mode (key C): the player sneaks to watch the fauna.
 /// - Gameplay: slower walk (<see cref="PlayerControllerCC.SpeedMultiplier"/>), quieter steps
 ///   (<see cref="FootstepSystem.VolumeMultiplier"/>), and creatures detect the player from closer
-///   (<see cref="DetectionScale"/>, read through <see cref="HuntTarget.DetectionScale"/> by their
+///   (<see cref="PlayerStealth.DetectionScale"/>, read through <see cref="HuntTarget.DetectionScale"/> by their
 ///   perception, curiosity alert and flight radius) — helps the notebook and OBSERVE quests.
 /// - Look: the scenery is desaturated with a light vignette (global URP Volume created at runtime,
 ///   weight faded in/out), and the nearby fauna stands out — a soft rim, plus a silhouette
@@ -18,8 +18,11 @@ using UnityEngine.UI;
 /// - Tracking: the footprints around stand out gently in the same prey / predator colour, the
 ///   freshest ones brighter (direction and age of the trail can be read). Looking at a print
 ///   through the binoculars names its species and freshness under the HUD pill.
-/// - Turns itself off when sprinting, swimming, in a dialogue / blocking panel.
+/// - Turns itself off when sprinting, swimming or talking (dialogue). An inventory, the notebook, the
+///   map or any other panel only suspends it: the player is still crouched when it closes (BUG-20261218-110712).
 /// Not saved (a loaded game starts in normal mode). Auto-created in the Game scene.
+/// The sneaking state itself lives on the player (<see cref="PlayerStealth"/>, ADR 0003 step 0.3b): this object is
+/// the machine's key, look and highlight, for its own player.
 /// </summary>
 public class StealthMode : MonoBehaviour
 {
@@ -66,6 +69,7 @@ public class StealthMode : MonoBehaviour
     float blend;
 
     PlayerControllerCC controller;
+    PlayerStealth stealth;
     FootstepSystem footsteps;
     Binoculars binoculars;
     Volume volume;
@@ -90,12 +94,6 @@ public class StealthMode : MonoBehaviour
     static readonly int ColorId = Shader.PropertyToID("_Color");
     static readonly int IntensityId = Shader.PropertyToID("_Intensity");
     static readonly int CenterRadiusId = Shader.PropertyToID("_StealthCenterRadius");
-
-    /// <summary>Is the player sneaking?</summary>
-    public static bool IsActive => instance != null && instance.active;
-
-    /// <summary>Multiplier applied to the creatures' detection distances of the player (1 = normal).</summary>
-    public static float DetectionScale => IsActive ? instance.detectionScale : 1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -142,11 +140,12 @@ public class StealthMode : MonoBehaviour
 
         FindPlayer();
         bool blocked = IsBlocked();
+        bool suspended = !blocked && IsSuspended();
         // Also ignore the key on the frame a panel closes: in the pause menu C means "Reprendre",
         // and PauseMenuUI may resume the game earlier in this same frame.
-        bool keyAllowed = !blocked && !wasBlocked;
-        wasBlocked = blocked;
-        if (keyAllowed && Input.GetKeyDown(toggleKey)) SetActive(!active);
+        bool keyAllowed = !blocked && !suspended && !wasBlocked;
+        wasBlocked = blocked || suspended;
+        if (keyAllowed && GameInput.Down(GameAction.Crouch, toggleKey)) SetActive(!active);
         else if (active && blocked) SetActive(false);
 
         blend = Mathf.MoveTowards(blend, active ? 1f : 0f, Time.unscaledDeltaTime / fadeTime);
@@ -164,8 +163,19 @@ public class StealthMode : MonoBehaviour
     bool IsBlocked()
     {
         if (controller == null || !controller.isActiveAndEnabled) return true;
-        if (Time.timeScale <= 0f) return true;
         if (controller.IsSprinting() || controller.IsSwimming()) return true;
+        // Talking out loud ends the sneaking.
+        UnifiedUIManager ui = UnifiedUIManager.Instance;
+        return ui != null && ui.CurrentPanelName == UnifiedUIPanelNames.Dialogue;
+    }
+
+    /// <summary>
+    /// A panel, the pause or a text field has the hand: the C key is ignored but the mode is kept
+    /// (opening the inventory while crouched does not stand the player up).
+    /// </summary>
+    bool IsSuspended()
+    {
+        if (GamePause.IsPaused) return true;
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return true;
         if (UIInputUtils.IsTypingInInputField()) return true; // a typed « c », or the Entrée that sends it
         UnifiedUIManager ui = UnifiedUIManager.Instance;
@@ -175,8 +185,9 @@ public class StealthMode : MonoBehaviour
     void FindPlayer()
     {
         if (controller != null) return;
-        controller = FindFirstObjectByType<PlayerControllerCC>();
+        controller = PlayerRegistry.Local;
         if (controller == null) return;
+        stealth = PlayerStealth.On(controller);
         footsteps = controller.GetComponent<FootstepSystem>();
         if (footsteps == null) footsteps = FindFirstObjectByType<FootstepSystem>();
         binoculars = controller.GetComponent<Binoculars>();
@@ -195,6 +206,7 @@ public class StealthMode : MonoBehaviour
     {
         float g = sneaking ? 1f : 0f;
         if (controller != null) controller.SpeedMultiplier = Mathf.Lerp(1f, speedMultiplier, g);
+        if (stealth != null) stealth.Set(sneaking, detectionScale);
         if (footsteps != null) footsteps.VolumeMultiplier = Mathf.Lerp(1f, footstepVolume, g);
     }
 
@@ -427,7 +439,8 @@ public class StealthMode : MonoBehaviour
         background.raycastTarget = false;
 
         TextMeshProUGUI label = theme.CreateText(panel.transform, "Label", UITextRole.Small);
-        label.text = $"Mode furtif — {toggleKey} pour quitter";
+        KeyCode key = toggleKey;
+        InputHintText.Bind(label, () => $"Mode furtif — {GameInput.Label(GameAction.Crouch, key.ToString())} pour quitter");
         label.alignment = TextAlignmentOptions.Center;
         label.color = theme.accentFauna;
         label.raycastTarget = false;

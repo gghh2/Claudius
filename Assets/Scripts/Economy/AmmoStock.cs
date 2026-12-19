@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Puts arrows and cartridges (<see cref="WeaponCatalog.Items"/>) on the shelves, like
+/// Puts arrows and fishing hooks (<see cref="WeaponCatalog.Items"/>) on the shelves, like
 /// <see cref="ConsumableStock"/> does for food: deterministic (role keywords, stable hash of
 /// the NPC name), never left to the LLM. Idempotent; called by EquipmentStock.Stock / StockAll,
 /// so old saves are upgraded too. Trophies are not stocked (they are sold by the player, P3b).
@@ -12,7 +12,7 @@ public static class AmmoStock
     const int MaxCatalogSize = 8;
     const float PriceSpread = 0.10f;
 
-    static readonly string[] AmmoIds = { WeaponCatalog.Arrow, WeaponCatalog.Cartridge, FishCatalog.Hooks };
+    static readonly string[] AmmoIds = { WeaponCatalog.Arrow, FishCatalog.Hooks };
 
     /// <summary>An AI-generated item (may be dropped to make room): not equipment, food, hunting goods nor craft materials.</summary>
     public static bool IsGeneratedItem(string id)
@@ -46,7 +46,7 @@ public static class AmmoStock
         }
         if (sellers.Count == 0) return;
 
-        PlayerControllerCC player = Object.FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC player = PlayerRegistry.Local;
         Vector3 origin = player != null ? player.transform.position : Vector3.zero;
         sellers.Sort((a, b) => (a.Key.transform.position - origin).sqrMagnitude.CompareTo((b.Key.transform.position - origin).sqrMagnitude));
 
@@ -57,7 +57,7 @@ public static class AmmoStock
                 if (Sells(s.Value, id)) { stocked = true; break; }
             if (stocked) continue;
 
-            string weapon = id == WeaponCatalog.Arrow ? WeaponCatalog.Bow : id == FishCatalog.Hooks ? FishCatalog.Line : WeaponCatalog.Rifle;
+            string weapon = id == FishCatalog.Hooks ? FishCatalog.Line : WeaponCatalog.Bow;
             KeyValuePair<NPC, Shop> target = sellers[0];
             foreach (var s in sellers)
                 if (Sells(s.Value, weapon)) { target = s; break; }

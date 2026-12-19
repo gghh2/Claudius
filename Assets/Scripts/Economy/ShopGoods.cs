@@ -122,7 +122,7 @@ public static class ShopGoods
     public static Good Classify(string itemId)
     {
         if (EquipmentCatalog.IsEquipment(itemId) || WeaponCatalog.Get(itemId) != null) return new Good { kind = ShopGoodKind.Equipment };
-        if (itemId == WeaponCatalog.Arrow || itemId == WeaponCatalog.Cartridge) return new Good { kind = ShopGoodKind.Ammunition };
+        if (itemId == WeaponCatalog.Arrow) return new Good { kind = ShopGoodKind.Ammunition };
         ConsumableDefinition c = ConsumableCatalog.Get(itemId);
         if (c != null && c.isService) return new Good { kind = ShopGoodKind.Service };
         if (itemId == ConsumableCatalog.SpringWater) return new Good { kind = ShopGoodKind.Water };
@@ -204,7 +204,8 @@ public static class ShopGoods
     {
         sale = default(Sale);
         if (string.IsNullOrEmpty(itemId) || EquipmentCatalog.IsEquipment(itemId) || WeaponCatalog.Get(itemId) != null) return false;
-        if (itemId == WeaponCatalog.Arrow || itemId == WeaponCatalog.Cartridge || itemId == WeaponCatalog.IronArrow) return false;
+        if (itemId == WeaponCatalog.Arrow || itemId == WeaponCatalog.IronArrow
+            || itemId == WeaponCatalog.FlakeArrow) return false;
 
         if (MaterialSales.TryGetValue(itemId, out MaterialSale m))
         {

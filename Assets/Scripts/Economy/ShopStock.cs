@@ -246,13 +246,34 @@ public static class ShopStock
     {
         refusal = null;
         if (!ShopGoods.TrySale(itemId, out ShopGoods.Sale sale)) { refusal = "Je n'achète pas ça."; return -1; }
+        if (!ShopBuyers.Wants(shop, itemId, out refusal)) return -1;   // an NPC without a shop buys its trade's goods only
         HamletStores store = StoreOf(shop);
         if (store == null) { refusal = "Je n'achète rien sur la route."; return -1; }
         float standing = ReputationSources.SellFactor(ReputationSources.TierAt(store));
-        if (!sale.toStore) return ShopPricing.WithStanding(ShopPricing.SellPrice(sale.value, 0.5f), standing);   // a trophy: no store, no scarcity
+        if (!sale.toStore) return Affordable(store, ShopPricing.WithStanding(ShopPricing.SellPrice(sale.value, 0.5f), standing), out refusal);   // a trophy: no store, no scarcity
         HamletResource res = sale.resource;
         if (store.Amount(res) + sale.units > store.Capacity(res)) { refusal = $"Nos réserves de {HamletStores.Label(res)} sont pleines."; return -1; }
-        return ShopPricing.WithStanding(ShopPricing.SellPrice(sale.value, store.Level01(res)), standing);
+        int price = ShopPricing.WithStanding(ShopPricing.SellPrice(sale.value, store.Level01(res)), standing);
+        // No buy-and-sell-back loop in one hamlet (BACKLOG: le fagot à 5 cr): what a shop of this hamlet pays for
+        // goods stays below the lowest price any shop of it could ask for them, at the same store level and standing.
+        ShopGoods.Good good = ShopGoods.Classify(itemId);
+        if (good.kind == ShopGoodKind.Hamlet && good.resource == res)
+        {
+            int lowestAsk = ShopPricing.WithStanding(
+                ShopPricing.BuyPrice(ShopPricing.UnitBuyMin(res) * Mathf.Max(1, good.units), store.Level01(res)),
+                ReputationSources.BuyFactor(ReputationSources.TierAt(store)));
+            price = Mathf.Max(1, Mathf.Min(price, lowestAsk - 1));
+        }
+        return Affordable(store, price, out refusal);
+    }
+
+    /// <summary><paramref name="price"/> if the hamlet's cash box can pay it (<see cref="HamletPurse"/>), else -1 with the reason.</summary>
+    static int Affordable(HamletStores store, int price, out string refusal)
+    {
+        refusal = null;
+        if (HamletPurse.CanPay(store, price)) return price;
+        refusal = $"Plus assez en caisse : il reste {HamletPurse.Credits(store)} cr au hameau. Revenez demain.";
+        return -1;
     }
 
     /// <summary>The player sells one <paramref name="itemId"/>: the goods go into the hamlet stores. Returns the price paid, or -1.</summary>
@@ -264,6 +285,7 @@ public static class ShopStock
         HamletStores store = StoreOf(shop);
         if (!sale.toStore)
         {
+            if (!HamletPurse.TryPay(store, price)) { refusal = "Plus assez en caisse."; return -1; }
             if (DebugOn) Debug.Log($"[Shop] {OwnerOf(shop)} achète {itemId} au voyageur : {price} cr (trophée)");
             return price;
         }
@@ -271,6 +293,7 @@ public static class ShopStock
         float levelBefore = store.Level01(res);
         // A fraction of a unit (a branch) may add no whole unit yet: it waits in the store's pending part.
         if (store.Add(res, sale.units, SellSource) <= 0 && sale.units >= 1f) { refusal = $"Nos réserves de {HamletStores.Label(res)} sont pleines."; return -1; }
+        HamletPurse.TryPay(store, price);   // checked by SellPrice
         if (DebugOn) Debug.Log($"[Shop] {OwnerOf(shop)} achète {itemId} au voyageur : {price} cr ({store.DisplayName} +{sale.units} {HamletStores.Label(res)})");
         ReputationSources.OnSold(store, res, sale.units, levelBefore, OwnerOf(shop));
         return price;
@@ -352,6 +375,27 @@ public static class ShopStock
         shelves.Clear();
         if (saved == null) return;
         foreach (Shelf s in saved)
-            if (s != null && !string.IsNullOrEmpty(s.owner)) shelves[s.owner] = s;
+        {
+            if (s == null || string.IsNullOrEmpty(s.owner)) continue;
+            MigrateIds(s);
+            shelves[s.owner] = s;
+        }
+    }
+
+    /// <summary>Renamed item ids on a saved shelf take their new id; retired ones (the rifle, cartridges) leave it (<see cref="ItemIdMigration"/>).</summary>
+    static void MigrateIds(Shelf s)
+    {
+        List<string> old = null;
+        foreach (string id in s.quantities.Keys)
+            if (ItemIdMigration.Resolve(id) != id || ItemIdMigration.IsRetired(id)) (old ?? (old = new List<string>())).Add(id);
+        if (old == null) return;
+        foreach (string id in old)
+        {
+            int q = s.quantities[id];
+            s.quantities.Remove(id);
+            if (ItemIdMigration.IsRetired(id)) continue;
+            string now = ItemIdMigration.Resolve(id);
+            s.quantities[now] = (s.quantities.TryGetValue(now, out int had) ? had : 0) + q;
+        }
     }
 }

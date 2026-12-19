@@ -88,7 +88,7 @@ public static class ConsumableCatalog
             "Herbes chauffées au feu, posées sur la blessure : soigne en douceur, deux heures durant.", 10, "Icon_Poultice")
             { healOverTime = 35f, healHours = 2f, craftOnly = true },
         new ConsumableDefinition(InnNight, "Nuit à l'auberge",
-            "Un lit pour la nuit, près de l'aubergiste. Dormez (H) sur place.", 10, "Icon_Bed", InnKeepers)
+            "Un lit pour la nuit, près de l'aubergiste : dormez sur place (passer le temps).", 10, "Icon_Bed", InnKeepers)
             { isService = true },
     };
 

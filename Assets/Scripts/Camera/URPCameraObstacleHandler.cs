@@ -142,7 +142,7 @@ public class URPCameraObstacleHandler : MonoBehaviour
     {
         if (player == null)
         {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            GameObject playerObj = PlayerRegistry.LocalObject;
             if (playerObj != null)
                 player = playerObj.transform;
         }

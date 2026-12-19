@@ -27,6 +27,8 @@ public class ShopStockSaveData
 
     public List<ShelfEntry> shelves = new List<ShelfEntry>();
     public List<CargoEntry> cargo = new List<CargoEntry>();
+    /// <summary>The hamlets' cash boxes (<see cref="HamletPurse"/>, BUG-20261217-221720); absent from older saves: full boxes.</summary>
+    public List<HamletPurse.Purse> purses = new List<HamletPurse.Purse>();
 
     public static ShopStockSaveData Capture()
     {
@@ -43,6 +45,8 @@ public class ShopStockSaveData
             foreach (HamletResource r in HamletStores.Resources) { c.resources.Add(r.ToString()); c.amounts.Add(kv.Value[(int)r]); }
             data.cargo.Add(c);
         }
+        foreach (HamletPurse.Purse p in HamletPurse.All)
+            data.purses.Add(new HamletPurse.Purse { zoneId = p.zoneId, credits = p.credits, day = p.day });
         return data;
     }
 
@@ -73,5 +77,6 @@ public class ShopStockSaveData
                 cargo[c.merchant] = amounts;
             }
         MerchantTrade.RestoreCargo(cargo);
+        HamletPurse.Restore(data.purses);
     }
 }

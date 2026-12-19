@@ -15,6 +15,7 @@ using UnityEngine.SceneManagement;
 /// GroundSit clips on the ground), held through a time skip, then the matching exit clip.
 /// Jump / fall / land live in the base layer (same menu; Jump trigger, IsGrounded, Falling).
 /// Without the layers every call is a no-op. Installs itself on the player.
+/// Reached through <see cref="PlayerIdentity.BodyStatesOf"/> (ADR 0003 step 0.3b: no static facade).
 /// </summary>
 public class PlayerBodyStates : MonoBehaviour
 {
@@ -39,35 +40,31 @@ public class PlayerBodyStates : MonoBehaviour
 
     enum Mode { None, Dead, Lying, Sitting, GettingUp, Seated }
 
-    static PlayerBodyStates instance;
-
     /// <summary>
     /// Sits down by a fire (<see cref="PlayerFireSeat"/>): on a stump (Sitting clips) or on the
     /// ground (GroundSit clips). Held through a time skip (no other pose replaces it). False when
     /// the clips are missing or the body is busy (dead, lying...).
     /// </summary>
-    public static bool SitAtFire(bool onStump)
+    public bool SitAtFire(bool onStump)
     {
-        if (instance == null || instance.mode != Mode.None) return false;
-        if (!instance.Go(instance.bodyLayer, onStump ? SeatDownState : SitDownState)) return false;
-        instance.mode = Mode.Seated;
-        instance.seatedOnStump = onStump;
+        if (mode != Mode.None) return false;
+        if (!Go(bodyLayer, onStump ? SeatDownState : SitDownState)) return false;
+        mode = Mode.Seated;
+        seatedOnStump = onStump;
         return true;
     }
 
     /// <summary>Gets up from the fire seat (exit clip, then back to the normal layers).</summary>
-    public static void StandFromFire()
+    public void StandFromFire()
     {
-        if (instance == null || instance.mode != Mode.Seated) return;
-        instance.StandUp(instance.seatedOnStump ? SeatUpState : StandUpState);
+        if (mode != Mode.Seated) return;
+        StandUp(seatedOnStump ? SeatUpState : StandUpState);
     }
 
     /// <summary>True while getting up from any pose (lapse or fire seat): controls wait for it.</summary>
-    public static bool IsGettingUp => instance != null && instance.mode == Mode.GettingUp;
+    public bool IsGettingUp => mode == Mode.GettingUp;
 
     bool seatedOnStump;
-
-    void Awake() { instance = this; }
 
     Animator animator;
     int hitLayer = -1, bodyLayer = -1;
@@ -90,7 +87,7 @@ public class PlayerBodyStates : MonoBehaviour
 
     static void TryInstall()
     {
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player == null || player.GetComponent<PlayerBodyStates>() != null) return;
         player.gameObject.AddComponent<PlayerBodyStates>();
     }
@@ -110,16 +107,15 @@ public class PlayerBodyStates : MonoBehaviour
 
     void OnDestroy()
     {
-        if (instance == this) instance = null;
         if (vitals != null) { vitals.Damaged -= OnDamaged; vitals.Died -= OnDied; }
         if (director != null) director.Completed -= OnSkipCompleted;
     }
 
     void Hook()
     {
-        if (vitals == null && PlayerVitals.Instance != null)
+        if (vitals == null && PlayerIdentity.VitalsOf(this) != null)
         {
-            vitals = PlayerVitals.Instance;
+            vitals = PlayerIdentity.VitalsOf(this);
             vitals.Damaged += OnDamaged;
             vitals.Died += OnDied;
             wasDead = vitals.IsDead;

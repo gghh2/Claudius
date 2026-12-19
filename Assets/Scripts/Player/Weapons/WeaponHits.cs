@@ -33,13 +33,16 @@ public static class WeaponHits
     {
         if (life == null) return StrikeResult.NotAnimal;
         if (WeaponCatalog.IsHumanProof(life.Species)) return StrikeResult.Immune;
+        // Network client: the animal is the host's copy, the blow is sent there (lot mp_faune).
+        if (life.NetPuppet) return NetCreatureSync.ClientStrike(life, point, origin, damage, headshotBonus);
 
         var hit = new DamageInfo(damage, DamageSourceKind.Player, attacker, point, origin);
         if (headshotBonus && IsHeadshot(life, point)) { hit.headshot = true; hit.amount *= 2f; }
 
         CreatureSpeciesId species = life.Species;
         bool killed = life.TakeDamage(hit);
-        if (PlayerWeapon.Instance != null) PlayerWeapon.Instance.RaiseHit(hit, life);
+        PlayerWeapon byWeapon = PlayerIdentity.WeaponOf(attacker) ?? PlayerRegistry.LocalWeapon;   // the striker's weapon
+        if (byWeapon != null) byWeapon.RaiseHit(hit, life);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Creature))
             Debug.Log("[Hunt] " + species + " touché (" + hit.amount.ToString("0.00") + (hit.headshot ? ", tête" : "") + ")"
                       + (killed ? " : abattu" : " : santé " + (life.Record != null ? life.Record.health.ToString("0.00") : "?")));
@@ -49,10 +52,10 @@ public static class WeaponHits
         return StrikeResult.Killed;
     }
 
-    static void OnKilled(CreatureLife life, CreatureSpeciesId species)
+    internal static void OnKilled(CreatureLife life, CreatureSpeciesId species)
     {
         if (NotificationManager.Instance != null)
-            NotificationManager.Instance.ShowSuccess("Vous avez abattu " + CreatureSpecies.WithArticle(species) + ". Dépecez-le (E).");
+            NotificationManager.Instance.ShowSuccess("Vous avez abattu " + CreatureSpecies.WithArticle(species) + ". Dépecez-le (" + GameInput.Label(GameAction.Interact, "E") + ").");
 
         FaunaNotebook notebook = FaunaNotebook.Instance;
         if (notebook == null) return;

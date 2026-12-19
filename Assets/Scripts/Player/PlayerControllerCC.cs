@@ -82,6 +82,9 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
     // Movement variables
     private Vector3 moveDirection;
     private Vector3 velocity;
+
+    /// <summary>Forgets the fall speed (after a teleport: a long fall would otherwise carry on at once).</summary>
+    public void ResetFall() { velocity.y = -2f; }
     private bool isGrounded = false;
     const float FallAnimDelay = 0.25f; // s in the air before the Falling animator flag
     private bool isSprinting = false;
@@ -114,15 +117,24 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
     // References
     private FootstepSystem footstepSystem;
     private PlayerSwimming swimming;
+    private PlayerWeapon weapon;
     private bool sprintSwimHeld;
     private bool animatorHasSwimStates;
     private PlayerVitals vitals;
+    private PlayerLadderClimb ladderClimb;
+
+    /// <summary>On a ladder: <see cref="PlayerLadderClimb"/> moves the body, the controller stands aside.</summary>
+    public bool IsClimbing => ladderClimb != null && ladderClimb.IsClimbing;
 
     /// <summary>Exhaustion slows the walk (PlayerVitals.SpeedFactor), on top of SpeedMultiplier.</summary>
     float VitalsSpeed => vitals != null ? vitals.SpeedFactor : 1f;
 
     void Awake()
     {
+        // Registre des joueurs (ADR 0003) : point d'acces unique, PlayerRegistry.Local / Nearest.
+        if (GetComponent<PlayerIdentity>() == null)
+            gameObject.AddComponent<PlayerIdentity>();
+
         // Le joueur est une proie pour les creatures chasseuses (registre HuntTarget).
         if (GetComponent<PlayerHuntTarget>() == null)
             gameObject.AddComponent<PlayerHuntTarget>();
@@ -145,6 +157,10 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
             gameObject.AddComponent<PlayerWeapon>();
         if (GetComponent<HuntInteraction>() == null)
             gameObject.AddComponent<HuntInteraction>();
+
+        // Echelles (BUG-20261215-231848) : monter / descendre, etat porte par le joueur.
+        ladderClimb = GetComponent<PlayerLadderClimb>();
+        if (ladderClimb == null) ladderClimb = gameObject.AddComponent<PlayerLadderClimb>();
 
         // Point de depart = position initiale dans la scene. Releve ici (et pas
         // seulement sur sceneLoaded) : le joueur passe en DontDestroyOnLoad et
@@ -230,7 +246,17 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         // Always update stamina
         UpdateStamina();
 
-        if (isControlEnabled && enabled)
+        // On a ladder: PlayerLadderClimb places the body (controller off); no input, no gravity here.
+        if (IsClimbing)
+        {
+            HoldForLadder();
+            return;
+        }
+
+        // Seated (PlayerFireSeat): the body is placed on the seat, inside the seat's collider. One Move of the
+        // controller pushes it out of it (up onto a log: BUG-20261215-223001), and a closed panel or the end of a
+        // time skip hands the controls back for a frame. No movement at all while seated.
+        if (isControlEnabled && enabled && PlayerIdentity.FireSeatOf(this)?.IsSeated != true)
         {
             // Ground check
             CheckGrounded();
@@ -252,6 +278,19 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         }
     }
     
+    /// <summary>While climbing: still, grounded for the animator, no sprint, no stored fall speed.</summary>
+    void HoldForLadder()
+    {
+        velocity = Vector3.zero;
+        currentSpeed = 0f;
+        inputX = inputY = 0f;
+        moveDirection = Vector3.zero;
+        if (isSprinting) StopSprint();
+        isGrounded = true;
+        airborneTime = 0f;
+        UpdateAnimator();
+    }
+
     bool typingInput; // this frame's keys belong to a text field
 
     void HandleInput()
@@ -267,11 +306,11 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         currentSpeed = moveDirection.magnitude * currentMoveSpeed * SpeedMultiplier * VitalsSpeed;
         
         // Walk / run toggle (the run is the default pace)
-        if (!typingInput && Input.GetKeyDown(walkToggleKey))
+        if (!typingInput && GameInput.Down(GameAction.WalkToggle, walkToggleKey))
             walkToggled = !walkToggled;
 
         // Sprint management
-        bool sprintPressed = !typingInput && Input.GetKey(sprintKey);
+        bool sprintPressed = !typingInput && GameInput.Held(GameAction.Sprint, sprintKey);
         bool isMoving = moveDirection.magnitude > 0.1f;
 
         if (swimming != null && swimming.IsSwimming)
@@ -309,7 +348,8 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         }
         
         // Jump: never from ground too steep to stand on (no climbing by jumping).
-        if (!typingInput && Input.GetKeyDown(KeyCode.Space) && isGrounded && !onSteepSlope)
+        if (!typingInput && GameInput.Down(GameAction.Jump, KeyCode.Space) && isGrounded && !onSteepSlope
+            && (vitals == null || vitals.CanJump))   // no jump with a billet on the shoulder (PlayerLumber)
         {
             Jump();
         }
@@ -322,7 +362,7 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         bool hasStamina = !useStamina || currentStamina > 0f;
         sprintSwimHeld = sprintPressed && isMoving && hasStamina;
 
-        if (!typingInput && Input.GetKeyDown(KeyCode.Space)
+        if (!typingInput && GameInput.Down(GameAction.Jump, KeyCode.Space)
             && (!useStamina || currentStamina >= swimming.kickStaminaCost)
             && swimming.Kick() && useStamina)
         {
@@ -378,11 +418,21 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         if (!controller.enabled) return;
         controller.Move(velocity * Time.deltaTime);
         
-        // Rotation - face movement direction (third person)
-        if (!firstPerson && facingMove.magnitude > 0.1f)
+        // Rotation (third person): the body turns toward where it walks, in
+        // the camera's frame; the free camera never drags the body around.
+        // Exception: while a weapon is charged (bow drawn, spear raised) the
+        // body faces the view, so the shot leaves toward the screen centre.
+        if (!firstPerson)
         {
-            Quaternion targetRotation = Quaternion.LookRotation(facingMove);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 15f);
+            if (weapon == null) weapon = GetComponent<PlayerWeapon>();
+            bool aiming = weapon != null && weapon.Charge > 0f;
+            if (aiming)
+                transform.rotation = Quaternion.Slerp(transform.rotation, heading, Time.deltaTime * 15f);
+            else if (facingMove.magnitude > 0.1f)
+            {
+                Quaternion targetRotation = Quaternion.LookRotation(facingMove);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 15f);
+            }
         }
     }
 
@@ -618,7 +668,7 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         // Nage : la stamina s'use (vite en nage rapide) et ne se regenere qu'a terre.
         if (swimming != null && swimming.IsSwimming)
         {
-            if (isControlEnabled && Time.timeScale > 0)
+            if (isControlEnabled && !GamePause.IsPaused)
             {
                 currentStamina = Mathf.Clamp(currentStamina - swimming.StaminaDrainPerSecond * Time.deltaTime, 0f, maxStamina);
             }
@@ -628,7 +678,7 @@ public class PlayerControllerCC : MonoBehaviour, IFootstepMotionSource
         
         if (isSprinting && isControlEnabled)
         {
-            if (Time.timeScale > 0)
+            if (!GamePause.IsPaused)
             {
                 currentStamina -= staminaDrainRate * Time.deltaTime;
                 currentStamina = Mathf.Clamp(currentStamina, 0f, maxStamina);

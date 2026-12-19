@@ -33,7 +33,7 @@ public class DeathBag : MonoBehaviour
     public static DeathBag DropFromInventory(Vector3 position)
     {
         var taken = new List<DeathBagItem>();
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = PlayerRegistry.LocalInventory;
         if (inv != null)
         {
             foreach (InventoryItem it in inv.GetAllItems())
@@ -89,11 +89,11 @@ public class DeathBag : MonoBehaviour
     {
         if (player == null)
         {
-            PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+            PlayerControllerCC pc = PlayerRegistry.Local;
             if (pc == null) return;
             player = pc.transform;
         }
-        PlayerVitals v = PlayerVitals.Instance;
+        PlayerVitals v = PlayerRegistry.LocalVitals;
         if (v != null && v.IsDead) return;
         Vector3 d = player.position - transform.position;
         d.y = 0f;
@@ -103,12 +103,12 @@ public class DeathBag : MonoBehaviour
 
     void PickUp()
     {
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = PlayerRegistry.LocalInventory;
         if (inv == null) return;
         int n = 0;
         foreach (DeathBagItem it in items)
         {
-            if (string.IsNullOrEmpty(it.itemName) || it.quantity <= 0) continue;
+            if (string.IsNullOrEmpty(it.itemName) || it.quantity <= 0 || ItemIdMigration.IsRetired(it.itemName)) continue;   // cartridges: gone
             inv.AddItem(it.itemName, it.quantity, "");
             n += it.quantity;
         }
@@ -139,6 +139,21 @@ public class DeathBag : MonoBehaviour
     }
 
     // ===== Placeholder =====
+
+    /// <summary>
+    /// The bag's look without its behaviour, at <paramref name="feet"/>: the prefab (its DeathBag component removed) or the
+    /// placeholder sack. Used for a dead pack beast's load (<see cref="GroundItem.DropBag"/>, saved with the world).
+    /// </summary>
+    public static GameObject BuildSackVisual(Vector3 feet)
+    {
+        GameObject prefab = Resources.Load<GameObject>(PrefabPath);
+        if (prefab == null) return BuildPlaceholder(feet);
+        GameObject go = Instantiate(prefab, feet, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
+        DeathBag own = go.GetComponent<DeathBag>();
+        if (own != null) DestroyImmediate(own);
+        return go;
+    }
+
 
     static GameObject BuildPlaceholder(Vector3 feet)
     {

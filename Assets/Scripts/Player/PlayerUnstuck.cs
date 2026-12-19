@@ -31,8 +31,9 @@ public class PlayerUnstuck : MonoBehaviour
     const float StuckHintSeconds = 2.5f;
     const float StuckHintRepeat = 90f;
     const float StuckMoveEpsilon = 0.3f;
-
-    static PlayerUnstuck instance;
+    const float FallThroughDepth = 2f;    // feet this far under the terrain surface: fell through
+    const float VoidDepth = -100f;        // off the terrain, under this height: fell into the void
+    const float FallCheckInterval = 0.25f;
 
     PlayerControllerCC player;
     CharacterController cc;
@@ -44,6 +45,7 @@ public class PlayerUnstuck : MonoBehaviour
     float stuckSince = -1f;
     Vector3 stuckFrom;
     float lastHint = -999f;
+    float nextFallCheck;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -57,14 +59,13 @@ public class PlayerUnstuck : MonoBehaviour
 
     static void TryInstall()
     {
-        var p = FindFirstObjectByType<PlayerControllerCC>();
+        var p = PlayerRegistry.Local;
         if (p == null || p.GetComponent<PlayerUnstuck>() != null) return;
         p.gameObject.AddComponent<PlayerUnstuck>();
     }
 
     void Awake()
     {
-        instance = this;
         player = GetComponent<PlayerControllerCC>();
         cc = GetComponent<CharacterController>();
     }
@@ -72,19 +73,20 @@ public class PlayerUnstuck : MonoBehaviour
     void OnDestroy()
     {
         if (vitals != null) vitals.Damaged -= OnDamaged;
-        if (instance == this) instance = null;
     }
 
     void OnDamaged(float amount, DamageCause cause) { lastHurt = Time.time; }
 
     void Update()
     {
-        if (vitals == null && PlayerVitals.Instance != null)
+        if (vitals == null && PlayerIdentity.VitalsOf(this) != null)
         {
-            vitals = PlayerVitals.Instance;
+            vitals = PlayerIdentity.VitalsOf(this);
             vitals.Damaged += OnDamaged;
         }
-        if (player == null || Time.timeScale <= 0f) return;
+        if (player == null) return;
+        CatchFallThrough();
+        if (GamePause.IsPaused) return;
         if (Time.time >= nextRecord)
         {
             nextRecord = Time.time + RecordInterval;
@@ -96,13 +98,70 @@ public class PlayerUnstuck : MonoBehaviour
     void RecordIfSafe()
     {
         if (!player.ControlsEnabled || !player.IsGrounded || player.OnSteepSlope || player.IsSwimming()) return;
-        if (PlayerFireSeat.IsSeated || TimeSkipDirector.IsBusy) return;
+        if (PlayerIdentity.FireSeatOf(this)?.IsSeated == true || TimeSkipDirector.IsBusy) return;
         if (cc != null && !cc.enabled) return;
         Vector3 p = transform.position;
         if (!NPCMovement.IsDryPoint(p)) return;
         if (safe.Count > 0 && (safe[safe.Count - 1] - p).sqrMagnitude < RecordSpacing * RecordSpacing) return;
         safe.Add(p);
         if (safe.Count > MaxSafe) safe.RemoveAt(0);
+    }
+
+    /// <summary>
+    /// Safety net: the player under the terrain (placed a hair below its surface, a long frame hitch, a hole in
+    /// the collider) or under <see cref="VoidDepth"/> off the terrain is put back on the ground at once: the
+    /// latest safe point near above, else the terrain surface right there, else the spawn point. No cooldown.
+    /// </summary>
+    void CatchFallThrough()
+    {
+        if (Time.unscaledTime < nextFallCheck) return;
+        nextFallCheck = Time.unscaledTime + FallCheckInterval;
+        if (cc != null && !cc.enabled) return; // a teleport or a scripted move is placing the player
+        Vector3 p = transform.position;
+        bool onTerrain = TryGroundHeight(p, out float ground);
+        if (onTerrain ? p.y > ground - FallThroughDepth : p.y > VoidDepth) return;
+
+        Vector3 target;
+        string how;
+        if (TryLastSafeAbove(p, out target)) how = "derniere position sure";
+        else if (onTerrain) { target = new Vector3(p.x, ground, p.z); how = "surface du terrain"; }
+        else if (PlayerSpawnPoint.HasValue) { target = PlayerSpawnPoint.Position; how = "point de reapparition"; }
+        else return;
+
+        PlayerRespawn.TeleportTo(gameObject, target + Vector3.up * 0.1f, transform.rotation);
+        Debug.LogWarning($"[Player] Tombe sous le terrain en {p} : remis en {target} ({how}).");
+    }
+
+    bool TryLastSafeAbove(Vector3 from, out Vector3 target)
+    {
+        for (int i = safe.Count - 1; i >= 0; i--)
+        {
+            Vector3 s = safe[i];
+            float dx = s.x - from.x, dz = s.z - from.z;
+            if (dx * dx + dz * dz > MaxSafeDistance * MaxSafeDistance || !IsStandable(s)) continue;
+            target = s;
+            return true;
+        }
+        target = from;
+        return false;
+    }
+
+    /// <summary>World height of the terrain surface under <paramref name="p"/>; false off every terrain.</summary>
+    public static bool TryGroundHeight(Vector3 p, out float height)
+    {
+        Terrain[] terrains = Terrain.activeTerrains;
+        for (int i = 0; i < terrains.Length; i++)
+        {
+            Terrain t = terrains[i];
+            if (t == null || t.terrainData == null) continue;
+            Vector3 o = t.GetPosition();
+            Vector3 size = t.terrainData.size;
+            if (p.x < o.x || p.z < o.z || p.x > o.x + size.x || p.z > o.z + size.z) continue;
+            height = t.SampleHeight(p) + o.y;
+            return true;
+        }
+        height = 0f;
+        return false;
     }
 
     /// <summary>Pushing a key on steep ground without getting anywhere: tells about the action, now and then.</summary>
@@ -119,18 +178,20 @@ public class PlayerUnstuck : MonoBehaviour
         if (Time.time - stuckSince < StuckHintSeconds || Time.time - lastHint < StuckHintRepeat) return;
         lastHint = Time.time;
         if (NotificationManager.Instance != null)
-            NotificationManager.Instance.ShowInfo("Bloqué ? Échap, puis « Se débloquer ».", 4f);
+            NotificationManager.Instance.ShowInfo($"Bloqué ? {GameInput.Label(GameAction.Pause, "Échap")}, puis « Se débloquer ».", 4f);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Player))
             Debug.Log($"[Player] Coince sur une pente raide en {transform.position}.");
     }
 
     /// <summary>
-    /// Moves the player to safe ground. Returns null when done, else why not (text for the player).
+    /// Moves the player <paramref name="who"/> belongs to to safe ground (the UI passes PlayerRegistry.LocalIdentity).
+    /// Returns null when done, else why not (text for the player).
     /// </summary>
-    public static string TryUnstick()
+    public static string TryUnstick(Component who)
     {
-        if (instance == null) return "Aucun joueur.";
-        return instance.Unstick();
+        PlayerUnstuck u = PlayerIdentity.UnstuckOf(who);
+        if (u == null) return "Aucun joueur.";
+        return u.Unstick();
     }
 
     string Unstick()

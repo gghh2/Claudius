@@ -65,8 +65,27 @@ public class CameraFollow : MonoBehaviour
     public float perspectiveZoomSpeedMultiplier = 5f;
 
     [Header("Mouse Look")]
-    [Tooltip("3e personne : maintenir le clic droit fait pivoter la caméra autour du joueur.")]
+    [Tooltip("3e personne : la souris fait pivoter la caméra autour du joueur (caméra libre, curseur " +
+             "verrouillé en jeu par SmartCursorManager, libéré dès qu'un panneau est ouvert).")]
     public bool enableMouseLook = true;
+    [Tooltip("Ancien mode : l'orbite en 3e personne ne tourne que clic droit maintenu.")]
+    public bool orbitRequiresRightClick = false;
+
+    /// <summary>PlayerPrefs key of the mouse sensitivity multiplier (options).</summary>
+    public const string MouseSensitivityPrefsKey = "Claudius.MouseSensitivity";
+    /// <summary>Range offered by the options slider (multiplier, 1 = default).</summary>
+    public const float MinMouseSensitivity = 0.2f, MaxMouseSensitivity = 3f;
+
+    /// <summary>Player's mouse sensitivity multiplier (both views), from PlayerPrefs; 1 when never set.</summary>
+    public static float MouseSensitivity =>
+        Mathf.Clamp(PlayerPrefs.GetFloat(MouseSensitivityPrefsKey, 1f), MinMouseSensitivity, MaxMouseSensitivity);
+
+    /// <summary>Sets and saves the mouse sensitivity multiplier (clamped). Safe from any scene.</summary>
+    public static void SetMouseSensitivity(float multiplier)
+    {
+        PlayerPrefs.SetFloat(MouseSensitivityPrefsKey, Mathf.Clamp(multiplier, MinMouseSensitivity, MaxMouseSensitivity));
+        PlayerPrefs.Save();
+    }
     [Tooltip("Sensibilité horizontale (yaw).")]
     public float yawSensitivity = 4f;
     [Tooltip("Sensibilité verticale (pitch).")]
@@ -77,6 +96,15 @@ public class CameraFollow : MonoBehaviour
     public float thirdPersonPitchMin = -40f;
     [Tooltip("3e personne : plongée maximale (degrés).")]
     public float pitchMax = 75f;
+
+    [Header("Aiming (3e personne)")]
+    [Tooltip("Pendant la bande de l'arc ou la charge de la lance : décalage du point visé vers la " +
+             "droite (m), pour que le réticule au centre de l'écran ne tombe pas sur le joueur.")]
+    public float aimShoulderOffset = 0.55f;
+    [Tooltip("Pendant la visée : distance caméra multipliée par ce facteur (rapprochement).")]
+    [Range(0.4f, 1f)] public float aimDistanceFactor = 0.75f;
+    [Tooltip("Vitesse d'entrée / sortie de la visée (1/s).")]
+    public float aimBlendSpeed = 6f;
 
     [Header("Field Of View")]
     [Tooltip("Champ de vision vertical (degrés) en 3e personne. Fixe : le réglage du joueur ne s'applique qu'en vue subjective.")]
@@ -184,6 +212,9 @@ public class CameraFollow : MonoBehaviour
 
     // Followed pivot: x/z exact, y smoothed (frame-rate independent).
     Vector3 pivot;
+    // Over-the-shoulder blend while a weapon is charged (0..1).
+    float aimBlend;
+    PlayerWeapon weapon;
     float pivotYVelocity;
     bool pivotInitialized;
 
@@ -223,7 +254,7 @@ public class CameraFollow : MonoBehaviour
     {
         if (target == null)
         {
-            PlayerControllerCC player = FindFirstObjectByType<PlayerControllerCC>();
+            PlayerControllerCC player = PlayerRegistry.Local;
             if (player != null) target = player.transform;
             else Debug.LogWarning("[Camera] No player found: assign CameraFollow.target.");
         }
@@ -255,6 +286,19 @@ public class CameraFollow : MonoBehaviour
         yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
         pitch = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg, thirdPersonPitchMin, pitchMax);
         anglesInitialized = true;
+    }
+
+    /// <summary>
+    /// Turns the view to look along <paramref name="forward"/> (flat) and snaps the camera there: an arrival
+    /// facing the hamlet's fire, not the way the scene left the camera.
+    /// </summary>
+    public void LookAlong(Vector3 forward)
+    {
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 1e-4f) return;
+        InitializeAngles();
+        yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+        SnapToTarget();
     }
 
     /// <summary>
@@ -300,7 +344,7 @@ public class CameraFollow : MonoBehaviour
 
     void HandleViewToggle()
     {
-        if (scope.active || !Input.GetKeyDown(viewToggleKey) || IsLookBlocked()) return;
+        if (scope.active || !GameInput.Down(GameAction.ViewToggle, viewToggleKey) || IsLookBlocked()) return;
         SetViewMode(Mode == ViewMode.ThirdPerson ? ViewMode.FirstPerson : ViewMode.ThirdPerson);
     }
 
@@ -412,17 +456,39 @@ public class CameraFollow : MonoBehaviour
 
         if (Mode == ViewMode.FirstPerson)
         {
-            yaw += Input.GetAxis("Mouse X") * yawSensitivity * firstPersonSensitivity;
-            pitch -= Input.GetAxis("Mouse Y") * pitchSensitivity * firstPersonSensitivity;
+            yaw += Input.GetAxis("Mouse X") * yawSensitivity * firstPersonSensitivity * MouseSensitivity;
+            pitch -= Input.GetAxis("Mouse Y") * pitchSensitivity * firstPersonSensitivity * MouseSensitivity;
             pitch = Mathf.Clamp(pitch, firstPersonPitchMin, firstPersonPitchMax);
         }
-        else if (enableMouseLook && Input.GetMouseButton(1))
+        else if (enableMouseLook && (!orbitRequiresRightClick || Input.GetMouseButton(1)))
         {
-            yaw += Input.GetAxis("Mouse X") * yawSensitivity;
-            pitch -= Input.GetAxis("Mouse Y") * pitchSensitivity;
+            // Free look: the cursor is locked in game, the mouse always orbits.
+            yaw += Input.GetAxis("Mouse X") * yawSensitivity * MouseSensitivity;
+            pitch -= Input.GetAxis("Mouse Y") * pitchSensitivity * MouseSensitivity;
             pitch = Mathf.Clamp(pitch, thirdPersonPitchMin, pitchMax);
         }
+        HandlePadLook();
         yaw = Mathf.Repeat(yaw, 360f);
+    }
+
+    // Pad right stick (GameInput): degrees per second at full tilt, times the options' stick sensitivity.
+    const float PadYawSpeed = 180f, PadPitchSpeed = 110f;
+    const float PadFirstPersonYawSpeed = 150f, PadFirstPersonPitchSpeed = 100f;
+    /// <summary>LT held (aiming): finer stick.</summary>
+    const float PadAimFactor = 0.45f;
+    /// <summary>One LB / RB press, in mouse-wheel units (a notch is about 0.1).</summary>
+    const float PadZoomTick = 0.2f;
+
+    void HandlePadLook()
+    {
+        Vector2 stick = GameInput.Look();
+        if (stick == Vector2.zero) return;
+        bool firstPerson = Mode == ViewMode.FirstPerson;
+        float k = GameInput.LookSensitivity * Time.unscaledDeltaTime * (GameInput.PadHeld(GameAction.Aim) ? PadAimFactor : 1f);
+        yaw += stick.x * (firstPerson ? PadFirstPersonYawSpeed : PadYawSpeed) * k;
+        pitch -= stick.y * (firstPerson ? PadFirstPersonPitchSpeed : PadPitchSpeed) * k;   // as the mouse: up looks up
+        pitch = firstPerson ? Mathf.Clamp(pitch, firstPersonPitchMin, firstPersonPitchMax)
+                            : Mathf.Clamp(pitch, thirdPersonPitchMin, pitchMax);
     }
 
     void HandleZoomInput()
@@ -430,7 +496,8 @@ public class CameraFollow : MonoBehaviour
         if (!enableZoom || lockZoom || Mode == ViewMode.FirstPerson) return;
         if (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsBlockingGameplay()) return;
 
-        float scrollInput = Input.GetAxis("Mouse ScrollWheel");
+        float scrollInput = Input.GetAxis("Mouse ScrollWheel")
+                            + GameInput.PadWheel(GameAction.ZoomIn, GameAction.ZoomOut) * PadZoomTick;
         if (scrollInput != 0f)
         {
             float speed = zoomSpeed * (cam.orthographic ? 1f : perspectiveZoomSpeedMultiplier);
@@ -455,7 +522,15 @@ public class CameraFollow : MonoBehaviour
         // the camera's FOV of the moment it was saved).
         if (fovDirty || (cam != null && !cam.orthographic && !Mathf.Approximately(cam.fieldOfView, ViewFov)))
             ApplyBaseFov();
-        if (target == null) return;
+        if (target == null)
+        {
+            // Target gone (scene reload, menu then network game): follow the local player again.
+            PlayerControllerCC player = PlayerRegistry.Local;
+            if (player == null) return;
+            target = player.transform;
+            PlaceCamera(true);
+            return;
+        }
         PlaceCamera(false);
     }
 
@@ -479,20 +554,56 @@ public class CameraFollow : MonoBehaviour
         UpdatePivot(snap);
         FramingPivot = pivot;
 
-        Vector3 desired = pivot + rotation * Vector3.back * fixedDistance;
+        // Aiming a charged weapon: over the shoulder, a bit closer, so the
+        // screen centre (where the shot goes) shows the target, not the player.
+        float aimTarget = IsAimingWeapon() ? 1f : 0f;
+        aimBlend = snap ? aimTarget : Mathf.MoveTowards(aimBlend, aimTarget, aimBlendSpeed * Time.deltaTime);
+        float eased = aimBlend * aimBlend * (3f - 2f * aimBlend);
+        Vector3 center = ShoulderCenter(rotation, eased);
+        float distance = fixedDistance * Mathf.Lerp(1f, aimDistanceFactor, eased);
+
+        Vector3 desired = center + rotation * Vector3.back * distance;
         if (useBoundaries)
         {
             desired.x = Mathf.Clamp(desired.x, minX, maxX);
             desired.z = Mathf.Clamp(desired.z, minZ, maxZ);
         }
 
-        Vector3 position = ApplyCollision(desired, snap);
-        // Collision / terrain clamps may move the camera off the orbit: keep the pivot framed.
-        Vector3 toPivot = pivot - position;
+        Vector3 position = ApplyCollision(center, desired, snap);
+        // Collision / terrain clamps may move the camera off the orbit: keep the centre framed.
+        Vector3 toPivot = center - position;
         Quaternion finalRotation = toPivot.sqrMagnitude > 1e-6f
             ? Quaternion.LookRotation(toPivot, Vector3.up)
             : rotation;
         transform.SetPositionAndRotation(position, finalRotation);
+    }
+
+    bool IsAimingWeapon()
+    {
+        if (target == null) return false;
+        if (weapon == null) weapon = target.GetComponent<PlayerWeapon>();
+        return weapon != null && weapon.Charge > 0f;
+    }
+
+    // Pivot shifted to the right of the view, never through a wall beside the head.
+    Vector3 ShoulderCenter(Quaternion rotation, float blend)
+    {
+        if (blend <= 0f || aimShoulderOffset <= 0f) return pivot;
+        Vector3 right = rotation * Vector3.right;
+        right.y = 0f;
+        if (right.sqrMagnitude < 1e-6f) return pivot;
+        right.Normalize();
+        float side = aimShoulderOffset * blend;
+        float free = side;
+        int count = Physics.SphereCastNonAlloc(pivot, collisionRadius, right, collisionHits, side,
+                                               collisionMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = collisionHits[i];
+            if (hit.distance <= 0f || hit.distance >= free || IsIgnoredByCollision(hit.collider)) continue;
+            free = hit.distance;
+        }
+        return pivot + right * free;
     }
 
     void UpdatePivot(bool snap)
@@ -517,16 +628,16 @@ public class CameraFollow : MonoBehaviour
     // Shortens the pivot -> camera distance when scenery is in the way, then
     // keeps a minimum height above the terrain and the water.
     // snap = true: no smoothing of the recovery (initial placement).
-    Vector3 ApplyCollision(Vector3 idealPosition, bool snap)
+    Vector3 ApplyCollision(Vector3 center, Vector3 idealPosition, bool snap)
     {
         if (!enableCollision || target == null) return idealPosition;
 
-        Vector3 toCamera = idealPosition - pivot;
+        Vector3 toCamera = idealPosition - center;
         float desiredDistance = toCamera.magnitude;
         if (desiredDistance < 0.001f) return idealPosition;
         Vector3 direction = toCamera / desiredDistance;
 
-        float allowedDistance = GetUnobstructedDistance(pivot, direction, desiredDistance);
+        float allowedDistance = GetUnobstructedDistance(center, direction, desiredDistance);
         float allowedRatio = allowedDistance / desiredDistance;
 
         // Closer: instantly (never a frame inside the scenery). Back out:
@@ -546,7 +657,7 @@ public class CameraFollow : MonoBehaviour
                 easedSpeed * Time.deltaTime / Mathf.Max(desiredDistance, 1f));
         }
 
-        Vector3 position = pivot + direction * (desiredDistance * collisionRatio);
+        Vector3 position = center + direction * (desiredDistance * collisionRatio);
         return ClampAboveWater(ClampAboveTerrain(position));
     }
 

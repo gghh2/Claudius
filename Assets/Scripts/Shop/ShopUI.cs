@@ -20,9 +20,11 @@ public class ShopUI : MonoBehaviour
     GameObject root;
     TextMeshProUGUI titleText;
     TextMeshProUGUI creditsText;
+    TextMeshProUGUI purseLabel, purseText;   // the hamlet's cash box (BUG-20261217-221720)
     Shop currentShop;
     Transform tabsContainer;
     bool sellTab;
+    bool sellOnly;   // the NPC buys but sells nothing now (no catalogue, or the guided-start mentor): « Vendre » alone
     bool showUnavailable;
     ItemGridView grid;
     ItemDetailPane details;
@@ -30,12 +32,24 @@ public class ShopUI : MonoBehaviour
     ItemCellData shown;
     public bool IsOpen => root != null && root.activeSelf;
 
-    /// <summary>Opens <paramref name="shop"/>, creating the UI on first use (dialogue « Boutique » tab, B key).</summary>
-    public static void Open(Shop shop)
+    // The shop is not a UnifiedUIManager panel (it also opens over the dialogue): it owns Échap and its
+    // own key while open, and the frame it closes, so the same press neither opens the pause menu
+    // nor reopens the shop (BUG-20261215-223825).
+    int closedFrame = -1;
+
+    /// <summary>Open, or closed this frame: UnifiedUIManager leaves Échap and its shortcuts alone.</summary>
+    public static bool OwnsEscape => Instance != null && (Instance.IsOpen || Instance.closedFrame == Time.frameCount);
+
+    /// <summary>Closed this frame (the key that closed it must not reopen it).</summary>
+    public static bool JustClosed => Instance != null && Instance.closedFrame == Time.frameCount;
+
+    /// <summary>Opens <paramref name="shop"/>, creating the UI on first use (dialogue « Boutique » tab, B key).
+    /// <paramref name="sell"/>: on the « Vendre » tab (the traveller offered to sell, BUG-20261217-221533).</summary>
+    public static void Open(Shop shop, bool sell = false)
     {
         if (shop == null) return;
         if (Instance == null) new GameObject("ShopUI").AddComponent<ShopUI>();
-        Instance.OpenFor(shop);
+        Instance.OpenFor(shop, sell);
     }
 
     void Awake()
@@ -48,25 +62,42 @@ public class ShopUI : MonoBehaviour
 
     void OnDestroy()
     {
-        if (IsOpen) Time.timeScale = 1f; // never leave the game frozen behind us
-        if (PlayerWallet.Instance != null)
-            PlayerWallet.Instance.OnCreditsChanged -= OnWalletChanged;
+        GamePause.Release(this); // never leave the game frozen behind us
+        ReleaseKeeper();
+        if (PlayerRegistry.LocalWallet != null)
+            PlayerRegistry.LocalWallet.OnCreditsChanged -= OnWalletChanged;
+        WorldRequests.WorldChanged -= OnWorldChanged;
         if (Instance == this) Instance = null;
     }
 
     void OnEnable()
     {
-        if (PlayerWallet.Instance != null)
-            PlayerWallet.Instance.OnCreditsChanged += OnWalletChanged;
+        if (PlayerRegistry.LocalWallet != null)
+            PlayerRegistry.LocalWallet.OnCreditsChanged += OnWalletChanged;
+        WorldRequests.WorldChanged -= OnWorldChanged;
+        WorldRequests.WorldChanged += OnWorldChanged;   // network client: the host answered, or its shelves came (lot mp_requetes_1)
+    }
+
+    void OnWorldChanged()
+    {
+        if (!IsOpen || currentShop == null) return;
+        UpdateCredits();
+        Rebuild();
     }
 
     void Update()
     {
+        if (IsOpen) HoldKeeper();
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
-        if (root != null && root.activeSelf && Input.GetKeyDown(KeyCode.Escape))
+        if (!IsOpen) return;
+        if (GameInput.MenuBackDown())
         {
             Close();
+            return;
         }
+        // Its open key (B) toggles it closed; over the dialogue, back to the dialogue.
+        if (currentShop != null && GameInput.Down(GameAction.Shop, currentShop.openKey) && !UIInputUtils.IsTypingInInputField())
+            Close();
     }
 
     // Layout (reference resolution from UITheme, scaled with the screen height), as the inventory.
@@ -107,7 +138,7 @@ public class ShopUI : MonoBehaviour
         titleText.overflowMode = TextOverflowModes.Ellipsis;
         var trt = titleText.rectTransform;
         trt.anchorMin = new Vector2(0, 1); trt.anchorMax = new Vector2(1, 1); trt.pivot = new Vector2(0, 1);
-        trt.offsetMin = new Vector2(Pad + 4f, -70); trt.offsetMax = new Vector2(-290, -22);
+        trt.offsetMin = new Vector2(Pad + 4f, -70); trt.offsetMax = new Vector2(-480, -22);
 
         var balanceLabel = theme.CreateText(root.transform, "BalanceLabel", UITextRole.Label);
         balanceLabel.text = "Vos crédits";
@@ -123,6 +154,22 @@ public class ShopUI : MonoBehaviour
         crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
         crt.anchoredPosition = new Vector2(-(Pad + 56f), -44);
         crt.sizeDelta = new Vector2(200, 30);
+
+        // The hamlet's cash box, left of the traveller's balance: what the shops of this hamlet can still pay.
+        purseLabel = theme.CreateText(root.transform, "PurseLabel", UITextRole.Label);
+        purseLabel.text = "Caisse du hameau";
+        purseLabel.alignment = TextAlignmentOptions.BottomRight;
+        var plrt = purseLabel.rectTransform;
+        plrt.anchorMin = plrt.anchorMax = plrt.pivot = new Vector2(1, 1);
+        plrt.anchoredPosition = new Vector2(-(Pad + 56f + 210f), -22);
+        plrt.sizeDelta = new Vector2(190, 20);
+
+        purseText = theme.CreateText(root.transform, "Purse", UITextRole.Price);
+        purseText.alignment = TextAlignmentOptions.TopRight;
+        var prt = purseText.rectTransform;
+        prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(1, 1);
+        prt.anchoredPosition = new Vector2(-(Pad + 56f + 210f), -44);
+        prt.sizeDelta = new Vector2(190, 30);
 
         var close = theme.CreateButton(root.transform, "X", UIButtonKind.Secondary);
         UIThemeApplier.Place((RectTransform)close.transform, Vector2.one, Vector2.one, Vector2.one,
@@ -160,7 +207,8 @@ public class ShopUI : MonoBehaviour
 
         // Footer hint.
         var hint = theme.CreateText(root.transform, "Hint", UITextRole.Small);
-        hint.text = "Survol : détails rapides   ·   Clic : sélectionner   ·   Échap : fermer";
+        InputHintText.Bind(hint, "Survol : détails rapides   ·   Clic : sélectionner   ·   Échap : fermer",
+            "A : sélectionner   ·   B : fermer");
         hint.color = theme.textDisabled;
         UIThemeApplier.Place(hint.rectTransform, Vector2.zero, new Vector2(1f, 0f), Vector2.zero,
             new Vector2(Pad, 14f), new Vector2(-2f * Pad, 24f));
@@ -170,41 +218,78 @@ public class ShopUI : MonoBehaviour
         grid.Selected += ShowDetails;
     }
 
-    public void OpenFor(Shop shop)
+    public void OpenFor(Shop shop, bool sell = false)
     {
+        // Last gate for every path (B, « Boutique » tab, AI shop intent): a locked or empty shelf never
+        // opens; an NPC that buys (ShopBuyers) still opens on « Vendre » alone.
+        if (shop == null) return;
+        bool trading = shop.IsTrading;
+        if (!trading && !shop.Buys) return;
+        if (currentShop != shop) ReleaseKeeper();
         currentShop = shop;
-        sellTab = false;
+        sellOnly = !trading;
+        sellTab = sell || sellOnly;
         showUnavailable = false;
         grid.SelectedKey = null;
-        titleText.text = shop.GetShopName();
+        titleText.text = trading ? shop.GetShopName() : "Rachat — " + ShopStock.OwnerOf(shop);
         UpdateCredits();
         Rebuild();
         SetVisible(true);
         // Like the dialogue: the world stops while browsing (creatures, NPCs,
         // physics). The shop is not a UnifiedUIManager panel (it opens over the
         // dialogue), so it applies the same rule itself.
-        Time.timeScale = 0f;
-        FindFirstObjectByType<PlayerControllerCC>()?.EnableControls(false);
+        GamePause.Request(this, "shop");
+        PlayerRegistry.Local?.EnableControls(false);
+        HoldKeeper();
+    }
+
+    // ───────────────────────── Keeper ─────────────────────────
+    // BUG-20261215-220901: the keeper serves the player like in a dialogue: stopped, turned to them
+    // (body if standing, head and chest if seated: NPCAnimator), on unscaled time while the game is
+    // paused. Opened over a dialogue, the dialogue already holds it; otherwise the shop does, and gives
+    // the NPC back to its routine on close.
+
+    NPCMovement heldKeeper;
+
+    /// <summary>Keeps the keeper in « dialogue » while the shop is open (also if the dialogue behind closes).</summary>
+    void HoldKeeper()
+    {
+        NPCMovement keeper = currentShop != null ? currentShop.GetComponent<NPCMovement>() : null;
+        if (keeper == null || keeper.IsInDialogue) return;
+        keeper.StopMovement();
+        heldKeeper = keeper;
+    }
+
+    /// <summary>Gives the keeper back to its routine, unless a dialogue still holds it.</summary>
+    void ReleaseKeeper()
+    {
+        NPCMovement keeper = heldKeeper;
+        heldKeeper = null;
+        if (keeper == null) return;
+        if (DialogueUI.Instance != null && DialogueUI.Instance.IsDialogueOpen()) return; // its close resumes every NPC
+        keeper.ResumeMovement();
     }
 
     public void Close()
     {
+        if (IsOpen) closedFrame = Time.frameCount;
         SetVisible(false);
         if (tooltip != null) tooltip.Hide();
+        ReleaseKeeper();
+        GamePause.Release(this);
         ResumeIfNothingElseBlocks();
     }
 
     /// <summary>
-    /// Opened over the dialogue, the dialogue still owns time and controls; on
-    /// its own, the shop gives them back. Not a saved timeScale: the dialogue
-    /// may have closed meanwhile, and restoring 0 would freeze the game.
+    /// Opened over the dialogue, the dialogue still owns the controls; on its
+    /// own, the shop gives them back. Time: the shop only releases its own
+    /// GamePause request (the dialogue panel holds its own).
     /// </summary>
     static void ResumeIfNothingElseBlocks()
     {
         var ui = UnifiedUIManager.Instance;
         if (ui != null && ui.IsBlockingGameplay()) return;
-        Time.timeScale = 1f;
-        FindFirstObjectByType<PlayerControllerCC>()?.EnableControls(true);
+        PlayerRegistry.Local?.EnableControls(true);
     }
 
     bool savedDialogueInputInteractable;
@@ -289,7 +374,7 @@ public class ShopUI : MonoBehaviour
         {
             if (item == null || string.IsNullOrEmpty(item.itemName)) continue;
             var a = new Article { id = item.itemName, item = item, equip = EquipmentCatalog.Get(item.itemName) };
-            a.owned = a.equip != null && PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(a.equip.id);
+            a.owned = a.equip != null && PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Has(a.equip.id);
             a.stock = ShopStock.Quantity(currentShop, item.itemName);
             a.soldOut = !a.owned && a.stock <= 0;
             a.price = ShopStock.BuyPrice(currentShop, item);
@@ -320,8 +405,8 @@ public class ShopUI : MonoBehaviour
     List<ItemCellData> BuildSell()
     {
         var owned = new Dictionary<string, int>();
-        if (PlayerInventory.Instance != null)
-            foreach (InventoryItem it in PlayerInventory.Instance.GetAllItems())
+        if (PlayerRegistry.LocalInventory != null)
+            foreach (InventoryItem it in PlayerRegistry.LocalInventory.GetAllItems())
             {
                 if (it == null || it.quantity <= 0 || !string.IsNullOrEmpty(it.questId)) continue;
                 if (!ShopGoods.IsSellable(it.itemName)) continue;
@@ -337,7 +422,7 @@ public class ShopUI : MonoBehaviour
             cells.Add(Cell(a));
         }
         if (cells.Count == 0)
-            grid.EmptyLine("Rien à vendre ici. On rachète la viande, les peaux, les trophées, le bois et les herbes.");
+            grid.EmptyLine("Rien à vendre ici. On rachète " + ShopBuyers.Label(ShopBuyers.GoodsOf(currentShop)) + ".");
         else
             grid.Grid("SellGrid", cells);
         return cells;
@@ -402,16 +487,31 @@ public class ShopUI : MonoBehaviour
         else details.SetRow(1, "En rayon", a.stock == int.MaxValue ? "Toujours" : a.stock > 0 ? a.stock.ToString() : "Épuisé",
             a.soldOut ? theme.accentWarning : (Color?)null);
         if (a.equip == null && a.held > 0) details.SetRow(2, "Dans le sac", a.held.ToString());
+        // Weight (F7 230645): in the specs (ItemInfo, « Poids : »); over 130 % of the bag nothing more is bought.
+        bool fits = InventoryWeight.CanTake(a.id);
+        float bagRatio = InventoryWeight.PlayerRatio;
+        details.SetRow(3, "Sac", Mathf.RoundToInt(bagRatio * 100f) + " %", bagRatio > 1f ? theme.accentWarning : (Color?)null);
 
-        bool canAfford = PlayerWallet.Instance == null || PlayerWallet.Instance.Credits >= a.price;
+        bool canAfford = PlayerRegistry.LocalWallet == null || PlayerRegistry.LocalWallet.Credits >= a.price;
         bool available = !a.owned && !a.soldOut;
         if (a.soldOut) details.SetNote("Épuisé : revenez demain.", theme.accentWarning);
+        else if (available && !fits) { details.SetNote("Trop lourd : votre sac est plein.", theme.accentWarning); available = false; }
         else if (available && !canAfford) details.SetNote("Crédits insuffisants.", theme.accentWarning);
-        else if (a.equip != null && !a.owned) details.SetNote(a.equip.usageHint);
+        else if (a.equip != null && !a.owned) details.SetNote(a.equip.UsageHint);
         string label = a.owned ? "Possédé" : a.soldOut ? "Épuisé" : "Acheter";
         ItemDetailPane.SetButton(details.Primary, label, available && canAfford ? UIButtonKind.Primary : UIButtonKind.Disabled,
             () => Buy(a.item));
+        // Ammunition by the lot (BACKLOG P3: arrows bought one by one): up to LotSize in one click, as many as the
+        // shelf, the purse and the bag allow.
+        if (a.equip == null && IsSoldByLot(a.id) && available && canAfford)
+            ItemDetailPane.SetButton(details.Secondary, "Acheter ×" + LotSize, UIButtonKind.Secondary, () => BuyLot(a.item));
     }
+
+    const int LotSize = 10;
+
+    /// <summary>Small items bought by the lot: arrows, hooks.</summary>
+    static bool IsSoldByLot(string id) =>
+        id == WeaponCatalog.Arrow || id == FishCatalog.Hooks;
 
     // ───────────────────────── Texts ─────────────────────────
 
@@ -457,56 +557,44 @@ public class ShopUI : MonoBehaviour
         return string.Join("\n", lines);
     }
 
-    static int Held(string id) => PlayerInventory.Instance != null ? PlayerInventory.Instance.GetItemQuantity(id) : 0;
+    static int Held(string id) => PlayerRegistry.LocalInventory != null ? PlayerRegistry.LocalInventory.GetItemQuantity(id) : 0;
 
     // ───────────────────────── Actions ─────────────────────────
 
     void Buy(ShopItem item)
     {
-        if (PlayerWallet.Instance == null || item == null) return;
-        var equip = EquipmentCatalog.Get(item.itemName);
-        if (equip != null)
-        {
-            if (PlayerEquipment.Instance == null) return;
-            if (PlayerEquipment.Instance.Has(equip.id))
-            {
-                if (NotificationManager.Instance != null)
-                    NotificationManager.Instance.ShowInfo("Vous possédez déjà cet équipement");
-                return;
-            }
-        }
-        else if (PlayerInventory.Instance == null) return;
+        if (BuyOne(item, true)) AfterBuy();
+    }
 
-        if (ShopStock.Quantity(currentShop, item.itemName) <= 0)
+    /// <summary>Up to <see cref="LotSize"/> of <paramref name="item"/>, stopping at the first refusal (one toast for the lot).</summary>
+    void BuyLot(ShopItem item)
+    {
+        int bought = 0;
+        for (int i = 0; i < LotSize; i++)
         {
-            if (NotificationManager.Instance != null)
-                NotificationManager.Instance.ShowWarning("Épuisé : revenez demain");
-            return;
+            if (!BuyOne(item, bought == 0, false)) break;   // the first refusal says why; later ones end the lot quietly
+            bought++;
         }
-        int price = ShopStock.BuyPrice(currentShop, item);
-        if (!PlayerWallet.Instance.SpendCredits(price))
-        {
-            if (NotificationManager.Instance != null)
-                NotificationManager.Instance.ShowWarning("Crédits insuffisants");
-            return;
-        }
-        ShopStock.TryBuy(currentShop, item.itemName);
+        if (bought == 0) return;
+        // Network client: each purchase is answered by the host with its own toast (lot mp_requetes_1).
+        if (NotificationManager.Instance != null && !WorldRequests.Routes(PlayerRegistry.LocalIdentity))
+            NotificationManager.Instance.ShowSuccess($"Achat : {ConsumableCatalog.DisplayName(item.itemName)} ×{bought}");
+        AfterBuy();
+    }
 
-        if (equip != null)
-        {
-            // Equipment is not an inventory item: it changes gameplay (see EquipmentEffects).
-            PlayerEquipment.Instance.Grant(equip.id);
-            if (NotificationManager.Instance != null)
-                NotificationManager.Instance.ShowSuccess($"{equip.displayName} : {equip.usageHint}");
-        }
-        else
-        {
-            PlayerInventory.Instance.AddItem(item.itemName, 1, "");
-            if (NotificationManager.Instance != null)
-                NotificationManager.Instance.ShowSuccess($"Achat : {ConsumableCatalog.DisplayName(item.itemName)}");
-        }
+    void AfterBuy()
+    {
         UpdateCredits();
         Rebuild(); // one less on the shelf, or « Possédé »
+    }
+
+    /// <summary>One <paramref name="item"/> bought (true), or a refusal (toast when <paramref name="notify"/>).</summary>
+    bool BuyOne(ShopItem item, bool notify, bool toastSuccess = true)
+    {
+        // The world request (ADR 0003): validated then applied for the player of this panel, the local one.
+        ShopRequests.Answer a = ShopRequests.TryBuy(PlayerRegistry.LocalIdentity, currentShop, item);
+        if (a.ok ? a.equipment || toastSuccess : notify) RequestFeedback.Show(PlayerRegistry.LocalIdentity, a.message, a.type);
+        return a.ok;
     }
 
     void BuildTabs()
@@ -516,7 +604,7 @@ public class ShopUI : MonoBehaviour
             c.gameObject.SetActive(false);
             Destroy(c.gameObject);
         }
-        AddTab("Acheter", false);
+        if (!sellOnly) AddTab("Acheter", false);
         AddTab("Vendre", true);
     }
 
@@ -538,25 +626,10 @@ public class ShopUI : MonoBehaviour
     /// <summary>One item to the shop: out of the inventory, into the hamlet stores, credits to the player.</summary>
     void Sell(string itemId)
     {
-        if (PlayerWallet.Instance == null || PlayerInventory.Instance == null) return;
-        if (ShopStock.SellPrice(currentShop, itemId, out string refusal) < 0)
-        {
-            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(refusal);
-            return;
-        }
-        if (!PlayerInventory.Instance.RemoveItem(itemId, 1, "")) return;
-        int paid = ShopStock.Sell(currentShop, itemId, out refusal);
-        if (paid < 0)
-        {
-            PlayerInventory.Instance.AddItem(itemId, 1, "");   // the store refused at the last moment: give it back
-            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(refusal);
-        }
-        else
-        {
-            PlayerWallet.Instance.AddCredits(paid);
-            if (NotificationManager.Instance != null)
-                NotificationManager.Instance.ShowSuccess($"Vente : {ConsumableCatalog.DisplayName(itemId)} (+{paid} cr)");
-        }
+        if (PlayerRegistry.LocalWallet == null || PlayerRegistry.LocalInventory == null) return;
+        ShopRequests.Answer a = ShopRequests.TrySell(PlayerRegistry.LocalIdentity, currentShop, itemId);
+        RequestFeedback.Show(PlayerRegistry.LocalIdentity, a.message, a.type);
+        if (!a.ok) return;   // refused: nothing changed (a late refusal gave the item back)
         UpdateCredits();
         Rebuild();
     }
@@ -564,30 +637,23 @@ public class ShopUI : MonoBehaviour
     /// <summary>One item given to the shop's hamlet: out of the inventory, into its stores, no payment (SPEC_reputation).</summary>
     void Give(string itemId)
     {
-        if (PlayerInventory.Instance == null) return;
-        if (!ShopStock.CanGive(currentShop, itemId, out string refusal))
-        {
-            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(refusal);
-            return;
-        }
-        if (!PlayerInventory.Instance.RemoveItem(itemId, 1, "")) return;
-        if (!ShopStock.Give(currentShop, itemId, out refusal))
-        {
-            PlayerInventory.Instance.AddItem(itemId, 1, "");   // refused at the last moment: give it back
-            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(refusal);
-        }
-        else if (NotificationManager.Instance != null)
-        {
-            HamletStores store = ShopStock.StoreOf(currentShop);
-            NotificationManager.Instance.ShowSuccess($"Don : {ConsumableCatalog.DisplayName(itemId)} à « {(store != null ? HamletLabel.Of(store.ZoneId) : "ce hameau")} »");
-        }
+        if (PlayerRegistry.LocalInventory == null) return;
+        ShopRequests.Answer a = ShopRequests.TryGive(PlayerRegistry.LocalIdentity, currentShop, itemId);
+        RequestFeedback.Show(PlayerRegistry.LocalIdentity, a.message, a.type);
+        if (!a.ok) return;   // refused: nothing changed (a late refusal gave the item back)
         Rebuild();
     }
 
     void UpdateCredits()
     {
-        if (creditsText != null && PlayerWallet.Instance != null)
-            creditsText.text = $"{PlayerWallet.Instance.Credits} cr";
+        if (creditsText != null && PlayerRegistry.LocalWallet != null)
+            creditsText.text = $"{PlayerRegistry.LocalWallet.Credits} cr";
+        if (purseText != null)
+        {
+            HamletStores store = ShopStock.StoreOf(currentShop);
+            purseLabel.text = store != null ? "Caisse du hameau" : "Sur la route";
+            purseText.text = store != null ? $"{HamletPurse.Credits(store)} cr" : "ne rachète rien";
+        }
     }
 
     void OnWalletChanged(int credits)

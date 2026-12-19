@@ -43,7 +43,9 @@ public static partial class CharacterSetupMenu
             config = ScriptableObject.CreateInstance<NPCAppearanceConfig>();
             AssetDatabase.CreateAsset(config, ConfigPath);
         }
-        config.modularCharacterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ModularPrefabPath);
+        // The rebuilt prefab with the woman's shape and the long hair (lot perso_femme), else the pack's own.
+        config.modularCharacterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FemaleBodyMenu.ClaudiusPrefabPath)
+                                        ?? AssetDatabase.LoadAssetAtPath<GameObject>(ModularPrefabPath);
         config.animatorController = controller;
         EditorUtility.SetDirty(config);
         AssetDatabase.SaveAssets();

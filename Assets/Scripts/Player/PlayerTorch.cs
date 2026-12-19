@@ -14,15 +14,19 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public class PlayerTorch : MonoBehaviour
 {
-    const string PrefabResource = "Player/PlayerTorch";
+    /// <summary>The torch prefab in Resources (also the network avatar's, <see cref="NetworkAvatarGear"/>).</summary>
+    public const string PrefabResource = "Player/PlayerTorch";
+    /// <summary>Defaults of <see cref="gripOffset"/> and <see cref="forwardTilt"/> (the network avatar's torch).</summary>
+    public static readonly Vector3 DefaultGripOffset = new Vector3(-0.02f, 0f, 0.03f);
+    public const float DefaultForwardTilt = 15f;
 
     [SerializeField] KeyCode toggleKey = KeyCode.T;
-    [Tooltip("Hand holding the torch. The player carries a rifle in the right hand: the left one is free.")]
+    [Tooltip("Hand holding the torch. The weapon or tool is in the right hand: the left one is free.")]
     [SerializeField] bool leftHand = true;
     [Tooltip("Grip point relative to the hand bone, in meters, in the player's space (x right, y up, z forward).")]
-    [SerializeField] Vector3 gripOffset = new Vector3(-0.02f, 0f, 0.03f);
+    [SerializeField] Vector3 gripOffset = DefaultGripOffset;
     [Tooltip("The torch is kept upright (the fire rises whatever the animation does), leaning forward by this angle.")]
-    [SerializeField] float forwardTilt = 15f;
+    [SerializeField] float forwardTilt = DefaultForwardTilt;
     [Tooltip("Used when no hand bone is found: grip point in the player's space.")]
     [SerializeField] Vector3 fallbackOffset = new Vector3(-0.35f, 1.1f, 0.35f);
     [Tooltip("Toast shown when trying to light the torch while swimming (empty = none).")]
@@ -30,6 +34,7 @@ public class PlayerTorch : MonoBehaviour
 
     HandTorch torch;
     PlayerSwimming swimming;
+    PlayerControllerCC body;
     Transform hand;
     TorchHoldIK holdIK;
     Animator bodyAnimator;
@@ -50,7 +55,7 @@ public class PlayerTorch : MonoBehaviour
 
     static void TryInstall()
     {
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player == null || player.GetComponent<PlayerTorch>() != null) return;
         player.gameObject.AddComponent<PlayerTorch>();
     }
@@ -65,6 +70,7 @@ public class PlayerTorch : MonoBehaviour
         }
 
         swimming = GetComponent<PlayerSwimming>();
+        body = GetComponent<PlayerControllerCC>();
         hand = FindHand(out bool isBone);
         torch = Instantiate(prefab, hand, false);
         torch.name = "PlayerTorch";
@@ -116,7 +122,13 @@ public class PlayerTorch : MonoBehaviour
     {
         if (torch == null) return;
 
-        if (!Input.GetKeyDown(toggleKey) || !CanToggle()) return;
+        if (!GameInput.Down(GameAction.Torch, toggleKey) || !CanToggle()) return;
+        if (!wantLit && body != null && body.IsClimbing)
+        {
+            // Both hands on the rungs (BUG-20261215-234307): lit again at the top or the foot.
+            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowInfo("Impossible sur une échelle.", 2f);
+            return;
+        }
         if (!wantLit && swimming != null && swimming.IsSwimming)
         {
             // No fire in deep water.
@@ -134,6 +146,14 @@ public class PlayerTorch : MonoBehaviour
     /// Puts the torch out (fade) and keeps it out, e.g. when the player starts
     /// swimming. Returns true if it was lit.
     /// </summary>
+    /// <summary>Lights the torch again after a <see cref="Douse"/> (end of a ladder climb).</summary>
+    public void Relight()
+    {
+        if (wantLit || torch == null) return;
+        wantLit = true;
+        torch.SetLit(true);
+    }
+
     public bool Douse()
     {
         if (!wantLit) return false;
@@ -151,10 +171,16 @@ public class PlayerTorch : MonoBehaviour
         if (holdIK != null) holdIK.Holding = holding && torchLayer < 0;
         UALLocomotion.FadeLayer(bodyAnimator, torchLayer, holding);
         if (torch == null || !torch.IsVisible) return;
-        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        PoseInHand(torch.transform, hand, transform, gripOffset, forwardTilt);
+    }
+
+    /// <summary>Follows the hand but stays upright, leaning forward along the heading of <paramref name="body"/>.</summary>
+    public static void PoseInHand(Transform torch, Transform hand, Transform body, Vector3 gripOffset, float forwardTilt)
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(body.forward, Vector3.up);
         if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
         Quaternion yaw = Quaternion.LookRotation(forward.normalized, Vector3.up);
-        torch.transform.SetPositionAndRotation(hand.position + yaw * gripOffset, yaw * Quaternion.Euler(forwardTilt, 0f, 0f));
+        torch.SetPositionAndRotation(hand.position + yaw * gripOffset, yaw * Quaternion.Euler(forwardTilt, 0f, 0f));
     }
 
     static bool CanToggle()

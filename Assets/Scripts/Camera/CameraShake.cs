@@ -76,7 +76,7 @@ public class CameraShake : MonoBehaviour
         if (player == null && Time.time >= nextPlayerSearchTime)
         {
             nextPlayerSearchTime = Time.time + 2f;
-            GameObject go = GameObject.FindGameObjectWithTag("Player");
+            GameObject go = PlayerRegistry.LocalObject;
             if (go != null) player = go.transform;
         }
         return player != null ? player.position : shaker.transform.position;

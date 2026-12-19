@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -5,6 +6,8 @@ using UnityEngine;
 /// to sleep, outside the villages, when he owns both (equipment « tente » + « sac_de_couchage »).
 /// One camp at a time: pitching elsewhere moves it. Sleeping within <see cref="UseRadius"/>
 /// of it is « Camp » quality (90 %). Saved with the vitals.
+/// One camp per player (ADR 0003 step 0.3b): each camp knows its <see cref="Owner"/>; every call names the
+/// player concerned (the sleeper, the one who pitches, the one whose vitals are saved).
 ///
 /// Visual: the prefab Resources/Survival/PlayerCamp if it exists (forest / props agent),
 /// else a placeholder (ridge tent and bedroll) built from primitives.
@@ -17,30 +20,49 @@ public class PlayerCamp : MonoBehaviour
     public const float VillageRadius = 35f;
     const float MaxSlopeDegrees = 18f;
 
-    public static PlayerCamp Current { get; private set; }
+    static readonly List<PlayerCamp> all = new List<PlayerCamp>();
 
-    public static bool OwnsGear
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => all.Clear();
+
+    /// <summary>The player whose camp this is.</summary>
+    public PlayerIdentity Owner { get; private set; }
+
+    /// <summary>The camp of the player <paramref name="who"/> belongs to, or null.</summary>
+    public static PlayerCamp Of(Component who)
     {
-        get
+        PlayerIdentity id = PlayerIdentity.Of(who);
+        if (id == null) return null;
+        for (int i = all.Count - 1; i >= 0; i--)
         {
-            PlayerEquipment e = PlayerEquipment.Instance;
-            return e != null && e.Has(EquipmentCatalog.Tent) && e.Has(EquipmentCatalog.Bedroll);
+            if (all[i] == null) { all.RemoveAt(i); continue; }
+            if (all[i].Owner == id) return all[i];
         }
+        return null;
     }
 
-    public static bool IsNear(Vector3 position)
+    /// <summary>Does the player <paramref name="who"/> belongs to own a tent and a bedroll?</summary>
+    public static bool OwnsGear(Component who)
     {
-        if (Current == null) return false;
-        Vector3 d = Current.transform.position - position;
+        PlayerEquipment e = PlayerIdentity.EquipmentOf(who);
+        return e != null && e.Has(EquipmentCatalog.Tent) && e.Has(EquipmentCatalog.Bedroll);
+    }
+
+    /// <summary>Is <paramref name="position"/> by the camp of the player <paramref name="who"/> belongs to?</summary>
+    public static bool IsNear(Component who, Vector3 position)
+    {
+        PlayerCamp camp = Of(who);
+        if (camp == null) return false;
+        Vector3 d = camp.transform.position - position;
         d.y = 0f;
         return d.sqrMagnitude <= UseRadius * UseRadius;
     }
 
-    /// <summary>Can a camp be pitched here? <paramref name="reason"/> says why not.</summary>
-    public static bool CanPitchAt(Vector3 position, out string reason)
+    /// <summary>Can <paramref name="who"/>'s player pitch a camp here? <paramref name="reason"/> says why not.</summary>
+    public static bool CanPitchAt(Component who, Vector3 position, out string reason)
     {
         reason = null;
-        if (!OwnsGear) { reason = "Il vous faut une tente et un sac de couchage."; return false; }
+        if (!OwnsGear(who)) { reason = "Il vous faut une tente et un sac de couchage."; return false; }
         foreach (NPCHome h in NPCHome.All)
         {
             if (h == null) continue;
@@ -56,10 +78,12 @@ public class PlayerCamp : MonoBehaviour
         return true;
     }
 
-    /// <summary>Pitches (or moves) the camp at <paramref name="position"/>, facing <paramref name="yaw"/>.</summary>
-    public static PlayerCamp PitchAt(Vector3 position, float yaw)
+    /// <summary>Pitches (or moves) the camp of <paramref name="who"/>'s player at <paramref name="position"/>, facing <paramref name="yaw"/>.</summary>
+    public static PlayerCamp PitchAt(Component who, Vector3 position, float yaw)
     {
-        Remove();
+        PlayerIdentity owner = PlayerIdentity.Of(who);
+        if (owner == null) return null;
+        Remove(owner);
         Vector3 feet;
         GroundSnap.FindSpot(position, 1.2f, 1.4f, null, 3f, NPCMovement.IsDryPoint, out feet);
         Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
@@ -67,38 +91,46 @@ public class PlayerCamp : MonoBehaviour
         GameObject prefab = Resources.Load<GameObject>(PrefabPath);
         GameObject go = prefab != null ? Instantiate(prefab, feet, rot) : BuildPlaceholder(feet, rot);
         go.name = "PlayerCamp";
+        NavCarve.Add(go);   // the NPCs walk around the tent (NavMesh carving, ADR 0006)
         PlayerCamp camp = go.GetComponent<PlayerCamp>();
         if (camp == null) camp = go.AddComponent<PlayerCamp>();
-        Current = camp;
+        camp.Owner = owner;
+        all.Add(camp);
         return camp;
     }
 
-    public static void Remove()
+    /// <summary>Takes down the camp of the player <paramref name="who"/> belongs to.</summary>
+    public static void Remove(Component who)
     {
-        if (Current != null) Destroy(Current.gameObject);
-        Current = null;
+        PlayerCamp camp = Of(who);
+        if (camp == null) return;
+        all.Remove(camp);
+        Destroy(camp.gameObject);
     }
 
     void OnDestroy()
     {
-        if (Current == this) Current = null;
+        all.Remove(this);
     }
 
     // ===== Save =====
 
-    public static void WriteSave(PlayerVitalsSaveData d)
+    /// <summary>Writes the camp of <paramref name="owner"/>'s player (its vitals) into <paramref name="d"/>.</summary>
+    public static void WriteSave(Component owner, PlayerVitalsSaveData d)
     {
-        d.hasCamp = Current != null;
+        PlayerCamp camp = Of(owner);
+        d.hasCamp = camp != null;
         if (!d.hasCamp) return;
-        d.campPosition = Current.transform.position;
-        d.campYaw = Current.transform.eulerAngles.y;
+        d.campPosition = camp.transform.position;
+        d.campYaw = camp.transform.eulerAngles.y;
     }
 
-    public static void ReadSave(PlayerVitalsSaveData d)
+    /// <summary>Restores the camp of <paramref name="owner"/>'s player (its vitals) from <paramref name="d"/>.</summary>
+    public static void ReadSave(Component owner, PlayerVitalsSaveData d)
     {
-        Remove();
+        Remove(owner);
         if (d == null || !d.hasCamp || !SceneNames.IsGameActive) return;
-        PitchAt(d.campPosition, d.campYaw);
+        PitchAt(owner, d.campPosition, d.campYaw);
     }
 
     // ===== Placeholder =====

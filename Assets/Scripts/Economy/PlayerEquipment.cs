@@ -7,22 +7,26 @@ using UnityEngine.SceneManagement;
 public class EquipmentSaveData
 {
     public List<string> owned = new List<string>();
+    /// <summary>The line lost its hook on a big fish (moved here from FishStocksSaveData: it is this character's line).</summary>
+    public bool hookLost;
 }
 
 /// <summary>
-/// Equipment owned by the player (ids from EquipmentCatalog). Self-bootstrapped
-/// in the Game scene; deliberately NOT DontDestroyOnLoad: a new game starts
-/// with nothing, a loaded game restores the list through SaveGameManager.
+/// Equipment owned by the player (ids from EquipmentCatalog). Lives on the player (ADR 0003, no static
+/// Instance: PlayerRegistry.LocalEquipment / PlayerIdentity.Equipment), added by PlayerIdentity.
+/// Every load of the Game scene starts from nothing (as when it was a scene object): a new game has
+/// nothing, a loaded game restores the list through SaveGameManager.
 /// Systems react through OnEquipmentChanged rather than polling.
 /// </summary>
 public class PlayerEquipment : MonoBehaviour
 {
-    public static PlayerEquipment Instance { get; private set; }
-
     readonly HashSet<string> owned = new HashSet<string>();
 
     /// <summary>Raised after any change (grant or load). Argument: the id granted, or null after a load.</summary>
     public event Action<string> OnEquipmentChanged;
+
+    /// <summary>This player's line lost its hook (a big fish broke it): one hook is mounted before the next cast.</summary>
+    public bool HookLost { get; set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void HookSceneLoaded()
@@ -33,19 +37,21 @@ public class PlayerEquipment : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (Instance != null || scene.name != SceneNames.Game) return;
-        new GameObject("PlayerEquipment").AddComponent<PlayerEquipment>();
+        if (scene.name != SceneNames.Game) return;
+        // The player outlives the scene (DontDestroyOnLoad): back in the Game scene, its equipment starts empty.
+        PlayerControllerCC p = PlayerRegistry.Local;
+        if (p == null) return;
+        PlayerEquipment eq = p.GetComponent<PlayerEquipment>();
+        if (eq == null) p.gameObject.AddComponent<PlayerEquipment>();
+        else eq.ResetForNewScene();
     }
 
-    void Awake()
+    /// <summary>Back to an empty set (new load of the Game scene). Raises OnEquipmentChanged(null) if anything was owned.</summary>
+    void ResetForNewScene()
     {
-        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
-        Instance = this;
-    }
-
-    void OnDestroy()
-    {
-        if (Instance == this) Instance = null;
+        if (owned.Count == 0) return;
+        owned.Clear();
+        OnEquipmentChanged?.Invoke(null);
     }
 
     // Ids go through EquipmentCatalog.ResolveId: an old id (lanterne_a_plasma) is its new one.
@@ -67,13 +73,14 @@ public class PlayerEquipment : MonoBehaviour
 
     public EquipmentSaveData GetSaveData()
     {
-        return new EquipmentSaveData { owned = new List<string>(owned) };
+        return new EquipmentSaveData { owned = new List<string>(owned), hookLost = HookLost };
     }
 
     /// <summary>Replaces the owned set (null = old save = nothing owned). No toast.</summary>
     public void LoadSaveData(EquipmentSaveData data)
     {
         owned.Clear();
+        HookLost = data != null && data.hookLost;
         if (data != null && data.owned != null)
             foreach (var id in data.owned)
                 if (EquipmentCatalog.IsEquipment(id)) owned.Add(EquipmentCatalog.ResolveId(id)); // old ids migrated

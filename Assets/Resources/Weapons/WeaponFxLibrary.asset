@@ -12,14 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c540aea90c8c3fc4c90ff4c3e0247df0, type: 3}
   m_Name: WeaponFxLibrary
   m_EditorClassIdentifier: Assembly-CSharp::WeaponFxLibrary
-  muzzleFlash: {fileID: 1743301284569550, guid: ad2ab49d0a2a17148bd51c93d977bdbc, type: 3}
   fleshImpact: {fileID: 1096893136476370, guid: 24b82347924701148a13c746edfb6b22, type: 3}
   dirtImpact: {fileID: 1312255355084822, guid: bca9020d2c9c915448fb5263a425faf4, type: 3}
   woodImpact: {fileID: 1031560401822814, guid: 3c0b5f221ea995442b9d11dc526de1c0, type: 3}
   stoneImpact: {fileID: 1341869769842038, guid: 8b7a1ffda5bb7474b8fae646c45ce7b4, type: 3}
   bloodColor: {r: 0.32, g: 0.02, b: 0.02, a: 1}
-  gunshots: []
-  rifleReload: {fileID: 0}
   bowRelease: {fileID: 0}
   spearThrow: {fileID: 0}
   fleshHit: {fileID: 0}

@@ -2,14 +2,15 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Crouched posture of the player while sneaking (<see cref="StealthMode.IsActive"/>):
+/// Crouched posture of the player while sneaking (<see cref="PlayerStealth.IsActive"/>):
 /// - Animator: bool "Crouch" (+ float "CrouchAnimSpeed" for the crouch walk cadence),
 ///   states built by Tools/Claudius/Characters/Player - Crouch States;
 /// - CharacterController: lower height, bottom kept on the ground; the player only
 ///   stands back up when there is headroom (stays crouched under a low ceiling);
 /// - third-person camera: <see cref="CameraFollow.framingHeight"/> lowered with the body
 ///   (first person follows the head bone on its own).
-/// Installs itself on the player in any scene that has one.
+/// Installs itself on the player in any scene that has one. Read through <see cref="PlayerIdentity.CrouchOf"/>
+/// (or <see cref="PlayerRegistry.LocalCrouch"/> for this machine's HUD / view): no static facade (ADR 0003).
 /// </summary>
 public class PlayerCrouch : MonoBehaviour
 {
@@ -29,8 +30,6 @@ public class PlayerCrouch : MonoBehaviour
     static readonly int CrouchAnimSpeedId = Animator.StringToHash("CrouchAnimSpeed");
     static readonly Collider[] Overlaps = new Collider[16];
 
-    static PlayerCrouch instance;
-
     PlayerControllerCC player;
     CharacterController cc;
     CameraFollow cameraFollow;
@@ -44,11 +43,11 @@ public class PlayerCrouch : MonoBehaviour
     Animator paramsCheckedFor;
 
     /// <summary>True while the player is crouched (or still under a low ceiling).</summary>
-    public static bool IsCrouched => instance != null && instance.crouched;
+    public bool IsCrouched => crouched;
     /// <summary>0 = standing, 1 = fully crouched (smoothed).</summary>
-    public static float Amount => instance != null ? instance.amount : 0f;
+    public float Amount => amount;
     /// <summary>How much lower the body currently is (m): used to lower carried props.</summary>
-    public static float HeightDrop => instance != null ? instance.amount * instance.standHeight * (1f - instance.crouchHeightRatio) : 0f;
+    public float HeightDrop => amount * standHeight * (1f - crouchHeightRatio);
 
     bool crouched;
     float amount;
@@ -66,14 +65,13 @@ public class PlayerCrouch : MonoBehaviour
 
     static void TryInstall()
     {
-        var p = FindFirstObjectByType<PlayerControllerCC>();
+        var p = PlayerRegistry.Local;
         if (p == null || p.GetComponent<PlayerCrouch>() != null) return;
         p.gameObject.AddComponent<PlayerCrouch>();
     }
 
     void Awake()
     {
-        instance = this;
         player = GetComponent<PlayerControllerCC>();
         cc = GetComponent<CharacterController>();
         if (cc != null)
@@ -86,7 +84,6 @@ public class PlayerCrouch : MonoBehaviour
 
     void OnDestroy()
     {
-        if (instance == this) instance = null;
         ApplyAmount(0f);
     }
 
@@ -94,7 +91,8 @@ public class PlayerCrouch : MonoBehaviour
     {
         if (cc == null) return;
 
-        bool want = StealthMode.IsActive;
+        PlayerStealth stealth = PlayerIdentity.StealthOf(this);
+        bool want = stealth != null && stealth.IsActive;
         if (want) crouched = true;
         else if (crouched && HasHeadroom()) crouched = false;
 

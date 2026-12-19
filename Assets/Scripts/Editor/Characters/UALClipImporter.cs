@@ -64,6 +64,10 @@ public static class UALClipImporter
         // swimmer's root floats PlayerSwimming.floatDepth (1.25 m) under it (sign: up is negative).
         new Wanted("UAL1", "Swim_Fwd_Loop", true, SwimFolder + "/Swim_Fwd_Loop.anim", SwimCrawlHeightOffset),
         new Wanted("UAL1", "Swim_Idle_Loop", true, SwimFolder + "/Swim_Tread_Loop.anim"),
+        // Ladders (PlayerLadderClimb, full-body action layer)
+        new Wanted("UAL1", "Climb_Up_Loop", true),
+        new Wanted("UAL1", "Climb_Down_Loop", true),
+        new Wanted("UAL1", "Climb_Idle_Loop", true),
         // Eat / drink / rest
         new Wanted("UAL2", "Consume", false),
         new Wanted("UAL1", "Drink", false),
@@ -105,6 +109,9 @@ public static class UALClipImporter
         new Wanted("UAL2", "Sword_Regular_A", false),
         new Wanted("UAL1", "Sword_Attack", false),
         new Wanted("UAL1", "Sword_Idle", true),
+        // Taking a weapon or a tool off the back and putting it back (user decision 2026-12-16, PlayerWeaponAnimator.PlayDraw)
+        new Wanted("UAL1", "Sword_Enter", false),
+        new Wanted("UAL1", "Sword_Exit", false),
         new Wanted("UAL1", "Punch_Jab", false),
         new Wanted("UAL1", "Kick", false),
         // Rifle stand-ins (survival spec)

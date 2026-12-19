@@ -2,14 +2,13 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Porte-monnaie du joueur. Singleton persistant. Notifie les changements
-/// via l'événement OnCreditsChanged pour que l'UI ou d'autres systèmes
-/// s'y abonnent sans coupler.
+/// Porte-monnaie du joueur. Vit sur le joueur (ADR 0003, plus de static Instance :
+/// PlayerRegistry.LocalWallet / PlayerIdentity.Wallet), ajouté par PlayerIdentity ; persistant
+/// avec lui (le joueur est DontDestroyOnLoad). Notifie les changements via l'événement
+/// OnCreditsChanged pour que l'UI ou d'autres systèmes s'y abonnent sans coupler.
 /// </summary>
 public class PlayerWallet : MonoBehaviour
 {
-    public static PlayerWallet Instance { get; private set; }
-
     [SerializeField] private int credits = 0;
     public int Credits => credits;
 
@@ -21,16 +20,8 @@ public class PlayerWallet : MonoBehaviour
 
     void Awake()
     {
-        if (Instance == null)
-        {
-            Instance = this;
-            if (transform.parent != null) transform.SetParent(null);
-            DontDestroyOnLoad(gameObject);
-        }
-        else if (Instance != this)
-        {
-            Destroy(gameObject);
-        }
+        // Ancien porte-monnaie de scène (objet PlayerWalletManager de Game.unity) : la bourse est sur le joueur.
+        if (GetComponent<PlayerControllerCC>() == null) Destroy(this);
     }
 
     /// <param name="notify">False: the caller shows the gain in its own toast (no « +N crédits » toast here).</param>

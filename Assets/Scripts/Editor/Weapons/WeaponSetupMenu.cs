@@ -26,10 +26,22 @@ public static class WeaponSetupMenu
     {
         "Sword_Idle", "Sword_Regular_A", "Sword_Attack", "OverhandThrow",
         "Bow_Notch", "Bow_Aim_Neutral", "Bow_Shoot",
-        "Pistol_Aim_Neutral", "Pistol_Shoot", "Pistol_Reload",
+        // Arms only, the legs free (BUG-20261215-220219): eating, drinking, cooking standing at the fire.
+        "Consume", "Drink", "Interact",
+        // Taking a weapon or a tool out of the bag / the belt, or a laid tool off a wall (user decision 2026-12-16,
+        // PlayerWeaponAnimator.DrawFromBagState); off the back and onto it, the sword draw and sheathe (user decision of
+        // the evening, 3rd series), sped up to the gesture's length (DrawSpeed); OverhandThrow (above) stays the fallback.
+        "PickUp_Table",
+        PlayerWeaponAnimator.DrawFromBackState, PlayerWeaponAnimator.StowToBackState,
+        // Working with a borrowed tool (user decision 2026-12-16, PlayerToolWork), the NPCs' chore clips
+        // (NPCChoreLibrary): broom and rake, pitchfork, scythe and sickle. Arms only: the legs may step.
+        "Bandage_Loop", "Mining_Loop", "TreeChopping_Loop",
     };
 
-    static readonly string[] BodyClips = { "Fixing_Kneeling", "PickUp_Kneeling", "Fish_Cast", "Fish_Cast_Idle_Loop", "Fish_Reel" };
+    // Farm_PickingTree: pulling lianas off a trunk, standing (lot « ressources »).
+    static readonly string[] BodyClips = { "Fixing_Kneeling", "PickUp_Kneeling", "Fish_Cast", "Fish_Cast_Idle_Loop", "Fish_Reel", "Farm_PickingTree", "Mining_Loop", "TreeChopping_Loop",
+        // ladders (PlayerLadderClimb)
+        PlayerLadderClimb.ClimbUpState, PlayerLadderClimb.ClimbDownState, PlayerLadderClimb.ClimbIdleState };
 
     [MenuItem("Tools/Claudius/Weapons/Build FX Library")]
     public static void BuildFxLibrary()
@@ -43,7 +55,6 @@ public static class WeaponSetupMenu
             AssetDatabase.CreateAsset(lib, LibraryPath);
         }
 
-        lib.muzzleFlash = Prefab("MuzzleFlash");
         lib.fleshImpact = Prefab("FleshImpacts");
         lib.dirtImpact = Prefab("SandImpacts");
         lib.woodImpact = Prefab("WoodImpacts");
@@ -55,8 +66,6 @@ public static class WeaponSetupMenu
             .Select(AssetDatabase.LoadAssetAtPath<AudioClip>)
             .Where(c => c != null)
             .ToArray();
-        lib.gunshots = clips.Where(c => Has(c, "gunshot", "rifle_shot", "coup_de_fusil", "tir_fusil")).ToArray();
-        lib.rifleReload = First(clips, "reload", "recharg");
         lib.bowRelease = First(clips, "bow", "arc_");
         lib.spearThrow = First(clips, "spear", "lance", "throw");
         lib.fleshHit = First(clips, "impact", "thud", "flesh");
@@ -65,8 +74,8 @@ public static class WeaponSetupMenu
 
         EditorUtility.SetDirty(lib);
         AssetDatabase.SaveAssets();
-        Debug.Log($"[Weapons] {LibraryPath}: particles {Count(lib.muzzleFlash, lib.fleshImpact, lib.dirtImpact, lib.woodImpact, lib.stoneImpact)}/5, " +
-                  $"gunshots {lib.gunshots.Length} (0 = procedural bang), reload {Ok(lib.rifleReload)}, bow {Ok(lib.bowRelease)}, " +
+        Debug.Log($"[Weapons] {LibraryPath}: particles {Count(lib.fleshImpact, lib.dirtImpact, lib.woodImpact, lib.stoneImpact)}/4, " +
+                  $"bow {Ok(lib.bowRelease)}, " +
                   $"spear {Ok(lib.spearThrow)}, impact {Ok(lib.fleshHit)}, butcher {Ok(lib.butcher)}, sizzle {Ok(lib.sizzle)}.");
     }
 
@@ -96,11 +105,14 @@ public static class WeaponSetupMenu
         if (controller == null) { Debug.LogError("[Weapons] Player controller not found: " + PlayerControllerPath); return; }
 
         int missing = 0;
+        EnsureFloatParameter(controller, PlayerWeaponAnimator.DrawSpeedParam, 1f);
         AddActionLayer(controller, PlayerWeaponAnimator.ArmsLayer, ArmsClips, UpperBodyMask(), ref missing);
         AddActionLayer(controller, PlayerWeaponAnimator.BodyLayer, BodyClips, null, ref missing);
 
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
+        // The layers were re-appended last: death, sleep and the fire seat must stay over them.
+        CharacterSetupMenu.MoveBodyStateLayersLast();
         Debug.Log($"[Weapons] {controller.name}: layers {PlayerWeaponAnimator.ArmsLayer} ({ArmsClips.Length} clips) and " +
                   $"{PlayerWeaponAnimator.BodyLayer} ({BodyClips.Length} clips), {missing} clip(s) missing " +
                   "(Tools/Claudius/Characters/UAL - Import Clips).");
@@ -129,8 +141,21 @@ public static class WeaponSetupMenu
             if (clip == null) { missing++; Debug.LogWarning($"[Weapons] UAL clip missing: {clipNames[i]}"); continue; }
             AnimatorState s = sm.AddState(clipNames[i], new Vector3(300, 60 + 50 * i, 0));
             s.motion = clip;
+            // The draw from / to the back plays whole in the gesture's time (PlayerWeaponAnimator.PlayDraw).
+            if (clipNames[i] == PlayerWeaponAnimator.DrawFromBackState || clipNames[i] == PlayerWeaponAnimator.StowToBackState)
+            {
+                s.speedParameterActive = true;
+                s.speedParameter = PlayerWeaponAnimator.DrawSpeedParam;
+            }
         }
         controller.layers = layers;
+    }
+
+    static void EnsureFloatParameter(AnimatorController controller, string name, float value)
+    {
+        foreach (AnimatorControllerParameter p in controller.parameters)
+            if (p.name == name) return;
+        controller.AddParameter(new AnimatorControllerParameter { name = name, type = AnimatorControllerParameterType.Float, defaultFloat = value });
     }
 
     /// <summary>Humanoid mask: spine, head, both arms and hands (legs keep walking), created once.</summary>

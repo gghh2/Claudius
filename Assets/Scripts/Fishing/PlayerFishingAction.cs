@@ -3,8 +3,10 @@ using UnityEngine;
 /// <summary>
 /// The player's fishing (SPEC_peche §4.2, user decisions 2026-12-15), the E action
 /// <c>HuntInteraction.ActionKind.Fish</c> (offered after gathering, before the fire info):
-///   - <b>line</b> (ligne de pêche or ligne renforcée, a hook mounted): on the bank, water in front
-///     (first person: the water under the reticle). Hold E: cast (Fish_Cast), wait 6 to 20 s
+///   - <b>line</b> (ligne de pêche or ligne renforcée, a hook mounted): the rod in hand (key 4,
+///     BUG-20261215-224131), on the bank, the view on the water (first or third person: where the view
+///     meets the water, <see cref="TryAimedCastPoint"/>; the bobber lands there). Without the rod in hand,
+///     water in front only says « take your rod in hand » (no action). Hold E: cast (Fish_Cast), wait 6 to 20 s
 ///     (Fish_Cast_Idle_Loop; shorter with a well-stocked water, the right hour, bait), a nibble
 ///     (« Ça touche... »: releasing now is too early), then the bite: <b>release E within
 ///     <see cref="BiteWindow"/> s</b> to strike (Fish_Reel), too early or too late the fish escapes.
@@ -13,8 +15,8 @@ using UnityEngine;
 ///   - <b>spear</b> (foëne, or the hunting spear ×0.6): knee-deep in water (0.3 to 1.2 m). Hold E
 ///     <see cref="SpearWatchSeconds"/> s (crouched watch), then a thrust: caught with N/K × 0.5; still
 ///     holding E: the next watch;
-///   - releasing E while waiting reels the line in; moving away (2.5 m) or being hurt cancels; a rifle
-///     shot (any loud <see cref="FaunaAlarm"/>) within <see cref="ShotRadius"/> m scares the bite away;
+///   - releasing E while waiting reels the line in; moving away (2.5 m) or being hurt cancels; a loud
+///     noise (any loud <see cref="FaunaAlarm"/>) within <see cref="ShotRadius"/> m scares the bite away;
 ///   - E goes to drinking first when the player is thirsty (hydration &lt; <see cref="DrinkFirstHydration"/>)
 ///     or the flask can be filled (<see cref="YieldsToDrinking"/>, read by WaterDrinkInteraction too).
 /// The catch is a raw fish in the inventory, one fish out of the water's stock (<see cref="FishStocks"/>),
@@ -33,8 +35,15 @@ public class PlayerFishingAction
     const float StrikeSeconds = 0.8f;
     const float MaxFeetDepthForLine = 0.5f;
     const float SpearMinDepth = 0.3f, SpearMaxDepth = 1.2f;
+    /// <summary>
+    /// Deeper than this at the feet, the spear watch and strike are done standing (BACKLOG: the kneeling pose
+    /// put the head under 0.8 to 1.2 m of water): the eyes stay above the surface.
+    /// </summary>
+    const float KneelMaxDepth = 0.45f;
     const float MinCastDepth = 0.3f, GoodCastDepth = 0.6f;
     const float CastMin = 4f, CastMax = 8f;
+    /// <summary>The aimed cast: the water point the view meets, this far from the player (flat).</summary>
+    const float AimedCastNear = 1.5f, AimedCastFar = 12f;
 
     enum Phase { None, Cast, Wait, Nibble, Bite, Reel, Watch, Strike }
 
@@ -48,11 +57,27 @@ public class PlayerFishingAction
     /// </summary>
     public static string InHandItem { get; private set; }
 
+    /// <summary>
+    /// A rod is in the bag (not in hand) and the water in front can be fished, while the drinking prompt has E:
+    /// <see cref="WaterDrinkInteraction"/> adds the reminder as a second line (<see cref="RodReminderLine"/>).
+    /// Refreshed by each probe, stale after <see cref="ReminderHold"/> s.
+    /// </summary>
+    public static bool RodReminder => Time.time < rodReminderUntil;
+    public static string RodReminderLine => "Canne : " + GameInput.Label(GameAction.WeaponSlots, "touche 4") + " pour la prendre en main";
+    /// <summary>Second line of the line offer when drinking could take E: the rod has it, 5 gives it back.</summary>
+    public static string DrinkReminderLine => "Boire : rangez la canne (" + GameInput.Label(GameAction.WeaponSlots, "touche 4") + ")";
+    const float ReminderHold = 0.5f;
+    static float rodReminderUntil = -1f;
+    /// <summary>The rod was in hand when a spear watch began: put away for the gesture, back in hand at the end.</summary>
+    bool rodPutAway;
+
     readonly Transform player;
     readonly PlayerVitals vitals;
     readonly PlayerSwimming swimming;
     Transform anchor;
     GameObject bobber, heldTool;
+    /// <summary>The cast uses the rod already in hand (PlayerHeldWeapon): its hanging thread is put back at the end.</summary>
+    bool rodFromHand;
     Transform rodTip;
     LineRenderer castLine;
     static Material lineMaterial;
@@ -78,6 +103,13 @@ public class PlayerFishingAction
     FishSpecies hooked;
     string status;
 
+    /// <summary>This player's line lost its hook (<see cref="PlayerEquipment.HookLost"/>, saved with the character).</summary>
+    bool HookLost
+    {
+        get { PlayerEquipment e = PlayerIdentity.EquipmentOf(player); return e != null && e.HookLost; }
+        set { PlayerEquipment e = PlayerIdentity.EquipmentOf(player); if (e != null) e.HookLost = value; }
+    }
+
     public PlayerFishingAction(Transform player)
     {
         this.player = player;
@@ -86,7 +118,7 @@ public class PlayerFishingAction
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { Active = false; Offered = false; InHandItem = null; bobberMaterial = null; lineMaterial = null; }
+    static void ResetStatics() { Active = false; Offered = false; InHandItem = null; bobberMaterial = null; lineMaterial = null; rodReminderUntil = -1f; }
 
     LayerMask Ground => swimming != null ? swimming.groundLayers : (LayerMask)Physics.DefaultRaycastLayers;
 
@@ -109,17 +141,27 @@ public class PlayerFishingAction
         InfoOnly = false;
         water = null;
         Offered = false;
-        if (!WaterLevel.IsAvailable || !Fishing.HasFishingGear() || YieldsToDrinking(vitals)) return false;
+        if (!WaterLevel.IsAvailable || !Fishing.HasFishingGear()) return false;
         if (swimming != null && swimming.IsSwimming) return false;
 
         Vector3 p = player.position;
         float feet = WaterLevel.DepthAt(p, Ground, player);
+        // The rod in hand says « I fish » (BUG-20261215-225927): the line takes E even when drinking could; drinking
+        // is then one key away (5 puts the rod away), recalled on the fishing prompt's second line.
+        bool drinkFirst = YieldsToDrinking(vitals);
+        bool rodInHand = Fishing.RodInHand;
+        if (drinkFirst && !rodInHand)
+        {
+            // Drinking has E; the rod left in the bag is still recalled, on the drinking prompt's second line.
+            MarkRodReminder(p, feet);
+            return false;
+        }
         float surface = WaterLevel.Height;
 
         // Spear: knee-deep in the water.
         bool hasFishSpear = Fishing.HasFishSpear();
-        bool hasSpear = hasFishSpear || PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(WeaponCatalog.Spear);
-        if (hasSpear && feet >= SpearMinDepth && feet <= SpearMaxDepth)
+        bool hasSpear = hasFishSpear || PlayerIdentity.EquipmentOf(player) != null && PlayerIdentity.EquipmentOf(player).Has(WeaponCatalog.Spear);
+        if (hasSpear && !drinkFirst && feet >= SpearMinDepth && feet <= SpearMaxDepth)
         {
             FishWater w = FishWaters.At(p, 12f);
             if (w != null)
@@ -131,27 +173,42 @@ public class PlayerFishingAction
                 castPoint = new Vector3(p.x + fwd.x * 1.2f, surface, p.z + fwd.z * 1.2f);
                 castDepth = feet;
                 return Offer(FishStocks.SpeciesIn(w).Count == 0 ? null
-                    : "Pêcher " + (huntingSpear ? "à la lance" : "à la foëne") + " (maintenir E)");
+                    : "Pêcher " + (huntingSpear ? "à la lance" : "à la foëne") + " (maintenir " + GameInput.Label(GameAction.Interact, "E") + ")");
             }
         }
 
-        // Line: from the bank, water in front.
+        // Line: from the bank, the rod in hand, the view on the water (BUG-20261215-224131).
         if (!Fishing.HasRod() || feet > MaxFeetDepthForLine) return false;
-        if (!TryCastPoint(p, out castPoint, out castDepth)) return false;
+        bool inHand = rodInHand;
+        if (inHand ? !TryAimedCastPoint(p, out castPoint, out castDepth) : !TryCastPoint(p, out castPoint, out castDepth)) return false;
         FishWater cw = FishWaters.At(castPoint, 12f);
         if (cw == null) return false;
         spear = false;
         huntingSpear = false;
         water = cw;
-        if (FishStocks.HookLost && HookCount() == 0)
+        if (!inHand)
+        {
+            // The rod is in the bag (or on the back): a reminder only, E stays free. When the drinking prompt is
+            // up, the reminder is its second line (WaterDrinkInteraction), never hidden by it.
+            if (vitals != null && vitals.Needs.hydration < 99f)
+            {
+                if (FishStocks.SpeciesIn(cw).Count > 0) rodReminderUntil = Time.time + ReminderHold;
+                return false;
+            }
+            InfoOnly = true;
+            return Offer("Prenez votre canne en main (" + GameInput.Label(GameAction.WeaponSlots, "touche 4") + ") pour pêcher");
+        }
+        if (HookLost && HookCount() == 0)
         {
             if (vitals != null && vitals.Needs.hydration < 99f) return false;   // the drinking prompt is up: no second line
             InfoOnly = true;
             return Offer("Votre ligne n'a plus d'hameçon : fabriquez des hameçons (griffe, ou silex et résine)");
         }
         baitReady = BaitCount() > 0;
+        bool couldDrink = vitals != null && (drinkFirst || vitals.Needs.hydration < 99f);
         return Offer(FishStocks.SpeciesIn(cw).Count == 0 ? null
-            : "Pêcher à la ligne (maintenir E, relâcher à la touche)" + (baitReady ? " — avec appât" : ""));
+            : "Pêcher à la ligne (maintenir " + GameInput.Label(GameAction.Interact, "E") + ", relâcher à la touche)" + (baitReady ? " — avec appât" : "")
+              + (couldDrink ? "\n<size=80%>" + DrinkReminderLine + "</size>" : ""));
     }
 
     bool Offer(string text)
@@ -235,6 +292,47 @@ public class PlayerFishingAction
         return true;
     }
 
+    /// <summary>
+    /// The rod in hand: the water point where the view (camera centre, the reticle) meets the surface, between
+    /// <see cref="AimedCastNear"/> and <see cref="AimedCastFar"/> m from the player, deep enough, with nothing solid
+    /// in front of it (a bank, a rock). The bobber lands there.
+    /// </summary>
+    bool TryAimedCastPoint(Vector3 p, out Vector3 point, out float depth)
+    {
+        point = Vector3.zero;
+        depth = 0f;
+        Camera cam = Camera.main;
+        if (cam == null || !WaterLevel.IsAvailable) return false;
+        Ray aim = InteractionAim.AimRay(cam);
+        Vector3 eye = aim.origin;
+        Vector3 fwd = aim.direction;
+        if (fwd.y > -0.02f) return false;   // the surface is only seen looking down
+        float surface = WaterLevel.Height;
+        float t = (surface - eye.y) / fwd.y;
+        if (t <= 0f) return false;
+        Vector3 q = eye + fwd * t;
+        Vector3 flat = q - p;
+        flat.y = 0f;
+        float dist = flat.magnitude;
+        if (dist < AimedCastNear || dist > AimedCastFar) return false;
+        float d = WaterLevel.DepthAt(q, Ground, player);
+        if (d < MinCastDepth) return false;
+        foreach (RaycastHit hit in Physics.RaycastAll(eye, fwd, t, Ground, QueryTriggerInteraction.Ignore))
+            if (!hit.transform.IsChildOf(player)) return false;
+        point = new Vector3(q.x, surface, q.z);
+        depth = d;
+        return true;
+    }
+
+    /// <summary>A rod in the bag and fishable water in front (as for the line offer): the reminder holds a little longer.</summary>
+    void MarkRodReminder(Vector3 p, float feet)
+    {
+        if (!Fishing.HasRod() || Fishing.RodInHand || feet > MaxFeetDepthForLine) return;
+        if (!TryCastPoint(p, out Vector3 at, out float _)) return;
+        FishWater w = FishWaters.At(at, 12f);
+        if (w != null && FishStocks.SpeciesIn(w).Count > 0) rodReminderUntil = Time.time + ReminderHold;
+    }
+
     void EnsureAnchor()
     {
         if (anchor != null) return;
@@ -242,8 +340,8 @@ public class PlayerFishingAction
         anchor = go.transform;
     }
 
-    static int HookCount() => PlayerInventory.Instance != null ? PlayerInventory.Instance.GetItemQuantity(FishCatalog.Hooks, "") : 0;
-    static int BaitCount() => PlayerInventory.Instance != null ? PlayerInventory.Instance.GetItemQuantity(FishCatalog.Bait, "") : 0;
+    int HookCount() => PlayerIdentity.InventoryOf(player) != null ? PlayerIdentity.InventoryOf(player).GetItemQuantity(FishCatalog.Hooks, "") : 0;
+    int BaitCount() => PlayerIdentity.InventoryOf(player) != null ? PlayerIdentity.InventoryOf(player).GetItemQuantity(FishCatalog.Bait, "") : 0;
 
     // ───────────────────────── Action ─────────────────────────
 
@@ -257,12 +355,16 @@ public class PlayerFishingAction
         baitUsed = false;
         FaunaAlarm.Raised -= OnAlarm;
         FaunaAlarm.Raised += OnAlarm;
+        // A spear watch with the rod in hand: the rod is put away (on the back) for the gesture, never two
+        // things in one fist; it comes back in hand at the end (End).
+        rodPutAway = false;
+        if (spear && Fishing.RodInHand && PlayerIdentity.WeaponOf(player) != null && PlayerIdentity.WeaponOf(player).Equip(null)) rodPutAway = true;
         HoldTool();
         if (spear) { StartWatch(anim); return; }
 
-        if (FishStocks.HookLost && HookCount() > 0 && PlayerInventory.Instance.RemoveItem(FishCatalog.Hooks, 1, ""))
+        if (HookLost && HookCount() > 0 && PlayerIdentity.InventoryOf(player).RemoveItem(FishCatalog.Hooks, 1, ""))
         {
-            FishStocks.HookLost = false;
+            HookLost = false;
             Toast("Vous montez un hameçon neuf.", false);
         }
         phase = Phase.Cast;
@@ -275,7 +377,9 @@ public class PlayerFishingAction
         phase = Phase.Watch;
         timer = 0f;
         status = "À l'affût...";
-        if (anim != null) anim.PlayBody("Fixing_Kneeling", SpearWatchSeconds + StrikeSeconds + 0.3f);
+        if (anim == null) return;
+        if (castDepth <= KneelMaxDepth) anim.PlayBody("Fixing_Kneeling", SpearWatchSeconds + StrikeSeconds + 0.3f);
+        else anim.StopBody();   // standing in the water, spear ready (arms hold pose)
     }
 
     /// <summary>
@@ -294,6 +398,7 @@ public class PlayerFishingAction
                 {
                     ShowBobber();
                     FishingAssets.Play(a => a.cast, castPoint, 0.7f, 18f);
+                    FishingRipples.Spawn(castPoint, 3, 0.75f, 1f);   // the plop (BUG-20261215-220502)
                 }
                 if (timer < CastSeconds) return true;
                 StartWait(anim);
@@ -307,8 +412,14 @@ public class PlayerFishingAction
                     phase = Phase.Nibble;
                     status = "Ça touche... attendez !";
                     FishingAssets.Play(a => a.bite, castPoint, 0.3f, 12f);
+                    FishingRipples.Spawn(castPoint, 1, 0.35f, 0.6f);
                 }
-                else status = "On attend que ça morde...";
+                else
+                {
+                    status = "On attend que ça morde...";
+                    // The bobber rocks on the water now and then: a faint ring.
+                    if (Random.value < Time.deltaTime / 3.5f) FishingRipples.Spawn(castPoint, 1, 0.3f, 0.35f);
+                }
                 return true;
 
             case Phase.Nibble:
@@ -316,8 +427,9 @@ public class PlayerFishingAction
                 if (timer < waitTime) return true;
                 phase = Phase.Bite;
                 timer = 0f;
-                status = "Relâchez E !";
+                status = "Relâchez " + GameInput.Label(GameAction.Interact, "E") + " !";
                 FishingAssets.Play(a => a.bite, castPoint, 0.9f, 15f);
+                FishingRipples.Spawn(castPoint, 3, 0.6f, 1f);
                 return true;
 
             case Phase.Bite:
@@ -345,7 +457,11 @@ public class PlayerFishingAction
                 phase = Phase.Strike;
                 timer = 0f;
                 status = "Coup de " + (huntingSpear ? "lance" : "foëne") + " !";
-                if (anim != null) anim.PlayBody("PickUp_Kneeling", StrikeSeconds + 0.2f);
+                if (anim != null)
+                {
+                    if (castDepth <= KneelMaxDepth) anim.PlayBody("PickUp_Kneeling", StrikeSeconds + 0.2f);
+                    else anim.PlayAction("Sword_Attack", StrikeSeconds + 0.2f);   // a downward thrust, standing
+                }
                 FishingAssets.Play(a => a.spear, castPoint, 0.8f, 15f);
                 return true;
 
@@ -369,13 +485,35 @@ public class PlayerFishingAction
     /// <summary>The prompt line while acting.</summary>
     public string Status => status;
 
+    /// <summary>Reel-in time of the bobber, for its copy on the other machines (lot mp_visuel).</summary>
+    public const float NetReelSeconds = ReelSeconds;
+
+    /// <summary>
+    /// The bobber is out (lot mp_visuel, shown on the other machines by NetAvatarFx): where it landed and how it moves
+    /// (<paramref name="state"/> 1 = resting on the water, 2 = nibble, 3 = bite, 4 = reeled in). False: no bobber.
+    /// </summary>
+    public bool NetBobber(out Vector3 at, out byte state)
+    {
+        at = castPoint;
+        state = 0;
+        if (bobber == null) return false;
+        switch (phase)
+        {
+            case Phase.Nibble: state = 2; break;
+            case Phase.Bite: state = 3; break;
+            case Phase.Reel: state = 4; break;
+            default: state = 1; break;
+        }
+        return true;
+    }
+
     void StartWait(PlayerWeaponAnimator anim)
     {
         phase = Phase.Wait;
         timer = 0f;
         if (anim != null) anim.PlayBody("Fish_Cast_Idle_Loop", MaxWait + 10f);
         // Bait: one per cast, used once the line is in the water.
-        if (baitReady && BaitCount() > 0 && PlayerInventory.Instance.RemoveItem(FishCatalog.Bait, 1, "")) baitUsed = true;
+        if (baitReady && BaitCount() > 0 && PlayerIdentity.InventoryOf(player).RemoveItem(FishCatalog.Bait, 1, "")) baitUsed = true;
         float hour = Hour;
         float q = FishStocks.Quality(water, false, hour) * (baitUsed ? FishCatalog.BaitFactor : 1f);
         float chance = Mathf.Clamp(0.2f + 0.7f * q, 0.1f, 0.95f);
@@ -394,13 +532,12 @@ public class PlayerFishingAction
 
         if (!bySpear && s.breaksWeakLine && !Fishing.HasStrongLine() && Random.value < FishCatalog.SimpleLineBreakChance)
         {
-            FishStocks.HookLost = true;
+            HookLost = true;
             FishingAssets.Play(a => a.snap, castPoint, 0.9f, 15f);
             return Lost($"La ligne casse : le {s.displayName.ToLowerInvariant()} emporte l'hameçon. Une ligne renforcée tiendrait.");
         }
 
-        FishStocks.Take(water, s, 1f);
-        if (PlayerInventory.Instance != null) PlayerInventory.Instance.AddItem(s.RawId, 1, "");
+        Fishing.TryLand(PlayerIdentity.Of(player), water, s);   // the world request (ADR 0003): the stock, then the bag
         FishingAssets.Play(a => a.flap, player.position, 0.7f, 10f);
         Toast(s.id == FishCatalog.GreenBack ? "Un grand dos-vert ! Quelle prise." : $"Vous attrapez : {s.displayName.ToLowerInvariant()}.", false);
         Fishing.RaiseCaught(new FishCatch
@@ -435,9 +572,16 @@ public class PlayerFishingAction
         bobber = null;
         if (heldTool != null) Object.Destroy(heldTool);
         heldTool = null;
+        // The rod in hand stays, its line wound (its hanging thread stays hidden, BUG-20261215-225820).
+        rodFromHand = false;
         rodTip = null;
         castLine = null;
         InHandItem = null;
+        if (rodPutAway)
+        {
+            rodPutAway = false;
+            if (PlayerIdentity.WeaponOf(player) != null && PlayerIdentity.WeaponOf(player).Equipped == null) PlayerIdentity.WeaponOf(player).Equip(FishCatalog.Line);
+        }
     }
 
     void OnAlarm(Vector3 at, float radius)
@@ -463,6 +607,19 @@ public class PlayerFishingAction
 
     void HoldTool()
     {
+        rodFromHand = false;
+        PlayerHeldWeapon inHand = PlayerIdentity.HeldWeaponOf(player);
+        Transform held = inHand != null ? inHand.Shown : null;
+        if (!spear && held != null && inHand.ShownKind == WeaponKind.Rod)
+        {
+            // The rod is already in hand (key 4): cast with it, no second rod.
+            rodFromHand = true;
+            InHandItem = FishCatalog.Line;
+            rodTip = null;
+            foreach (Transform t in held.GetComponentsInChildren<Transform>(true))
+                if (t.name == "Tip") { rodTip = t; break; }
+            return;
+        }
         var pc = player.GetComponent<PlayerControllerCC>();
         Animator body = pc != null && pc.animator != null ? pc.animator : player.GetComponentInChildren<Animator>();
         GameObject tool = spear ? NPCChoreTools.BuildSpear() : NPCChoreTools.Build(ChoreKind.Fish);

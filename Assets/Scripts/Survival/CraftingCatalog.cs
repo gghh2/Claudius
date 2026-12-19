@@ -73,8 +73,10 @@ public class CraftRecipe
     /// <summary>Takes one charge of the flask (the infusion's water).</summary>
     public bool needsFlaskCharge;
     public CraftEffect effect;
-    /// <summary>Role words of the NPCs who know this recipe is made at their place (dialogue line).</summary>
+    /// <summary>Role words of the NPCs who know this recipe is made at their place (dialogue line), and teach it (station recipes).</summary>
     public string[] artisans = new string[0];
+    /// <summary>Credits asked to teach it (0: the station's default, <see cref="CraftingCatalog.TeachCost"/>).</summary>
+    public int teachCost;
 
     /// <summary>The output is equipment (granted, not stacked): only made if not owned yet.</summary>
     public bool OutputIsEquipment => !string.IsNullOrEmpty(outputId) && EquipmentCatalog.IsEquipment(outputId);
@@ -82,7 +84,8 @@ public class CraftRecipe
 
 /// <summary>
 /// The recipes of the craft (Lot C2), same shape as the other catalogues: data only, tuned here.
-/// All recipes are known from the start (learning them from NPCs: BACKLOG). The service
+/// Hand recipes are known from the start; the station recipes (fire, hide rack, forge) are learnt from the
+/// artisan of the trade (BACKLOG 1044, <see cref="PlayerRecipes"/>). The service
 /// (<see cref="CraftService"/>) checks the station, takes the inputs all at once and gives the output.
 /// </summary>
 public static class CraftingCatalog
@@ -91,6 +94,13 @@ public static class CraftingCatalog
     static readonly string[] Smiths = { "retameu", "forgeron", "forgeu", "armurier", "marechal", "ferronn", "chaudronn" };
     static readonly string[] Tanners = { "tanneu", "pelleti", "corroyeu", "maroquini" };
     static readonly string[] Healers = { "guerisseu", "guérisseu", "herbori", "apothicai", "medecin", "médecin", "soigneu", "druide" };
+    // Teachers of the fire recipes that are no healer's (recettes, BACKLOG 1044).
+    static readonly string[] Fishers = { "pecheu" };
+    static readonly string[] Hunters = { "chasseu", "traqueu", "pisteu", "trappeu" };
+
+    // Teaching price by station (credits, × the artisan's regard: PlayerRecipes.TeachPrice; free for « un des nôtres »).
+    // User decision 2026-12-16: 10 at the fire, 15 at the hide rack, 25 at the forge.
+    const int TeachFire = 10, TeachHideRack = 15, TeachForge = 25;
 
     static CraftInput I(string id, int qty) => new CraftInput(id, qty);
 
@@ -111,6 +121,22 @@ public static class CraftingCatalog
             options = { new[] { I(MaterialCatalog.Branch, 1), I(MaterialCatalog.Flint, 1), I(MaterialCatalog.Fibre, 1) } },
             outputId = WeaponCatalog.Arrow, outputQuantity = 4, iconName = "Icon_Arrow",
         },
+        // Lot « ressources » (BUG-20261215-210225): stones everywhere, flint rare. Two stones knock off a flake,
+        // a makeshift point for the arrows and the spear; flint stays for the fire steel and the best points.
+        new CraftRecipe
+        {
+            id = "tailler_eclat", displayName = "Tailler un éclat", station = CraftStation.Hand, seconds = 3f,
+            description = "Deux pierres frappées l'une contre l'autre : un éclat tranchant, pointe de fortune (le silex reste meilleur).",
+            options = { new[] { I(MaterialCatalog.Stone, 2) } },
+            outputId = MaterialCatalog.StoneFlake, iconName = "Icon_StoneFlake",
+        },
+        new CraftRecipe
+        {
+            id = "fleches_eclat", displayName = "Flèches à éclat", station = CraftStation.Hand, seconds = 4f,
+            description = "Quatre flèches à pointe d'éclat de pierre : moins de dégâts que le silex (×0,85), elles cassent plus souvent.",
+            options = { new[] { I(MaterialCatalog.Branch, 1), I(MaterialCatalog.StoneFlake, 1), I(MaterialCatalog.Fibre, 1) } },
+            outputId = WeaponCatalog.FlakeArrow, outputQuantity = 4, iconName = "Icon_ArrowFlake",
+        },
         new CraftRecipe
         {
             id = EquipmentCatalog.BackBasket, displayName = "Hotte d'osier", station = CraftStation.Hand, seconds = 8f,
@@ -121,8 +147,13 @@ public static class CraftingCatalog
         new CraftRecipe
         {
             id = "lance", displayName = "Lance", station = CraftStation.Hand, seconds = 6f,
-            description = "Une hampe droite, une pointe de silex ligaturée : frapper et lancer.",
-            options = { new[] { I(MaterialCatalog.Branch, 2), I(MaterialCatalog.Flint, 1), I(MaterialCatalog.Fibre, 2) } },
+            description = "Une hampe droite, une pointe de silex ligaturée : frapper et lancer. Sans silex, deux éclats de pierre font la pointe.",
+            options =
+            {
+                new[] { I(MaterialCatalog.Branch, 2), I(MaterialCatalog.Flint, 1), I(MaterialCatalog.Fibre, 2) },
+                // Lot « ressources »: the flake point, a weaker one, costs two flakes (four stones).
+                new[] { I(MaterialCatalog.Branch, 2), I(MaterialCatalog.StoneFlake, 2), I(MaterialCatalog.Fibre, 2) },
+            },
             outputId = WeaponCatalog.Spear, iconName = "Icon_Spear",
         },
         new CraftRecipe
@@ -188,7 +219,7 @@ public static class CraftingCatalog
             id = FishCatalog.Dried, displayName = "Poisson séché", station = CraftStation.Fire, seconds = 5f,
             description = "Trois poissons crus fendus et fumés au feu : deux poissons séchés qui se gardent longtemps.",
             options = { new[] { new CraftInput(FishCatalog.RawPrefix, 3, true) } },
-            outputId = FishCatalog.Dried, outputQuantity = 2, iconName = "Icon_FishDried",
+            outputId = FishCatalog.Dried, outputQuantity = 2, iconName = "Icon_FishDried", artisans = Fishers,
         },
         new CraftRecipe
         {
@@ -210,7 +241,7 @@ public static class CraftingCatalog
             id = "viande_sechee", displayName = "Viande séchée", station = CraftStation.Fire, seconds = 5f,
             description = "Deux viandes grillées fumées aux herbes : des provisions de route qui se gardent.",
             options = { new[] { new CraftInput(ConsumableCatalog.CookedMeatPrefix, 2, true), I(MaterialCatalog.Herbs, 1) } },
-            outputId = ConsumableCatalog.TrailRations, iconName = "Icon_Ration",
+            outputId = ConsumableCatalog.TrailRations, iconName = "Icon_Ration", artisans = Hunters,
         },
         // ── At a hamlet workbench ──
         new CraftRecipe
@@ -246,6 +277,35 @@ public static class CraftingCatalog
             creditCost = 2, storeFee = HamletResource.Firewood, storeFeeUnits = 1,
             outputId = WeaponCatalog.IronArrow, outputQuantity = 4, iconName = "Icon_ArrowIron", artisans = Smiths,
         },
+        // The pickaxe for the big rocks (GatherKind.Boulder): the smith gives the iron head and fits it on the
+        // traveller's handle (two branches, bound with fibre). Learnt (25) + made (5) = 30, then 5 a pickaxe: well under
+        // the price (40) once known (user decision of 2026-12-16), as the axe (10 made, 45 bought); it costs the wood.
+        new CraftRecipe
+        {
+            id = EquipmentCatalog.Pickaxe, displayName = "Pioche", station = CraftStation.Workbench,
+            workbench = CraftWorkbench.Forge, seconds = 6f,
+            description = "À la forge, le rétameur bat un fer de pioche et l'emmanche sur vos branches, ligaturées de fibre : de quoi casser les gros rochers. 5 crédits, un peu du bois du hameau.",
+            options = { new[] { I(MaterialCatalog.Branch, 2), I(MaterialCatalog.Fibre, 1) } },
+            creditCost = 5, storeFee = HamletResource.Firewood, storeFeeUnits = 1,
+            outputId = EquipmentCatalog.Pickaxe, iconName = "Icon_Pickaxe", artisans = Smiths,
+        },
+        // The woodcutter's axe (SPEC_bucheronnage §6), besides buying it (45): the smith beats the iron head and fits it
+        // on the traveller's handle (two branches bound with fibre); flint to whet the edge, or four iron points
+        // (fleches ferrees) melted back into the head. Learnt (25) + made (10) = 35, under the price (45), but it costs the
+        // materials and the hamlet's wood.
+        new CraftRecipe
+        {
+            id = EquipmentCatalog.Axe, displayName = "Hache de bûcheron", station = CraftStation.Workbench,
+            workbench = CraftWorkbench.Forge, seconds = 7f,
+            description = "À la forge, le rétameur bat un fer de hache, l'emmanche sur vos branches ligaturées de fibre et l'affûte au silex (ou refond quatre pointes de fer dans le fer). 10 crédits, un peu du bois du hameau.",
+            options =
+            {
+                new[] { I(MaterialCatalog.Branch, 2), I(MaterialCatalog.Fibre, 2), I(MaterialCatalog.Flint, 1) },
+                new[] { I(MaterialCatalog.Branch, 2), I(MaterialCatalog.Fibre, 2), I(WeaponCatalog.IronArrow, 4) },
+            },
+            creditCost = 10, storeFee = HamletResource.Firewood, storeFeeUnits = 1,
+            outputId = EquipmentCatalog.Axe, iconName = "Icon_Axe", artisans = Smiths,
+        },
     };
 
     public static IReadOnlyList<CraftRecipe> All => all;
@@ -256,6 +316,39 @@ public static class CraftingCatalog
         for (int i = 0; i < all.Count; i++)
             if (all[i].id == id) return all[i];
         return null;
+    }
+
+    /// <summary>A station recipe (fire, hide rack, forge): learnt from its artisan. Hand recipes are known from the start.</summary>
+    public static bool NeedsLearning(CraftRecipe r) => r != null && r.station != CraftStation.Hand;
+
+    /// <summary>An NPC of <paramref name="role"/> teaches <paramref name="r"/> (its trade makes it).</summary>
+    public static bool Teaches(string role, CraftRecipe r)
+    {
+        if (!NeedsLearning(r) || string.IsNullOrEmpty(role)) return false;
+        string key = QuestTokenDetector.NormalizeForMatch(role);
+        foreach (string k in r.artisans) if (key.Contains(QuestTokenDetector.NormalizeForMatch(k))) return true;
+        return false;
+    }
+
+    /// <summary>Base teaching price of <paramref name="r"/> (credits, before the artisan's regard).</summary>
+    public static int TeachCost(CraftRecipe r)
+    {
+        if (r == null) return 0;
+        if (r.teachCost > 0) return r.teachCost;
+        if (r.station == CraftStation.Fire) return TeachFire;
+        return r.workbench == CraftWorkbench.Forge ? TeachForge : TeachHideRack;
+    }
+
+    /// <summary>« forgeron (rétameur) » : the trade that teaches <paramref name="r"/>, for the craft panel.</summary>
+    public static string TeacherLabel(CraftRecipe r)
+    {
+        if (r == null || r.artisans == null || r.artisans.Length == 0) return "artisan du hameau";
+        if (r.artisans == Smiths) return "forgeron (rétameur)";
+        if (r.artisans == Tanners) return "tanneur";
+        if (r.artisans == Healers) return "guérisseur ou herboriste";
+        if (r.artisans == Fishers) return "pêcheur";
+        if (r.artisans == Hunters) return "chasseur";
+        return "artisan du hameau";
     }
 
     public static string StationLabel(CraftRecipe r)
@@ -295,7 +388,7 @@ public static class CraftingCatalog
         string r = QuestTokenDetector.NormalizeForMatch(role);
         var names = new List<string>();
         CraftWorkbench place = CraftWorkbench.None;
-        bool fire = false;
+        bool fire = false, herbs = false;
         foreach (CraftRecipe recipe in all)
         {
             bool match = false;
@@ -303,7 +396,7 @@ public static class CraftingCatalog
             if (!match) continue;
             names.Add(recipe.displayName.ToLowerInvariant() + (recipe.creditCost > 0 ? $" ({recipe.creditCost} crédits)" : ""));
             if (recipe.station == CraftStation.Workbench) place = recipe.workbench;
-            else if (recipe.station == CraftStation.Fire) fire = true;
+            else if (recipe.station == CraftStation.Fire) { fire = true; herbs |= recipe.artisans == Healers; }
         }
         if (names.Count == 0) return null;
         var sb = new StringBuilder("Fabrication : chez vous, le voyageur peut faire ");
@@ -311,12 +404,12 @@ public static class CraftingCatalog
         if (place == CraftWorkbench.Forge)
         {
             // The rétameur is the colony's smith (user decision 2026-12-15): he knows he works metal.
-            sb.Insert(0, "Métier : vous travaillez le métal pour la colonie (étamage des marmites, réparations, ferrures, pointes de fer) : vous êtes le forgeron du coin. ");
-            sb.Append(" à votre forge, avec vous présent (il apporte une griffe de raptor ou une dent de T-rex)");
+            sb.Insert(0, "Métier : vous travaillez le métal pour la colonie (étamage des marmites, réparations, ferrures, pointes de fer, fers de pioche) : vous êtes le forgeron du coin. ");
+            sb.Append(" à votre forge, avec vous présent (pour les pointes, il apporte une griffe de raptor ou une dent de T-rex ; pour la pioche, le manche : deux branches et de la fibre)");
         }
         else if (place == CraftWorkbench.HideRack) sb.Append(" au séchoir à peaux du hameau (il apporte les peaux)");
-        else if (fire) sb.Append(" à un feu, avec des herbes médicinales qu'il cueille lui-même");
-        sb.Append(". Vous pouvez le lui expliquer s'il demande.");
+        else if (fire) sb.Append(herbs ? " à un feu, avec des herbes médicinales qu'il cueille lui-même" : " à un feu");
+        sb.Append(". Ce savoir-faire est le vôtre : le voyageur doit l'apprendre de vous avant de pouvoir le faire.");
         return sb.ToString();
     }
 }

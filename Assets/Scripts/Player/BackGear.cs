@@ -16,6 +16,7 @@ public class BackGear
     readonly bool forNpc;
     readonly Dictionary<BackItem, GameObject> built = new Dictionary<BackItem, GameObject>();
     readonly Dictionary<BackItem, Renderer[]> renderers = new Dictionary<BackItem, Renderer[]>();
+    readonly Dictionary<BackItem, bool> placedWithBasket = new Dictionary<BackItem, bool>();
     readonly List<BackItem> shown = new List<BackItem>();
     bool shadowsOnly;
 
@@ -31,11 +32,12 @@ public class BackGear
     /// <summary>
     /// Shows the items of <paramref name="wanted"/> (a flag per <see cref="BackItem"/>) that have a slot and
     /// a model, in the slots' priority order, at most <see cref="BackGearProps.maxShown"/>; hides the rest.
+    /// With the basket shown, the other items take their basket pose (<see cref="BackGearProps.Slot.Pose"/>).
     /// </summary>
     public void Show(bool[] wanted)
     {
         BackGearProps props = BackGearProps.Load();
-        List<BackGearProps.Slot> slots = forNpc ? props.npc : props.player;
+        List<BackGearProps.Slot> slots = props.SlotsFor(forNpc);
         shown.Clear();
         if (wanted != null && slots != null && body != null)
             foreach (BackGearProps.Slot slot in slots)
@@ -44,6 +46,16 @@ public class BackGear
                 if (slot == null || !slot.enabled || (int)slot.item >= wanted.Length || !wanted[(int)slot.item]) continue;
                 if (shown.Contains(slot.item) || Get(slot) == null) continue;
                 shown.Add(slot.item);
+            }
+        bool basket = shown.Contains(BackItem.Basket);
+        if (slots != null)
+            foreach (BackGearProps.Slot slot in slots)
+            {
+                if (slot == null || !shown.Contains(slot.item) || !built.TryGetValue(slot.item, out GameObject go) || go == null) continue;
+                bool with = basket && slot.basketPose;
+                if (placedWithBasket.TryGetValue(slot.item, out bool was) && was == with) continue;
+                Place(go, body, slot, with);
+                placedWithBasket[slot.item] = with;
             }
         foreach (KeyValuePair<BackItem, GameObject> kv in built)
         {
@@ -67,6 +79,7 @@ public class BackGear
         foreach (GameObject go in built.Values) if (go != null) Object.Destroy(go);
         built.Clear();
         renderers.Clear();
+        placedWithBasket.Clear();
         shown.Clear();
     }
 
@@ -74,6 +87,7 @@ public class BackGear
     {
         if (built.TryGetValue(slot.item, out GameObject go)) return go;
         go = Build(slot);
+        if (go != null) placedWithBasket[slot.item] = false;
         if (go != null && !Place(go, body, slot))
         {
             Object.Destroy(go);
@@ -112,6 +126,10 @@ public class BackGear
                     go = NPCChoreTools.Model("BackGear_Basket", BackGearProps.Load().basket) ?? NPCChoreTools.Build(ChoreKind.Gather);
                     break;
                 case BackItem.Bow: go = NPCChoreTools.BuildBow(); break;              // null without its model
+                case BackItem.Pickaxe:
+                    go = NPCChoreTools.Model("BackGear_Pickaxe", BackGearProps.Load().pickaxe);   // null without its model
+                    if (go != null) CentreOnGrip(go);
+                    break;
                 default: go = null; break;
             }
         if (go == null) return null;
@@ -123,22 +141,79 @@ public class BackGear
         return go;
     }
 
+    /// <summary>
+    /// Moves the model under <paramref name="root"/> so its mesh bounds are centred on the root (the grip): the
+    /// pickaxe's own pivot is not on its handle. Meshes, not renderers: the object is still inactive.
+    /// </summary>
+    static void CentreOnGrip(GameObject root)
+    {
+        bool any = false;
+        Bounds b = default(Bounds);
+        Matrix4x4 toRoot = root.transform.worldToLocalMatrix;
+        foreach (MeshFilter mf in root.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds local = mf.sharedMesh.bounds;
+            Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
+            Vector3 c = local.center, e = local.extents;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = m.MultiplyPoint3x4(c + new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z));
+                if (!any) { b = new Bounds(corner, Vector3.zero); any = true; }
+                else b.Encapsulate(corner);
+            }
+        }
+        if (!any) return;
+        foreach (Transform child in root.transform) child.localPosition -= b.center;
+    }
+
     static Transform FindChild(Transform root, string name)
     {
         foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
         return null;
     }
 
-    /// <summary>Parents <paramref name="go"/> to the chest bone at the slot's place in back space; false without a chest bone.</summary>
-    public static bool Place(GameObject go, Animator body, BackGearProps.Slot slot)
+    /// <summary>
+    /// Parents <paramref name="go"/> to the chest bone at the slot's place in back space (or to the hips bone in hip
+    /// space, <see cref="BackGearProps.Slot.hip"/>: a tool at the belt); false without that bone.
+    /// </summary>
+    public static bool Place(GameObject go, Animator body, BackGearProps.Slot slot, bool withBasket = false)
     {
-        if (!Frame(body, out Transform chest, out Quaternion frame)) return false;
+        Transform chest;
+        Quaternion frame;
+        if (!(slot.hip ? HipFrame(body, out chest, out frame) : Frame(body, out chest, out frame))) return false;
+        slot.Pose(withBasket, out Vector3 offset, out Quaternion rotation);
         go.transform.SetParent(chest, false);
-        go.transform.position = chest.position + frame * slot.offset;
-        go.transform.rotation = frame * slot.Rotation;
+        go.transform.position = chest.position + frame * offset;
+        go.transform.rotation = frame * rotation;
         Vector3 s = chest.lossyScale;
         float k = Mathf.Max(0.01f, slot.scale);
         go.transform.localScale = new Vector3(k / Mathf.Max(1e-4f, s.x), k / Mathf.Max(1e-4f, s.y), k / Mathf.Max(1e-4f, s.z));
+        return true;
+    }
+
+    /// <summary>
+    /// The hip space of <paramref name="body"/> (outil_dos): the hips bone, and a rotation whose +Y runs up the spine
+    /// and +X toward the right hip, from the rig's own bones. False without a humanoid hips bone.
+    /// </summary>
+    public static bool HipFrame(Animator body, out Transform hips, out Quaternion frame)
+    {
+        hips = null;
+        frame = Quaternion.identity;
+        if (body == null || !body.isHuman) return false;
+        hips = body.GetBoneTransform(HumanBodyBones.Hips);
+        if (hips == null) return false;
+        Transform spine = body.GetBoneTransform(HumanBodyBones.Spine);
+        if (spine == null) spine = body.GetBoneTransform(HumanBodyBones.Chest);
+        Transform l = body.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+        Transform r = body.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+        Vector3 up = spine != null ? spine.position - hips.position : body.transform.up;
+        Vector3 right = l != null && r != null ? r.position - l.position : body.transform.right;
+        if (up.sqrMagnitude < 1e-6f) up = body.transform.up;
+        if (right.sqrMagnitude < 1e-6f) right = body.transform.right;
+        Vector3 forward = Vector3.Cross(right.normalized, up.normalized);
+        if (forward.sqrMagnitude < 1e-6f) forward = body.transform.forward;
+        frame = Quaternion.LookRotation(forward.normalized, up.normalized);
         return true;
     }
 

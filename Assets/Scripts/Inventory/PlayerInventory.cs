@@ -23,7 +23,13 @@ public class InventoryItem
 
 public class PlayerInventory : MonoBehaviour
 {
-    public static PlayerInventory Instance { get; private set; }
+    // The bag lives on its player (ADR 0003: no static Instance; PlayerRegistry.LocalInventory / PlayerIdentity.Inventory).
+    // Kept from the old singleton: the bag makes its player persistent (DontDestroyOnLoad); a later copy of the Game
+    // scene (back from the menu) destroys its own player and keeps the persistent one. Private, not an access point.
+    static PlayerInventory persistent;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { persistent = null; }
 
     /// <summary>
     /// Émis dès que la liste des items change (Add / Remove / clear).
@@ -41,14 +47,21 @@ public class PlayerInventory : MonoBehaviour
     /// au joueur meme apres qu'il s'en soit defait.
     /// </summary>
     public HashSet<string> EverPossessedItemNames { get; } = new HashSet<string>();
+
+    /// <summary>
+    /// Poids du sac (F7 230645, <see cref="InventoryWeight"/>) : au-delà de 130 %, ce qui ne tient plus est posé au
+    /// sol devant le joueur (<see cref="GroundItem"/>), jamais perdu. Suspendu pendant le chargement d'une partie
+    /// (on rend au joueur ce qu'il avait). Les objets de quête entrent toujours (ils comptent dans le poids).
+    /// </summary>
+    public bool SuspendWeightGate { get; set; }
     
     // Debug est maintenant géré par GlobalDebugManager
     
     void Awake()
     {
-        if (Instance == null)
+        if (persistent == null)
         {
-            Instance = this;
+            persistent = this;
             if (transform.parent != null) transform.SetParent(null);
             DontDestroyOnLoad(gameObject);
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Player))
@@ -67,6 +80,20 @@ public class PlayerInventory : MonoBehaviour
 
     public void AddItem(string itemName, int quantity, string questId, string readableContent)
     {
+        if (!SuspendWeightGate && quantity > 0 && string.IsNullOrEmpty(questId) && Application.isPlaying)
+        {
+            int fit = InventoryWeight.Fits(this, itemName, quantity);
+            if (fit < quantity)
+            {
+                Transform at = transform;
+                GroundItem.Drop(itemName, quantity - fit, at, "", readableContent);
+                if (NotificationManager.Instance != null)
+                    NotificationManager.Instance.ShowWarning($"Trop lourd : {ConsumableCatalog.DisplayName(itemName)}"
+                        + (quantity - fit > 1 ? $" ×{quantity - fit}" : "") + " posé au sol");
+                quantity = fit;
+                if (quantity <= 0) return;
+            }
+        }
         InventoryItem existingItem = items.FirstOrDefault(i => i.itemName == itemName && i.questId == questId);
 
         if (existingItem != null)

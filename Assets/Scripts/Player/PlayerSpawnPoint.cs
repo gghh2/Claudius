@@ -30,7 +30,7 @@ public static class PlayerSpawnPoint
         if (mode != LoadSceneMode.Single) return;
         // Ne jamais effacer un point deja releve par le joueur (Awake) si on
         // ne retrouve pas le joueur ici.
-        var player = Object.FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player != null) Set(player.transform.position, player.transform.rotation);
     }
 

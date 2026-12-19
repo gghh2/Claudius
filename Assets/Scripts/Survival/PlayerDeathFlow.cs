@@ -11,6 +11,7 @@ using UnityEngine;
 ///      spawn point), +6 h (instant time skip, no lapse), health 50, needs 40, 3 s of grace;
 ///      Charger: the most recent save.
 /// The death animation (UAL Death01) is left to the animator pass (POSE.txt).
+/// In a session of several players (lot mp_mort), 0 HP is « down » instead (<see cref="PlayerDowned"/>).
 /// </summary>
 public class PlayerDeathFlow : MonoBehaviour
 {
@@ -25,11 +26,12 @@ public class PlayerDeathFlow : MonoBehaviour
     DamageCause cause;
     int choice; // 0 waiting, 1 respawn, 2 load
 
-    public static bool IsRunning { get { return running != null; } }
+    public static bool IsRunning { get { return running != null || PlayerDowned.LocalIsDown; } }
 
     public static void Begin(PlayerVitals vitals, DamageCause cause)
     {
         if (running != null || vitals == null) return;
+        if (PlayerDowned.ShouldGoDown(vitals)) { PlayerDowned.Begin(vitals, cause); return; }   // multiplayer: down, a teammate may lift
         var go = new GameObject("PlayerDeathFlow");
         running = go.AddComponent<PlayerDeathFlow>();
         running.vitals = vitals;
@@ -40,11 +42,12 @@ public class PlayerDeathFlow : MonoBehaviour
     /// <summary>A save was loaded during the flow: stop it, give the controls back.</summary>
     public static void Abort()
     {
+        PlayerDowned.AbortLocal();
         if (running == null) return;
         PlayerDeathFlow r = running;
         running = null;
         DeathPanel.Hide();
-        PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC pc = PlayerRegistry.Local;
         if (pc != null) pc.EnableControls(true);
         if (ScreenFader.Instance != null) ScreenFader.Instance.FadeIn(FadeInSeconds);
         Destroy(r.gameObject);
@@ -91,7 +94,7 @@ public class PlayerDeathFlow : MonoBehaviour
         }
         if (TimeSkipDirector.Instance != null) TimeSkipDirector.Instance.SkipInstant(RespawnSkipHours);
         vitals.Revive();
-        PlayerRespawn.Protect(GraceSeconds);
+        PlayerRespawn.Protect(vitals, GraceSeconds);
         yield return new WaitForSecondsRealtime(0.3f);
 
         if (ScreenFader.Instance != null) yield return ScreenFader.Instance.FadeIn(FadeInSeconds);

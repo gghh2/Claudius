@@ -30,6 +30,9 @@ public class WaterDrinkInteraction : MonoBehaviour
     float sipTimer;
     string shownPrompt;
 
+    /// <summary>Drinking or filling the flask is offered at the water (E): the rain catch (PlayerRainCatch) gives way.</summary>
+    public bool Offering => shownPrompt != null;
+
     void Awake()
     {
         vitals = GetComponent<PlayerVitals>();
@@ -40,12 +43,12 @@ public class WaterDrinkInteraction : MonoBehaviour
 
     void Update()
     {
-        if (vitals == null) vitals = PlayerVitals.Instance;
+        if (vitals == null) vitals = PlayerIdentity.VitalsOf(this);
         bool blocked = vitals == null || vitals.IsDead || UnifiedUIManager.HudShouldHide(keepDuringDialogue: false)
                        || UIInputUtils.IsTypingInInputField() || TimeSkipDirector.IsBusy;
         if (blocked) { SetPrompt(null); sipTimer = 0f; return; }
 
-        if (Input.GetKeyDown(FlaskKey)) SipFlask();
+        if (GameInput.Down(GameAction.Flask, FlaskKey)) SipFlask();
 
         // First person: every frame, the reticle moves fast. Third person: probed a few times a second.
         if (InteractionAim.FirstPerson) nearWater = InWater() || AimedWater();
@@ -62,13 +65,17 @@ public class WaterDrinkInteraction : MonoBehaviour
 
         bool thirsty = vitals.Needs.hydration < 99f;
         bool canFill = vitals.HasFlask && vitals.FlaskCharges < PlayerVitals.FlaskMaxCharges;
-        SetPrompt(thirsty ? "Boire (E)" : canFill ? "Remplir la gourde (E)" : null);
+        string e = GameInput.Label(GameAction.Interact, "E");
+        string prompt = thirsty ? $"Boire ({e})" : canFill ? $"Remplir la gourde ({e})" : null;
+        // A rod in the bag and fishable water: the reminder on a second line, never hidden (BUG-20261215-224131).
+        if (prompt != null && PlayerFishingAction.RodReminder) prompt += "\n<size=80%>" + PlayerFishingAction.RodReminderLine + "</size>";
+        SetPrompt(prompt);
         if (!thirsty && !canFill) { sipTimer = 0f; return; }
 
-        if (Input.GetKey(DrinkKey))
+        if (GameInput.Held(GameAction.Interact, DrinkKey))
         {
             // First sip at once, then one every SipSeconds while held.
-            if (Input.GetKeyDown(DrinkKey)) sipTimer = SipSeconds;
+            if (GameInput.Down(GameAction.Interact, DrinkKey)) sipTimer = SipSeconds;
             sipTimer += Time.deltaTime;
             if (sipTimer >= SipSeconds)
             {

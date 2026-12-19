@@ -8,6 +8,7 @@ using System.Text;
 ///   craft stations    stations near the player
 ///   craft gather      gather nodes loaded / emptied (Lot C1)
 ///   craft feux        the player's fires: hours left, or since they went out (removed after a day)
+///   craft learn &lt;id|all&gt;  learns a station recipe (BACKLOG 1044) without its artisan
 /// </summary>
 public static class CraftConsole
 {
@@ -17,6 +18,16 @@ public static class CraftConsole
         if (sub == "list") return List();
         if (sub == "stations") return Stations();
         if (sub == "feux") return PlayerCampfires.Describe();
+        if (sub == "learn")
+        {
+            PlayerRecipes known = PlayerRecipes.Local;
+            if (known == null) return "Pas de joueur.";
+            string what = a.Length > 1 ? a[1].ToLowerInvariant() : "all";
+            if (what != "all") return known.Learn(what) ? $"Recette apprise : {what}." : $"Rien appris ({what} : inconnue, à la main ou déjà sue).";
+            int n = 0;
+            foreach (CraftRecipe rec in CraftService.Recipes) if (known.Learn(rec.id)) n++;
+            return $"{n} recette(s) apprise(s).";
+        }
         if (sub == "gather")
         {
             GatherNodes n = GatherNodes.Instance;

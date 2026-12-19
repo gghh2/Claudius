@@ -49,7 +49,7 @@ public class TorchHoldIK : MonoBehaviour
         float scale = transform.lossyScale.y;
         Vector3 local = new Vector3(LeftHand ? carryPoint.x : -carryPoint.x, carryPoint.y, carryPoint.z) * scale;
         // Crouched: the shoulder is lower, so is the carry point.
-        animator.SetIKPosition(goal, playerRoot.TransformPoint(local) + Vector3.down * PlayerCrouch.HeightDrop);
+        animator.SetIKPosition(goal, playerRoot.TransformPoint(local) + Vector3.down * (PlayerIdentity.CrouchOf(playerRoot)?.HeightDrop ?? 0f));
         // Palm inward, fist closed around a vertical handle.
         animator.SetIKRotation(goal, playerRoot.rotation * Quaternion.Euler(0f, 0f, LeftHand ? -90f : 90f));
     }

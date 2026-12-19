@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 
-public enum WeaponKind { Knife, Spear, Bow, Rifle }
+/// <summary>What the player can hold (<see cref="PlayerWeapon"/>): the three weapons, and the fishing rod (not a weapon).
+/// No firearm in the colony (user decision 2026-12-16): the rifle is gone, taken out of the saves without compensation (<see cref="ItemIdMigration"/>).</summary>
+public enum WeaponKind { Knife, Spear, Bow, Rod }
 
 /// <summary>
 /// One hunting weapon (SPEC_survie §1.9). Data only. Owning it = the equipment of the same id
@@ -14,20 +16,20 @@ public class WeaponDefinition
     public string displayName;
     public float damage;
     public float range;
-    /// <summary>Seconds between two attacks (rifle: shot + reload).</summary>
+    /// <summary>Seconds between two attacks.</summary>
     public float cooldown;
-    /// <summary>Inventory item spent per attack (fleche, cartouche); null = none.</summary>
+    /// <summary>Inventory item spent per attack (fleche); null = none.</summary>
     public string ammoId;
-    /// <summary>No sound for the fauna (stealth): everything but the rifle.</summary>
+    /// <summary>No sound for the fauna (stealth).</summary>
     public bool silent;
     /// <summary>A hit near the head deals ×2.</summary>
     public bool headshotBonus;
     /// <summary>Spear only: thrown (hold the click), damage and range of the throw.</summary>
     public float throwDamage, throwRange;
-    /// <summary>Number key (1-4).</summary>
+    /// <summary>Number key (1-3, 4 = the fishing rod; user decision 2026-12-16, it was 5 while the rifle had 4).</summary>
     public int slot;
 
-    public bool IsRanged { get { return kind == WeaponKind.Bow || kind == WeaponKind.Rifle; } }
+    public bool IsRanged { get { return kind == WeaponKind.Bow; } }
 }
 
 /// <summary>Ammunition and trophies: inventory items that are neither food nor equipment. Data only.</summary>
@@ -76,7 +78,7 @@ public class HuntYield
 }
 
 /// <summary>
-/// Static tables of the hunt: the four weapons, ammunition, trophies and butchering yields.
+/// Static tables of the hunt: the three weapons (knife, spear, bow), ammunition, trophies and butchering yields.
 /// Same shape as <see cref="EquipmentCatalog"/>; tune the numbers here only.
 /// </summary>
 public static class WeaponCatalog
@@ -84,20 +86,32 @@ public static class WeaponCatalog
     public const string Knife = "couteau_de_chasse";
     public const string Spear = "lance";
     public const string Bow = "arc_de_chasse";
-    public const string Rifle = "fusil_de_chasse";
 
     public const string Arrow = "fleche";
     /// <summary>Iron-tipped arrow, made at the forge (Lot C2): <see cref="IronArrowDamageFactor"/> × the bow damage. Shot first.</summary>
     public const string IronArrow = "fleche_ferree";
     public const float IronArrowDamageFactor = 1.3f;
-    public const string Cartridge = "cartouche";
-
-    /// <summary>Rifle shot: the fauna flees within this radius (FaunaAlarm).</summary>
-    public const float RifleAlarmRadius = 300f;
-    /// <summary>Rifle shot: still heard at this distance.</summary>
-    public const float RifleAudibleRadius = 600f;
+    /// <summary>
+    /// Stone-flake arrow (lot « ressources »): a point knapped from two stones, by hand, when there is no flint.
+    /// <see cref="FlakeArrowDamageFactor"/> × the bow damage, recovered less often (<see cref="FlakeArrowRecoverChance"/>:
+    /// the flake snaps). Shot last.
+    /// </summary>
+    public const string FlakeArrow = "fleche_eclat";
+    public const float FlakeArrowDamageFactor = 0.85f;
+    public const float FlakeArrowRecoverChance = 0.45f;
     /// <summary>An arrow that hit can be picked up again with this probability.</summary>
     public const float ArrowRecoverChance = 0.6f;
+
+    /// <summary>Bow damage factor of an arrow id: iron ×1.3, stone flake ×0.85, flint ×1.</summary>
+    public static float ArrowDamageFactor(string arrowId) =>
+        arrowId == IronArrow ? IronArrowDamageFactor : arrowId == FlakeArrow ? FlakeArrowDamageFactor : 1f;
+
+    /// <summary>Chance that an arrow of this id can be picked up again after it hit.</summary>
+    public static float ArrowRecoverChanceOf(string arrowId) =>
+        arrowId == FlakeArrow ? FlakeArrowRecoverChance : ArrowRecoverChance;
+
+    /// <summary>The arrows the bow shoots, in the order they are taken: iron-tipped, flint, stone flake.</summary>
+    public static readonly string[] ArrowIds = { IronArrow, Arrow, FlakeArrow };
 
     static readonly string[] Armourers = { "armurier", "chasseu", "trappeu", "pisteu", "forgeron" };
 
@@ -109,17 +123,15 @@ public static class WeaponCatalog
             damage = 0.7f, range = 2.2f, cooldown = 1.1f, silent = true, throwDamage = 0.9f, throwRange = 25f },
         new WeaponDefinition { id = Bow, kind = WeaponKind.Bow, displayName = "Arc de chasse", slot = 3,
             damage = 0.6f, range = 40f, cooldown = 0.9f, ammoId = Arrow, silent = true, headshotBonus = true },
-        new WeaponDefinition { id = Rifle, kind = WeaponKind.Rifle, displayName = "Fusil de chasse", slot = 4,
-            damage = 1.0f, range = 60f, cooldown = 1.9f, ammoId = Cartridge, silent = false, headshotBonus = true },
     };
 
     static readonly List<HuntItemDefinition> items = new List<HuntItemDefinition>
     {
         new HuntItemDefinition(Arrow, "Flèche", "Flèche de chasse empennée, pointe de pierre taillée.", 2, "Icon_Arrow", Armourers),
-        // Craft only (forge, Lot C2): no seller, never stocked (AmmoStock stocks Arrow and Cartridge only).
+        // Craft only (forge, Lot C2): no seller, never stocked (AmmoStock stocks Arrow and the hooks only).
         new HuntItemDefinition(IronArrow, "Flèche ferrée", "Pointe de fer forgée : elle entre plus profond (dégâts ×1,3).", 3, "Icon_ArrowIron"),
-        new HuntItemDefinition(Cartridge, "Cartouche", "Cartouche pour fusil de chasse.", 4, "Icon_Cartridge",
-            "armurier", "chasseu", "forgeron"),
+        // Craft only (by hand, lot « ressources »): no seller, never stocked.
+        new HuntItemDefinition(FlakeArrow, "Flèche à éclat", "Pointe d'éclat de pierre : elle entre moins bien que le silex (dégâts ×0,85) et casse plus souvent.", 1, "Icon_ArrowFlake"),
         // Fishing (SPEC_peche §4.1): stocked like the ammunition (AmmoStock), made by hand too.
         new HuntItemDefinition(FishCatalog.Hooks, "Hameçons", "Petits crochets d'os ou de silex : un se perd quand la ligne casse.", 1, "Icon_Hooks",
             "pecheu", "pêcheu", "marchand", "colporteu"),
@@ -149,7 +161,37 @@ public static class WeaponCatalog
         // Brachiosaurus: untouchable by humans (no entry).
     };
 
+    /// <summary>
+    /// The fishing rod held in hand like a weapon (BUG-20261215-224131): key 4, the wheel, the inventory. Not a weapon:
+    /// it is neither in <see cref="Weapons"/> nor found by <see cref="Get"/> (no damage, no shop « Arme » label); owned
+    /// when either line is (<see cref="Fishing.HasRod"/>). Its id is the simple line's (saves keep it as the item in hand).
+    /// </summary>
+    public static readonly WeaponDefinition FishingRod = new WeaponDefinition
+    {
+        id = FishCatalog.Line, kind = WeaponKind.Rod, displayName = "Canne à pêche", slot = 4,
+        damage = 0f, range = 12f, cooldown = 0.5f, silent = true,
+    };
+
+    /// <summary>Everything that can be taken in hand, in key / wheel order: the weapons, then the rod.</summary>
+    static readonly List<WeaponDefinition> holdables = new List<WeaponDefinition>(weapons) { FishingRod };
+
     public static IReadOnlyList<WeaponDefinition> Weapons { get { return weapons; } }
+    public static IReadOnlyList<WeaponDefinition> Holdables { get { return holdables; } }
+
+    /// <summary>What <paramref name="id"/> puts in hand: a weapon, the rod for either line; null otherwise.</summary>
+    public static WeaponDefinition Holdable(string id)
+    {
+        if (id == FishCatalog.Line || id == FishCatalog.StrongLine) return FishingRod;
+        return Get(id);
+    }
+
+    /// <summary>The holdable of number key <paramref name="slot"/> (1-4), or null.</summary>
+    public static WeaponDefinition HoldableBySlot(int slot)
+    {
+        for (int i = 0; i < holdables.Count; i++)
+            if (holdables[i].slot == slot) return holdables[i];
+        return null;
+    }
     public static IReadOnlyList<HuntItemDefinition> Items { get { return items; } }
 
     public static WeaponDefinition Get(string id)

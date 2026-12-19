@@ -22,7 +22,7 @@ public struct FaunaScanResult
 }
 
 /// <summary>
-/// "guide_du_naturaliste" equipment (formerly scanner_faune): pressing the key identifies the creature closest
+/// "guide_du_naturaliste" equipment, the « carnet du naturaliste » since 2026-12-18 (formerly scanner_faune): pressing the key identifies the creature closest
 /// to the centre of the view (within range) and shows its name and distance
 /// in a small HUD readout under the credits display.
 ///
@@ -55,8 +55,8 @@ public class FaunaScanner : MonoBehaviour
         cooldownTimer -= Time.unscaledDeltaTime;
         UpdateReadoutFade();
 
-        if (!Input.GetKeyDown(scanKey) || cooldownTimer > 0f) return;
-        if (PlayerEquipment.Instance == null || !PlayerEquipment.Instance.Has(EquipmentCatalog.NaturalistGuide)) return;
+        if (!GameInput.Down(GameAction.Identify, scanKey) || cooldownTimer > 0f) return;
+        if (PlayerRegistry.LocalEquipment == null || !PlayerRegistry.LocalEquipment.Has(EquipmentCatalog.NaturalistGuide)) return;
         if (UIInputUtils.IsTypingInInputField()) return;
         if (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsBlockingGameplay()) return;
         if (ShopUI.Instance != null && ShopUI.Instance.IsOpen) return;
@@ -93,7 +93,7 @@ public class FaunaScanner : MonoBehaviour
 
         if (best == null)
         {
-            ShowReadout("<color=#8fa3b0>Guide : aucune créature reconnue</color>");
+            ShowReadout("<color=#8fa3b0>Carnet : aucune créature reconnue</color>");
             return;
         }
 

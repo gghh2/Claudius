@@ -5,7 +5,6 @@ public static class WeaponFx
 {
     static WeaponFxLibrary library;
     static bool loaded;
-    static AudioClip proceduralGunshot;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { library = null; loaded = false; }
@@ -20,12 +19,6 @@ public static class WeaponFx
     }
 
     public static float SfxVolume { get { return SoundEffectsManager.Instance != null ? SoundEffectsManager.Instance.masterVolume : 1f; } }
-
-    public static void MuzzleFlash(Vector3 position, Vector3 direction)
-    {
-        WeaponFxLibrary lib = Library;
-        if (lib != null) Spawn(lib.muzzleFlash, position, Quaternion.LookRotation(direction), null, 2f);
-    }
 
     /// <summary>Impact on <paramref name="hit"/>: blood on an animal, dust / splinters / chips elsewhere.</summary>
     public static void Impact(Vector3 point, Vector3 normal, Collider hit, bool flesh)
@@ -53,10 +46,38 @@ public static class WeaponFx
         return lib.dirtImpact;
     }
 
+    /// <summary>Inactive parent the effects are built under, so their demo parts never show nor collide.</summary>
+    static Transform staging;
+
+    /// <summary>
+    /// The impact prefabs of the Particle Pack (FleshImpacts, SandImpacts, WoodImpacts, StoneImpacts) are its demo
+    /// targets: the root is a 1.5 m sphere (FleshSurface material, sphere collider) with the effect as a child
+    /// (BUG-20261215-221839: a flesh-coloured ball at each hit). Only the particles are kept: the effect is
+    /// instantiated under an inactive parent, every mesh renderer, mesh filter and collider is removed, then it
+    /// is let go.
+    /// </summary>
+    static GameObject Instantiate(GameObject prefab, Vector3 position, Quaternion rotation)
+    {
+        if (staging == null)
+        {
+            var holder = new GameObject("WeaponFx_Staging");
+            holder.SetActive(false);
+            holder.hideFlags = HideFlags.HideInHierarchy;
+            Object.DontDestroyOnLoad(holder);
+            staging = holder.transform;
+        }
+        GameObject fx = Object.Instantiate(prefab, position, rotation, staging);
+        foreach (Collider c in fx.GetComponentsInChildren<Collider>(true)) { c.enabled = false; Object.Destroy(c); }
+        foreach (MeshRenderer r in fx.GetComponentsInChildren<MeshRenderer>(true)) { r.enabled = false; Object.Destroy(r); }
+        foreach (MeshFilter f in fx.GetComponentsInChildren<MeshFilter>(true)) Object.Destroy(f);
+        fx.transform.SetParent(null, true);
+        return fx;
+    }
+
     static void Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Color? tint, float life)
     {
         if (prefab == null) return;
-        GameObject fx = Object.Instantiate(prefab, position, rotation);
+        GameObject fx = Instantiate(prefab, position, rotation);
         if (tint.HasValue)
             foreach (ParticleSystem ps in fx.GetComponentsInChildren<ParticleSystem>(true))
             {
@@ -85,41 +106,5 @@ public static class WeaponFx
         src.pitch = Random.Range(0.94f, 1.06f);
         src.Play();
         Object.Destroy(go, clip.length / src.pitch + 0.1f);
-    }
-
-    /// <summary>A recorded rifle shot (random variant), or the procedural one.</summary>
-    public static AudioClip GunshotClip()
-    {
-        WeaponFxLibrary lib = Library;
-        if (lib != null && lib.gunshots != null && lib.gunshots.Length > 0)
-        {
-            AudioClip c = lib.gunshots[Random.Range(0, lib.gunshots.Length)];
-            if (c != null) return c;
-        }
-        if (proceduralGunshot == null) proceduralGunshot = BuildGunshot();
-        return proceduralGunshot;
-    }
-
-    /// <summary>Placeholder until S1 is recorded: a dry crack (noise transient) over a low thump.</summary>
-    static AudioClip BuildGunshot()
-    {
-        const int rate = 44100;
-        int n = rate * 9 / 10;
-        var data = new float[n];
-        var rng = new System.Random(1234);
-        float lp = 0f;
-        for (int i = 0; i < n; i++)
-        {
-            float t = i / (float)rate;
-            float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-            lp += (noise - lp) * 0.35f;                                   // soften the hiss a little
-            float crack = noise * Mathf.Exp(-t / 0.012f);
-            float body = lp * 0.6f * Mathf.Exp(-t / 0.09f);
-            float thump = Mathf.Sin(2f * Mathf.PI * 70f * t) * Mathf.Exp(-t / 0.07f);
-            data[i] = Mathf.Clamp((crack + body + thump * 0.8f) * 0.8f, -1f, 1f);
-        }
-        AudioClip clip = AudioClip.Create("Gunshot_Procedural", n, 1, rate, false);
-        clip.SetData(data, 0);
-        return clip;
     }
 }

@@ -28,7 +28,7 @@ public static class ShopPricing
         switch (res)
         {
             case HamletResource.Food: return 5;
-            case HamletResource.Firewood: return 2;
+            case HamletResource.Firewood: return 3;   // a fagot (2 units) costs at least 6: above its resale (5)
             case HamletResource.Hides: return 5;
             default: return 6;   // herbs
         }

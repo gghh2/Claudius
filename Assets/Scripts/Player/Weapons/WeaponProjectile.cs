@@ -16,7 +16,7 @@ public abstract class WeaponProjectile : MonoBehaviour
     static readonly RaycastHit[] hits = new RaycastHit[16];
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { active.Clear(); }
+    static void ResetStatics() { active.Clear(); nextNetId = 1; }
 
     const float MaxFlightSeconds = 5f;
     const float GravityFactor = 0.45f;
@@ -32,6 +32,14 @@ public abstract class WeaponProjectile : MonoBehaviour
     Vector3 stuckLocalPos;
     Quaternion stuckLocalRot;
     bool wasStuckToSomething;
+    /// <summary>Network id (lot mp_requetes_2): given by the host to its projectiles at rest, copied by the clients.</summary>
+    uint netId;
+    /// <summary>A network client's copy of a host projectile at rest (<see cref="NetApply"/>): picked up through the host.</summary>
+    bool netCopy;
+    /// <summary>A network client's own projectile, come to rest: handed to the host's world (its copy comes back).</summary>
+    bool netSent;
+    bool takePending;
+    static uint nextNetId = 1;
 
     public bool Flying { get; private set; }
     public bool AtRest { get { return !Flying; } }
@@ -45,8 +53,8 @@ public abstract class WeaponProjectile : MonoBehaviour
     protected abstract Color Tint { get; }
     /// <summary>Called on impact (anything): decides <see cref="Recoverable"/>.</summary>
     protected abstract void OnLanded(bool hitAnimal);
-    /// <summary>Gives the item back to the player.</summary>
-    protected abstract void GiveBack();
+    /// <summary>Gives the item back to the player who picks it up (<paramref name="who"/>), with his toast.</summary>
+    protected abstract void GiveBack(PlayerIdentity who);
     /// <summary>The model in projectile space (point at the origin, shaft toward −Z), inactive; null = primitive shaft.</summary>
     protected virtual GameObject BuildModel() => null;
 
@@ -188,7 +196,7 @@ public abstract class WeaponProjectile : MonoBehaviour
         OnLanded(hitAnimal);
         if (!Recoverable) { Destroy(gameObject, 0.6f); return; }
 
-        if (drop) { DropToGround(point); return; }
+        if (drop) { DropToGround(point); SendPlaceIfClient(null); return; }
         // Sinks a little into what it hit.
         transform.position = point + transform.forward * Mathf.Min(0.25f, Length * 0.2f);
         if (into != null)
@@ -198,6 +206,7 @@ public abstract class WeaponProjectile : MonoBehaviour
             stuckLocalPos = into.InverseTransformPoint(transform.position);
             stuckLocalRot = Quaternion.Inverse(into.rotation) * transform.rotation;
         }
+        SendPlaceIfClient(into);
     }
 
     void DropToGround(Vector3 near)
@@ -215,11 +224,179 @@ public abstract class WeaponProjectile : MonoBehaviour
     }
 
     /// <summary>Picked up by the player (E): the item goes back to the inventory / hand.</summary>
-    public void PickUp()
+    /// <summary>
+    /// World request (ADR 0003, <see cref="RequestFeedback"/>): <paramref name="who"/> picks the projectile up.
+    /// World: the projectile (gone). Character: the arrow into the bag, or the spear back in the thrower's hands.
+    /// </summary>
+    public bool TryPickUp(PlayerIdentity who)
     {
-        if (!AtRest || !Recoverable) return;
+        if (who == null || !AtRest || !Recoverable || netSent) return false;
+        if (netCopy) return WorldRequests.Routes(who) && SendTake(who);   // a network client: the host's projectile
         Recoverable = false;
-        GiveBack();
+        GiveBack(who);
         Destroy(gameObject);
+        return true;
+    }
+
+    // ───────────────────────── Network (lot mp_requetes_2) ─────────────────────────
+    // A projectile at rest is world: anyone may pick it up. Its flight stays the shooter's (each machine flies its own);
+    // once a client's projectile comes to rest it is handed to the host (« projectile.place », kind, item, pose, the
+    // animal it is stuck in), the host's projectiles at rest are mirrored to the clients (NetWorldObjects), and a client
+    // picks one up by a request (« projectile.take »). Solo and host: nothing here runs.
+
+    const string PlaceRequest = "projectile.place", TakeRequest = "projectile.take";
+    const byte KindArrow = 0, KindSpear = 1;
+    /// <summary>A client hands over a projectile this far from his avatar at most (bow range) (m).</summary>
+    const float RemotePlaceReach = 150f;
+    /// <summary>A client picks up a projectile this close to his avatar at most (m).</summary>
+    const float RemoteTakeReach = 5f;
+    /// <summary>Seconds the client's own projectile stays after the host took it over (its copy comes meanwhile).</summary>
+    const float HandOverSeconds = 1f;
+
+    /// <summary>The item of the projectile (an arrow's kind of arrow); null for none.</summary>
+    protected virtual string NetItem { get => null; set { } }
+    /// <summary>Seconds a projectile handed over by a client lasts on the host's ground (0: until picked up).</summary>
+    protected virtual float NetLifeSeconds => 0f;
+
+    byte NetKind => this is ThrownSpear ? KindSpear : KindArrow;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void RegisterRequests()
+    {
+        WorldRequests.Register(PlaceRequest, HostPlace);
+        WorldRequests.Register(TakeRequest, HostTake);
+    }
+
+    static WeaponProjectile Make(byte kind, string item)
+    {
+        WeaponProjectile p = kind == KindSpear ? (WeaponProjectile)Create<ThrownSpear>("ThrownSpear") : Create<Arrow>("Arrow");
+        p.NetItem = item;
+        p.Flying = false;
+        p.Recoverable = true;
+        return p;
+    }
+
+    /// <summary>Client: its projectile came to rest (recoverable): the host's world gets it, its copy replaces this one.</summary>
+    void SendPlaceIfClient(Transform into)
+    {
+        if (netCopy || !NetWorldRequests.CanSend) return;
+        NetPuppetBody body = into != null ? into.GetComponentInParent<NetPuppetBody>() : null;
+        netSent = true;
+        Quaternion r = transform.rotation;
+        Vector3 p = transform.position;
+        var args = new RequestArgs().I(NetKind).I(body != null ? body.Id : 0).S(NetItem ?? "")
+            .F(p.x).F(p.y).F(p.z).F(r.x).F(r.y).F(r.z).F(r.w);
+        WorldRequests.Send(PlaceRequest, args, reply =>
+        {
+            if (this == null) return;
+            if (reply.Ok) Destroy(gameObject, HandOverSeconds);
+            else netSent = false;   // refused or lost: it stays this machine's own, as before
+        });
+    }
+
+    /// <summary>Host: args (kind, creature network id or 0; item; position x, y, z, rotation x, y, z, w).</summary>
+    static void HostPlace(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        var pos = new Vector3(args.Float(0), args.Float(1), args.Float(2));
+        var rot = new Quaternion(args.Float(3), args.Float(4), args.Float(5), args.Float(6));
+        if (!actor.Within(pos, RemotePlaceReach)) { reply.Refuse(null); return; }
+        WeaponProjectile p = Make((byte)args.Int(0), args.Str(0));
+        p.transform.SetPositionAndRotation(pos, rot.normalized);
+        CreatureBrain brain = args.Int(1) != 0 ? NetPuppets.HostKeyOf((ushort)args.Int(1)) as CreatureBrain : null;
+        if (brain != null)
+        {
+            p.stuckTo = brain.transform;
+            p.wasStuckToSomething = true;
+            p.stuckLocalPos = brain.transform.InverseTransformPoint(pos);
+            p.stuckLocalRot = Quaternion.Inverse(brain.transform.rotation) * p.transform.rotation;
+        }
+        if (p.NetLifeSeconds > 0f) Destroy(p.gameObject, p.NetLifeSeconds);
+        reply.Done();
+        NetWorldObjects.MarkDirty();
+    }
+
+    bool SendTake(PlayerIdentity who)
+    {
+        if (takePending) return false;
+        takePending = true;
+        WorldRequests.Send(TakeRequest, new RequestArgs().I((int)netId), reply =>
+        {
+            if (this != null) takePending = false;
+            if (reply.Ok)
+            {
+                if (this != null)
+                {
+                    Recoverable = false;
+                    GiveBack(who);   // this machine's player: the arrow in his bag, the spear in his hands, his toast
+                    Destroy(gameObject);
+                }
+                else if (reply.Result.Int(0) == KindArrow && who != null && who.Inventory != null)
+                    who.Inventory.AddItem(string.IsNullOrEmpty(reply.Result.Str(0)) ? WeaponCatalog.Arrow : reply.Result.Str(0), 1, "");
+            }
+            WorldRequests.Show(reply);
+        });
+        return true;
+    }
+
+    /// <summary>Host: args (network id). Result: kind; item.</summary>
+    static void HostTake(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        uint id = (uint)args.Int(0);
+        WeaponProjectile p = active.Find(x => x != null && x.netId == id && x.AtRest && x.Recoverable);
+        if (p == null) { reply.Refuse("Quelqu'un l'a déjà ramassé.", NotificationType.Info); return; }
+        if (!actor.Within(p.transform.position, RemoteTakeReach)) { reply.Refuse(null); return; }
+        p.Recoverable = false;
+        reply.Result.I(p.NetKind).S(p.NetItem ?? "");
+        Destroy(p.gameObject);
+        reply.Done();
+        NetWorldObjects.MarkDirty();
+    }
+
+    /// <summary>One projectile at rest in the host's world.</summary>
+    [System.Serializable]
+    public class NetEntry
+    {
+        public uint id;
+        public byte kind;
+        public string item;
+        public Vector3 position;
+        public Quaternion rotation;
+    }
+
+    /// <summary>Host: every projectile at rest that may be picked up (ids given on first sight).</summary>
+    internal static List<NetEntry> NetCapture()
+    {
+        var list = new List<NetEntry>();
+        foreach (WeaponProjectile p in active)
+        {
+            if (p == null || p.netCopy || !p.AtRest || !p.Recoverable) continue;
+            if (p.netId == 0) p.netId = nextNetId++;
+            list.Add(new NetEntry { id = p.netId, kind = p.NetKind, item = p.NetItem ?? "", position = p.transform.position, rotation = p.transform.rotation });
+        }
+        return list;
+    }
+
+    /// <summary>Client: the host's projectiles at rest, as copies (kept by id); this machine's own in flight stay.</summary>
+    internal static void NetApply(List<NetEntry> list)
+    {
+        var byId = new Dictionary<uint, WeaponProjectile>();
+        foreach (WeaponProjectile p in active) if (p != null && p.netCopy) byId[p.netId] = p;
+        var seen = new HashSet<uint>();
+        if (list != null)
+            foreach (NetEntry e in list)
+            {
+                if (e == null) continue;
+                seen.Add(e.id);
+                if (!byId.TryGetValue(e.id, out WeaponProjectile p))
+                {
+                    p = Make(e.kind, e.item);
+                    p.netId = e.id;
+                    p.netCopy = true;
+                }
+                p.transform.SetPositionAndRotation(e.position, e.rotation);
+            }
+        foreach (KeyValuePair<uint, WeaponProjectile> kv in byId)
+            if (!seen.Contains(kv.Key) && kv.Value != null) Destroy(kv.Value.gameObject);
     }
 }
+

@@ -9,8 +9,9 @@ using UnityEngine;
 ///
 /// Les morsures passent desormais par PlayerVitals (points de vie) ; la mort
 /// (PlayerDeathFlow) se sert de TeleportTo et Protect.
-/// Se cree tout seul au premier appel (rien a placer dans la scene) ; on peut
-/// aussi le poser sur un GameObject de la scene pour regler les durees.
+/// Added to the player on first use (nothing to place in the scene): the state (respawning, grace) is that
+/// player's own (ADR 0003, step 0.3b). Access: <see cref="IsProtectedFor"/>, <see cref="Protect"/>,
+/// <see cref="TryCatchPlayer"/>, given the player concerned.
 /// </summary>
 public class PlayerRespawn : MonoBehaviour
 {
@@ -25,11 +26,6 @@ public class PlayerRespawn : MonoBehaviour
     [Tooltip("Message affiche apres la reapparition (vide = aucun).")]
     [SerializeField] string respawnMessage = "Croqué ! Retour au point de départ.";
 
-    static PlayerRespawn instance;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { instance = null; }
-
     bool isRespawning;
     float invulnerableUntil;
 
@@ -37,18 +33,13 @@ public class PlayerRespawn : MonoBehaviour
     /// Vrai pendant un respawn et la periode d'invulnerabilite qui suit : le
     /// joueur ne peut pas etre attrape.
     /// </summary>
-    public static bool IsProtected =>
-        instance != null && (instance.isRespawning || Time.time < instance.invulnerableUntil);
+    public bool IsProtected => isRespawning || Time.time < invulnerableUntil;
 
-    void Awake()
+    /// <summary>True when the player <paramref name="who"/> belongs to is protected (respawning, grace).</summary>
+    public static bool IsProtectedFor(Component who)
     {
-        if (instance != null && instance != this) { Destroy(this); return; }
-        instance = this;
-    }
-
-    void OnDestroy()
-    {
-        if (instance == this) instance = null;
+        PlayerRespawn r = PlayerIdentity.RespawnOf(who);
+        return r != null && r.IsProtected;
     }
 
     // ===== API =====
@@ -57,14 +48,15 @@ public class PlayerRespawn : MonoBehaviour
     /// Le joueur se fait attraper. Renvoie faux si c'est impossible (deja en
     /// cours de respawn, invulnerable, pas de joueur).
     /// </summary>
+    /// <param name="who">The player caught (or one of its components).</param>
     /// <param name="cause">Texte pour les logs (ex. nom de la creature).</param>
-    public static bool TryCatchPlayer(string cause)
+    public static bool TryCatchPlayer(Component who, string cause)
     {
-        if (IsProtected) return false;
-        var player = Object.FindFirstObjectByType<PlayerControllerCC>();
-        if (player == null) return false;
+        PlayerControllerCC player = who != null ? who.GetComponentInParent<PlayerControllerCC>() : null;
+        if (player == null || IsProtectedFor(player)) return false;
 
-        PlayerRespawn service = GetOrCreate();
+        PlayerRespawn service = GetOrCreate(player);
+        if (service == null) return false;
         service.isRespawning = true; // protege des la morsure (avant la 1re frame de la coroutine)
         service.StartCoroutine(service.RespawnRoutine(player, cause));
         return true;
@@ -99,6 +91,9 @@ public class PlayerRespawn : MonoBehaviour
         if (controller != null) controller.enabled = false;
 
         player.transform.SetPositionAndRotation(position, rotation);
+        // The fall speed gathered before the teleport must not carry the player straight back down.
+        var pcc = player.GetComponent<PlayerControllerCC>();
+        if (pcc != null) pcc.ResetFall();
 
         var body = player.GetComponent<Rigidbody>();
         if (body != null && !body.isKinematic)
@@ -114,18 +109,22 @@ public class PlayerRespawn : MonoBehaviour
     }
 
     /// <summary>Quelques secondes d'invulnerabilite (apres une reapparition) : les creatures ignorent le joueur.</summary>
-    public static void Protect(float seconds)
+    public static void Protect(Component who, float seconds)
     {
-        PlayerRespawn service = GetOrCreate();
+        PlayerRespawn service = GetOrCreate(who);
+        if (service == null) return;
         service.invulnerableUntil = Mathf.Max(service.invulnerableUntil, Time.time + seconds);
     }
 
     // ===== Interne =====
 
-    static PlayerRespawn GetOrCreate()
+    /// <summary>The service of the player <paramref name="who"/> belongs to, added to it if needed; null off a player.</summary>
+    static PlayerRespawn GetOrCreate(Component who)
     {
-        if (instance == null) new GameObject("PlayerRespawn").AddComponent<PlayerRespawn>();
-        return instance;
+        PlayerIdentity id = PlayerIdentity.Of(who);
+        if (id == null) return null;
+        PlayerRespawn r = id.Respawn;
+        return r != null ? r : id.gameObject.AddComponent<PlayerRespawn>();
     }
 
     IEnumerator RespawnRoutine(PlayerControllerCC player, string cause)

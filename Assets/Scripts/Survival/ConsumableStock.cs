@@ -54,7 +54,7 @@ public static class ConsumableStock
         }
         if (sellers.Count == 0) return;
 
-        PlayerControllerCC player = Object.FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC player = PlayerRegistry.Local;
         Vector3 origin = player != null ? player.transform.position : Vector3.zero;
         sellers.Sort((a, b) => (a.Key.transform.position - origin).sqrMagnitude.CompareTo((b.Key.transform.position - origin).sqrMagnitude));
 

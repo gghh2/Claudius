@@ -11,7 +11,7 @@ public class FishStocksSaveData
     public float gameMinute;
     public List<string> keys = new List<string>();
     public List<float> counts = new List<float>();
-    /// <summary>The player's line lost its hook on a big fish: the next cast mounts a new one.</summary>
+    /// <summary>Old saves only: the player's line lost its hook. Now <see cref="EquipmentSaveData.hookLost"/> (per character).</summary>
     public bool hookLost;
 }
 
@@ -57,7 +57,6 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
     static float lastMinute = -1f;
     static bool ready;
     static FishStocks runner;
-    static bool hookLost;
     static bool showMap;
 
     // NPC fishers: today's catch per NPC (day log, Tab overlay) and the water of each hamlet.
@@ -73,7 +72,6 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
         Clear();
         runner = null;
         pending = null;
-        hookLost = false;
         showMap = false;
     }
 
@@ -100,7 +98,7 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (mode != LoadSceneMode.Single) return;
-        if (scene.name == SceneNames.MainMenu) { Clear(); pending = null; hookLost = false; return; }   // the next game starts full
+        if (scene.name == SceneNames.MainMenu) { Clear(); pending = null; return; }   // the next game starts full
         if (scene.name != SceneNames.Game) return;
         Clear();   // the waters are rebuilt for this scene; a pending load is applied then
         if (runner == null) runner = new GameObject("FishStocks").AddComponent<FishStocks>();
@@ -246,7 +244,7 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
             n += s.count * b;
             k += s.capacity * Mathf.Max(0.0001f, spear ? s.species.spearBias : s.species.lineBias);
         }
-        return k > 0f ? Mathf.Clamp01(n / k) : 0f;
+        return k > 0f ? Mathf.Clamp01(n / k * WeatherSystem.FishingFactor(spear)) : 0f; // weather (SPEC_meteo §4.4)
     }
 
     /// <summary>Takes <paramref name="n"/> fish of a species (never below the floor). Returns what was taken.</summary>
@@ -262,8 +260,15 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
 
     // ───────────────────────── Player line state ─────────────────────────
 
-    /// <summary>The player's line lost its hook (a big fish broke it): one hook must be mounted before the next cast.</summary>
-    public static bool HookLost { get => hookLost; set => hookLost = value; }
+    /// <summary>
+    /// Transition only (ADR 0003 step 0.3b): the local player's line state, now <see cref="PlayerEquipment.HookLost"/>
+    /// (PlayerIdentity.EquipmentOf(who).HookLost). Do not use in new code.
+    /// </summary>
+    public static bool HookLost
+    {
+        get { PlayerEquipment e = PlayerRegistry.LocalEquipment; return e != null && e.HookLost; }
+        set { PlayerEquipment e = PlayerRegistry.LocalEquipment; if (e != null) e.HookLost = value; }
+    }
 
     // ───────────────────────── Pterosaurs ─────────────────────────
 
@@ -527,7 +532,7 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
         Advance();
         var sb = new StringBuilder();
         IReadOnlyList<FishWater> all = FishWaters.All;
-        sb.AppendLine($"{all.Count} plans d'eau (ligne cassée : {(hookLost ? "oui" : "non")}) :");
+        sb.AppendLine($"{all.Count} plans d'eau (ligne cassée : {(HookLost ? "oui" : "non")}) :");
         foreach (FishWater w in all)
         {
             sb.Append($"{w.id} ({(w.kind == FishWaterKind.River ? "rivière" : "lac")}, {w.area:0} m², prof. {w.maxDepth:0.0} m{(w.reeds ? ", roseaux" : "")}) {WaterRatio(w) * 100f:0} % : ");
@@ -564,7 +569,7 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
 
     public static FishStocksSaveData Capture()
     {
-        var data = new FishStocksSaveData { hookLost = hookLost };
+        var data = new FishStocksSaveData();   // the hook is the character's now (EquipmentSaveData.hookLost)
         if (!ready && pending != null) return pending;   // loaded but never used: keep it as it was
         Advance();
         data.gameMinute = lastMinute;
@@ -580,7 +585,12 @@ public class FishStocks : MonoBehaviour, ITimeSkipListener
     /// <summary>Replaces the stocks (load). Null (save older than the fishing): every water full.</summary>
     public static void Apply(FishStocksSaveData data)
     {
-        hookLost = data != null && data.hookLost;
+        // Old save: the hook lost was kept with the waters; it goes to the (solo) player's line, loaded just before.
+        if (data != null && data.hookLost)
+        {
+            if (PlayerRegistry.LocalEquipment != null) PlayerRegistry.LocalEquipment.HookLost = true;
+            data.hookLost = false;   // migrated: not written back with the waters
+        }
         if (!ready) { pending = data ?? new FishStocksSaveData(); return; }
         ApplyNow(data ?? new FishStocksSaveData());
     }

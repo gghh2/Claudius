@@ -47,7 +47,7 @@ public class EquipmentEffects : MonoBehaviour
 
     static void TryInstall()
     {
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player == null || player.GetComponent<EquipmentEffects>() != null) return;
         player.gameObject.AddComponent<EquipmentEffects>();
         if (player.GetComponent<Binoculars>() == null) player.gameObject.AddComponent<Binoculars>();
@@ -82,9 +82,9 @@ public class EquipmentEffects : MonoBehaviour
     void Update()
     {
         // Late subscription: PlayerEquipment and the torch prop may appear after us.
-        if (subscribedTo == null && PlayerEquipment.Instance != null)
+        if (subscribedTo == null && PlayerRegistry.LocalEquipment != null)
         {
-            subscribedTo = PlayerEquipment.Instance;
+            subscribedTo = PlayerRegistry.LocalEquipment;
             subscribedTo.OnEquipmentChanged += OnEquipmentChanged;
             ApplyAll();
         }
@@ -97,7 +97,7 @@ public class EquipmentEffects : MonoBehaviour
 
     void OnEquipmentChanged(string id) => ApplyAll();
 
-    static bool Owns(string id) => PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(id);
+    static bool Owns(string id) => PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Has(id);
 
     void ApplyAll()
     {

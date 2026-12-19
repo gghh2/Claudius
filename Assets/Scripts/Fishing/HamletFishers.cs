@@ -11,7 +11,8 @@ using UnityEngine;
 ///   - existing saves (no fisher anywhere before this lot): after a load, the same pass turns the
 ///     least needed resident of the pontoon hamlet into « Pêcheur » / « Pêcheuse », by the gender of
 ///     its role and description. Never the mentor, a quest giver (any quest of the journal), a
-///     shopkeeper, a travelling merchant, a metal worker, nor the trade the hamlet is named after
+///     shopkeeper, a travelling merchant, a metal worker, the keeper of a pen (<see cref="HamletPenKeepers"/>,
+///     which runs after this pass with the same rules), nor the trade the hamlet is named after
 ///     (the carpenter of « Maison du charpentier »). Order: no trade first, then a trade another
 ///     resident of the hamlet also has, then a trade someone else in the world has. If every
 ///     resident is needed, a newcomer fisher settles in the hamlet instead.
@@ -70,7 +71,15 @@ public static class HamletFishers
         float end = Time.realtimeSinceStartup + ReadyTimeout;
         while (!AllStarted() && Time.realtimeSinceStartup < end) yield return null;
         int changed = 0;
-        try { changed = EnsureAll(origin); }
+        try
+        {
+            changed = EnsureAll(origin);
+            changed += HamletPenKeepers.EnsureAll(origin);   // the hamlets with a pen get their keeper (same rules)
+            // village_fusion: the newcomers above start first (their beds claimed), then 5 to 8 residents per hamlet.
+            float settle = Time.realtimeSinceStartup + ReadyTimeout;
+            do yield return null; while (!AllStarted() && Time.realtimeSinceStartup < settle);
+            changed += HamletSettlers.EnsureAll(origin, updateDevCache);
+        }
         finally { busySince = -1f; }
         if (changed > 0 && updateDevCache) DevPopulationCache.Write();
     }
@@ -156,7 +165,7 @@ public static class HamletFishers
     }
 
     /// <summary>NPCs living in <paramref name="hamlet"/> (started, home known).</summary>
-    static List<NPC> ResidentsOf(NPCHamlet hamlet)
+    internal static List<NPC> ResidentsOf(NPCHamlet hamlet)
     {
         var list = new List<NPC>();
         foreach (NPCRoutine r in Object.FindObjectsByType<NPCRoutine>(FindObjectsSortMode.None))
@@ -172,7 +181,10 @@ public static class HamletFishers
     // ───────────────────────── Candidates ─────────────────────────
 
     /// <summary>The least needed resident (lowest tier, a known gender first, then by name); null if none may change.</summary>
-    static NPC PickCandidate(NPCHamlet hamlet, List<NPC> residents, out int tier)
+    static NPC PickCandidate(NPCHamlet hamlet, List<NPC> residents, out int tier) => PickCandidate(hamlet, residents, null, out tier);
+
+    /// <summary>Same, never one that <paramref name="skip"/> keeps (another trade pass: the pen keeper, HamletPenKeepers).</summary>
+    internal static NPC PickCandidate(NPCHamlet hamlet, List<NPC> residents, System.Predicate<NPC> skip, out int tier)
     {
         NPC[] everyone = Object.FindObjectsByType<NPC>(FindObjectsSortMode.None);
         NPC best = null;
@@ -180,6 +192,7 @@ public static class HamletFishers
         bool bestKnown = false;
         foreach (NPC n in residents)
         {
+            if (skip != null && skip(n)) continue;
             int t = Tier(n, hamlet, residents, everyone, out _);
             if (t < 0) continue;
             bool known = GenderOf(n) != 'n';
@@ -197,7 +210,7 @@ public static class HamletFishers
     /// -1: never changed (<paramref name="why"/>); 0: no trade; 1: a trade another resident of the
     /// hamlet also has; 2: a trade someone elsewhere has; -1 too for the only one of its trade.
     /// </summary>
-    static int Tier(NPC npc, NPCHamlet hamlet, List<NPC> residents, NPC[] everyone, out string why)
+    internal static int Tier(NPC npc, NPCHamlet hamlet, List<NPC> residents, NPC[] everyone, out string why)
     {
         string role = npc.npcRole ?? "";
         if (IsMentor(npc.npcName)) { why = "mentor"; return -1; }
@@ -207,6 +220,7 @@ public static class HamletFishers
         if (shop != null && shop.catalog != null && shop.catalog.Count > 0) { why = "tient boutique"; return -1; }
         if (CraftStations.IsMetalWorker(role)) { why = "travaille le métal"; return -1; }
         if (IsNamesake(role, hamlet)) { why = "métier qui nomme le hameau"; return -1; }
+        if (HamletPenKeepers.KeepsPen(npc, hamlet)) { why = "palefrenier de l'enclos"; return -1; }
         string key = TradeKey(role);
         if (key == null) { why = "sans métier"; return 0; }
         foreach (NPC other in residents)
@@ -218,7 +232,7 @@ public static class HamletFishers
         return -1;
     }
 
-    static string TierLabel(int tier)
+    internal static string TierLabel(int tier)
     {
         return tier == 0 ? "sans métier" : tier == 1 ? "métier partagé au hameau" : "métier partagé ailleurs";
     }
@@ -272,7 +286,7 @@ public static class HamletFishers
     // ───────────────────────── Change ─────────────────────────
 
     /// <summary>'f', 'm' or 'n' from the role and description, else from a known first name.</summary>
-    static char GenderOf(NPC npc)
+    internal static char GenderOf(NPC npc)
     {
         char g = NPCNames.GuessGender((npc.npcRole ?? "") + " " + (npc.npcDescription ?? ""));
         return g != 'n' ? g : NPCNames.GenderOfFirstName(npc.npcName);
@@ -294,13 +308,22 @@ public static class HamletFishers
         if (routine != null) routine.RefreshTrade();
     }
 
-    static NPC SpawnNewcomer(NPCHamlet hamlet)
+    static NPC SpawnNewcomer(NPCHamlet hamlet) => SpawnNewcomer(hamlet, FisherRole,
+        g => g == 'f'
+            ? "Pêcheuse arrivée depuis peu au hameau, elle tend ses lignes depuis le ponton matin et soir. Patiente et peu bavarde, elle connaît chaque coin poissonneux des environs."
+            : "Pêcheur arrivé depuis peu au hameau, il tend ses lignes depuis le ponton matin et soir. Patient et peu bavard, il connaît chaque coin poissonneux des environs.");
+
+    /// <summary>A newcomer of trade <paramref name="role"/> (by gender) settles in <paramref name="hamlet"/>; null if impossible.</summary>
+    internal static NPC SpawnNewcomer(NPCHamlet hamlet, System.Func<char, string> role, System.Func<char, string> description)
+        => SpawnNewcomer(hamlet, FreeHouse(hamlet), role, description);
+
+    /// <summary>Same, in <paramref name="house"/> (null: at the hamlet's fire, homeless) — HamletSettlers chooses the beds itself.</summary>
+    internal static NPC SpawnNewcomer(NPCHamlet hamlet, NPCHome house, System.Func<char, string> role, System.Func<char, string> description)
     {
         GameObject prefab = Resources.Load<GameObject>("NPC_Template");
         if (prefab == null) return null;
         char gender = Random.value < 0.5f ? 'f' : 'm';
         string name = NPCNames.NewColonistName(gender);
-        NPCHome house = FreeHouse(hamlet);
         Vector3 at = house != null ? house.Door : hamlet.GatheringPoint;
         GameObject go = Object.Instantiate(prefab, at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
         GameObject parent = GameObject.Find("NPC");
@@ -309,10 +332,8 @@ public static class HamletFishers
         NPC npc = go.GetComponent<NPC>();
         if (npc == null) { Object.Destroy(go); return null; }
         npc.npcName = name;
-        npc.npcRole = FisherRole(gender);
-        npc.npcDescription = gender == 'f'
-            ? "Pêcheuse arrivée depuis peu au hameau, elle tend ses lignes depuis le ponton matin et soir. Patiente et peu bavarde, elle connaît chaque coin poissonneux des environs."
-            : "Pêcheur arrivé depuis peu au hameau, il tend ses lignes depuis le ponton matin et soir. Patient et peu bavard, il connaît chaque coin poissonneux des environs.";
+        npc.npcRole = role(gender);
+        npc.npcDescription = description(gender);
         npc.npcColor = Color.HSVToRGB(Random.value, Random.Range(0.55f, 0.85f), Random.Range(0.75f, 1f));
         // Home and house set before Start, as for a loaded NPC: left to itself it would take the house
         // of the nearest settlement zone, which may be another hamlet.

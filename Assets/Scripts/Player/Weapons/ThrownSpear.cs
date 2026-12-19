@@ -7,7 +7,7 @@ using UnityEngine;
 /// </summary>
 public class ThrownSpear : WeaponProjectile
 {
-    public override string PickUpLabel { get { return "Ramasser la lance (E)"; } }
+    public override string PickUpLabel { get { return "Ramasser la lance (" + GameInput.Label(GameAction.Interact, "E") + ")"; } }
     protected override float Length { get { return 2.0f; } }
     protected override float Thickness { get { return 0.035f; } }
     protected override Color Tint { get { return new Color(0.47f, 0.35f, 0.22f); } }
@@ -26,9 +26,9 @@ public class ThrownSpear : WeaponProjectile
         Recoverable = true;
     }
 
-    protected override void GiveBack()
+    protected override void GiveBack(PlayerIdentity who)
     {
-        if (PlayerWeapon.Instance != null) PlayerWeapon.Instance.OnSpearRecovered();
-        if (NotificationManager.Instance != null) NotificationManager.Instance.ShowInfo("Lance récupérée.");
+        if (who.Weapon != null) who.Weapon.OnSpearRecovered();
+        RequestFeedback.Info(who, "Lance récupérée.");
     }
 }

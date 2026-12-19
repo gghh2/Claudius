@@ -55,7 +55,11 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
     public const float RespawnHealth = 50f;
     public const float RespawnNeeds = 40f;
 
-    public static PlayerVitals Instance { get; private set; }
+    // Own player's bag / equipment (ADR 0003: the state of THIS player, not of « the » player).
+    PlayerIdentity identity;
+    PlayerIdentity Identity => identity != null ? identity : (identity = PlayerIdentity.Of(this));
+    PlayerInventory OwnInventory => Identity != null ? Identity.Inventory : null;
+    PlayerEquipment OwnEquipment => Identity != null ? Identity.Equipment : null;
 
     /// <summary>Console « vitalspeed N »: needs run N times faster (tests). Not saved.</summary>
     public static float DebugRate = 1f;
@@ -100,11 +104,58 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
 
     // ===== Effects read by PlayerControllerCC (§2.1) =====
 
-    /// <summary>Exhausted (energy at 0): walking speed -30 %.</summary>
-    public float SpeedFactor { get { return !isDead && needs.energy <= 0.001f ? 0.7f : 1f; } }
+    /// <summary>Exhausted (energy at 0): walking speed -30 %; overloaded (F7 230645, <see cref="InventoryWeight"/>): -25 %;
+    /// a billet on the shoulder (PlayerLumber): -35 %.</summary>
+    public float SpeedFactor
+    {
+        get
+        {
+            float f = !isDead && needs.energy <= 0.001f ? 0.7f : 1f;
+            if (Shouldering) f *= LumberConfig.ShoulderSpeedFactor;
+            return Overloaded ? f * InventoryWeight.OverloadSpeedFactor : f;
+        }
+    }
 
-    /// <summary>Exhausted (energy critical): no sprint.</summary>
-    public bool CanSprint { get { return !isDead && needs.energy >= Profile.criticalThreshold; } }
+    /// <summary>Exhausted (energy critical) or overloaded: no sprint.</summary>
+    public bool CanSprint { get { return !isDead && needs.energy >= Profile.criticalThreshold && !Overloaded && !Shouldering; } }
+
+    /// <summary>A billet on the shoulder (PlayerLumber, SPEC_bucheronnage §6): -35 % walk, no sprint, no jump.</summary>
+    public bool CanJump => !Shouldering;
+
+    PlayerLumber lumber;
+    bool Shouldering
+    {
+        get
+        {
+            if (lumber == null) lumber = GetComponent<PlayerLumber>();
+            return lumber != null && lumber.Carrying;
+        }
+    }
+
+    // ===== Load (F7 230645): from this player's bag and equipment, once a frame =====
+
+    int loadFrame = -1;
+    float loadRatio;
+
+    /// <summary>Carried weight over capacity (1 = full; over <see cref="InventoryWeight.BlockRatio"/>: nothing more taken).</summary>
+    public float LoadRatio
+    {
+        get
+        {
+            if (loadFrame != Time.frameCount)
+            {
+                loadFrame = Time.frameCount;
+                PlayerEquipment eq = OwnEquipment;
+                loadRatio = InventoryWeight.Carried(OwnInventory, eq, this) / Mathf.Max(0.01f, InventoryWeight.Capacity(eq));
+            }
+            return loadRatio;
+        }
+    }
+
+    public LoadLevel Load => InventoryWeight.LoadOf(LoadRatio);
+
+    /// <summary>Over 100 %: slower, no sprint, the needs drain as when exerting.</summary>
+    public bool Overloaded => !isDead && LoadRatio > 1f;
 
     /// <summary>A critical need: max stamina -25 %.</summary>
     public float MaxStaminaFactor
@@ -116,26 +167,57 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         }
     }
 
-    /// <summary>Thirsty: stamina regeneration -20 %.</summary>
-    public float StaminaRegenFactor { get { return needs.hydration < Profile.lowThreshold ? 0.8f : 1f; } }
+    /// <summary>Thirsty: stamina regeneration -20 %; overloaded: -50 % (the load wears the breath).</summary>
+    public float StaminaRegenFactor
+    {
+        get
+        {
+            float f = needs.hydration < Profile.lowThreshold ? 0.8f : 1f;
+            f *= WeatherStaminaFactor; // cold or heat (SPEC_meteo §4.1)
+            return Overloaded ? f * 0.5f : f;
+        }
+    }
+
+    PlayerWeatherExposure weatherExposure;
+    float WeatherStaminaFactor
+    {
+        get
+        {
+            if (weatherExposure == null) weatherExposure = GetComponent<PlayerWeatherExposure>();
+            return weatherExposure != null ? weatherExposure.StaminaRegenFactor : 1f;
+        }
+    }
+
+    /// <summary>
+    /// Extra drain from the weather (<see cref="PlayerWeatherExposure"/>: heat dries, cold tires), in points.
+    /// Same level crossings and toasts as the normal drain.
+    /// </summary>
+    public void ApplyWeatherDrain(float hydration, float energy)
+    {
+        if (isDead || (hydration <= 0f && energy <= 0f)) return;
+        NeedsState before = needs;
+        needs.hydration = Mathf.Max(0f, needs.hydration - Mathf.Max(0f, hydration));
+        needs.energy = Mathf.Max(0f, needs.energy - Mathf.Max(0f, energy));
+        ReportCrossings(before, needs);
+        RaiseChanged();
+    }
 
     // ===== Lifecycle =====
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { Instance = null; DebugRate = 1f; }
+    static void ResetStatics() { DebugRate = 1f; }
 
     void Awake()
     {
-        if (Instance != null && Instance != this) { Destroy(this); return; }
-        Instance = this;
         controller = GetComponent<PlayerControllerCC>();
+        // Chutes (BUG-20261218-110109) : le corps se blesse en tombant de haut.
+        if (GetComponent<PlayerFallDamage>() == null) gameObject.AddComponent<PlayerFallDamage>();
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
     void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
-        if (Instance == this) Instance = null;
     }
 
     void OnEnable() { TimeSkipBus.Register(this); }
@@ -152,10 +234,12 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         if (isDead) return;
         GameClock clock = GameClock.Instance;
         if (clock == null) return;
-        float minutes = clock.SimulationDeltaMinutes;
+        // Live: the needs keep their real-time pace (0.5 game min/s), not the clock's day/night speed.
+        float minutes = clock.NeedsDeltaMinutes;
         if (minutes <= 0f) return;
 
-        bool exerting = controller != null && (controller.IsSprinting() || controller.IsSwimming());
+        // Walking overloaded is an effort too (F7 230645): the needs drain as when sprinting.
+        bool exerting = controller != null && (controller.IsSprinting() || controller.IsSwimming() || Overloaded && controller.IsMoving());
         Advance(minutes / 60f * Mathf.Max(0f, DebugRate), exerting ? NeedsActivity.Exerting : NeedsActivity.Awake, SleepQuality.None);
     }
 
@@ -163,18 +247,28 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
 
     public int SkipOrder { get { return 50; } }
 
-    /// <summary>The skipped hours in one block: asleep (with the place's quality) or awake.</summary>
+    /// <summary>
+    /// The skipped hours in one block: asleep (with the place's quality) or awake.
+    /// A long skip never kills (BACKLOG « long saut de temps mortel »): Wait / Sleep are already cut where a need
+    /// would reach <see cref="SkipStopLevel"/> (TimeSkipDirector.AllowedHours); a Debug skip (console « skip »,
+    /// the +6 h of a respawn) is not cut, so it leaves the player at 1 HP at worst. Console « vitalspeed 0 » freezes
+    /// the needs through a skip too (a faster rate is not applied to a skip: the cut above does not know it).
+    /// </summary>
     public void OnTimeSkipped(TimeSkip skip)
     {
         if (isDead) return;
+        float hours = skip.Hours * Mathf.Clamp01(DebugRate);
         if (skip.Kind == TimeSkipKind.Sleep)
-            Advance(skip.Hours, NeedsActivity.Sleeping, TimeSkipDirector.CurrentSleepQuality);
+            Advance(hours, NeedsActivity.Sleeping, TimeSkipDirector.CurrentSleepQuality, false);
         else
-            Advance(skip.Hours, NeedsActivity.Awake, SleepQuality.None);
+            Advance(hours, NeedsActivity.Awake, SleepQuality.None, false);
     }
 
-    /// <summary>Needs, health regeneration and damage over <paramref name="hours"/> game hours.</summary>
-    void Advance(float hours, NeedsActivity activity, SleepQuality quality)
+    /// <summary>
+    /// Needs, health regeneration and damage over <paramref name="hours"/> game hours. <paramref name="canKill"/> false
+    /// (a time skip): the damage stops at 1 HP.
+    /// </summary>
+    void Advance(float hours, NeedsActivity activity, SleepQuality quality, bool canKill = true)
     {
         if (hours <= 0f) return;
         NeedsProfile p = Profile;
@@ -218,6 +312,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         }
 
         health = Mathf.Clamp(health + regen * hours + healed - damage, 0f, MaxHealth);
+        if (!canKill && health < 1f) health = 1f;   // a time skip never kills
         ReportCrossings(before, needs);
         if (damage > 0f && Damaged != null) Damaged(damage, cause);
         RaiseChanged();
@@ -282,7 +377,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
     /// </summary>
     public bool TakeBite(CreatureBrain biter)
     {
-        if (isDead || PlayerRespawn.IsProtected || Time.time < biteInvulnerableUntil) return false;
+        if (isDead || PlayerRespawn.IsProtectedFor(this) || Time.time < biteInvulnerableUntil) return false;
         biteInvulnerableUntil = Time.time + BiteInvulnerability;
         float damage = BiteDamage(CreatureSpecies.Identify(biter));
         if (biter != null) Knockback(biter.transform.position);
@@ -301,8 +396,10 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
             case CreatureSpeciesId.Bear: return 40f;
             case CreatureSpeciesId.TRex: return 90f;
             case CreatureSpeciesId.Protoceratops: return 10f;   // beak, herd stance
-            case CreatureSpeciesId.Triceratops: return 45f;     // horns, charge
-            case CreatureSpeciesId.Ankylosaurus: return 55f;    // tail club
+            // Defence blows (BACKLOG 2026-12-15, to judge in game): a herbivore warns, it does not hunt;
+            // 4 horn blows / 3 club blows from full health, time to back off between two.
+            case CreatureSpeciesId.Triceratops: return 30f;     // horns, charge
+            case CreatureSpeciesId.Ankylosaurus: return 35f;    // tail club
             default: return 20f;
         }
     }
@@ -366,7 +463,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         if (isDead) return false;
         ConsumableDefinition d = ConsumableCatalog.Resolve(itemId);   // AI shop food too (BUG-20261214-195259)
         if (d == null || d.isService) return false;
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = OwnInventory;
         if (inv == null || !inv.RemoveItem(itemId, 1, "")) return false;
 
         NeedsState s = needs;
@@ -404,7 +501,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
 
     // ===== Flask (equipment « gourde ») =====
 
-    public bool HasFlask { get { return PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(EquipmentCatalog.Flask); } }
+    public bool HasFlask { get { PlayerEquipment eq = OwnEquipment; return eq != null && eq.Has(EquipmentCatalog.Flask); } }
 
     public bool SipFlask()
     {
@@ -472,6 +569,19 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         RaiseChanged();
     }
 
+    /// <summary>
+    /// Lifted by a teammate while down (multiplayer, <see cref="PlayerDowned"/>): back up with <paramref name="hp"/> health,
+    /// needs and bag as they were.
+    /// </summary>
+    public void ReviveDowned(float hp)
+    {
+        if (!isDead) return;
+        isDead = false;
+        health = Mathf.Clamp(hp, 1f, MaxHealth);
+        biteInvulnerableUntil = 0f;
+        RaiseChanged();
+    }
+
     /// <summary>Console: sets the needs (and health) directly.</summary>
     public void DebugSet(float satiety, float hydration, float energy, float hp)
     {
@@ -500,7 +610,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
             restYaw = restYaw,
             restQuality = (int)restQuality,
         };
-        PlayerCamp.WriteSave(d);
+        PlayerCamp.WriteSave(this, d);
         DeathBag.WriteSave(d);
         return d;
     }
@@ -522,7 +632,7 @@ public class PlayerVitals : MonoBehaviour, ITimeSkipListener
         restYaw = d.restYaw;
         restQuality = (SleepQuality)d.restQuality;
         biteInvulnerableUntil = 0f;
-        PlayerCamp.ReadSave(d);
+        PlayerCamp.ReadSave(this, d);
         DeathBag.ReadSave(d);
         PlayerDeathFlow.Abort();
         RaiseChanged();

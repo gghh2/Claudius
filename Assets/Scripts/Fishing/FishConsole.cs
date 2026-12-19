@@ -28,8 +28,10 @@ public static class FishConsole
             case "pecheurs":
             case "pecheur": return HamletFishers.Describe(a.Length > 1 && a[1] == "applique");
             case "hamecon":
-                if (a.Length > 1 && a[1] == "perdu") FishStocks.HookLost = true;
-                return FishStocks.HookLost ? "La ligne a perdu son hameçon (le prochain lancer en monte un, s'il y en a)." : "La ligne a son hameçon.";
+                PlayerEquipment line = PlayerRegistry.LocalEquipment;
+                if (line == null) return "Aucun joueur.";
+                if (a.Length > 1 && a[1] == "perdu") line.HookLost = true;
+                return line.HookLost ? "La ligne a perdu son hameçon (le prochain lancer en monte un, s'il y en a)." : "La ligne a son hameçon.";
             default:
                 return "Usage : peche [list] | set <eau|tous> <pct> | donne <espece|tout> [n] | ici | carte | hamecon [perdu] | pecheurs [applique]";
         }
@@ -47,7 +49,7 @@ public static class FishConsole
     {
         if (a.Length < 2) return "Usage : peche donne <espece|tout> [n]. Espèces : " + Ids();
         int count = a.Length > 2 && int.TryParse(a[2], out int c) ? System.Math.Max(1, c) : 1;
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = PlayerRegistry.LocalInventory;
         if (inv == null) return "Pas d'inventaire.";
         var given = new List<string>();
         foreach (FishSpecies s in FishCatalog.Species)
@@ -61,7 +63,7 @@ public static class FishConsole
 
     static string Here()
     {
-        PlayerControllerCC p = UnityEngine.Object.FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC p = PlayerRegistry.Local;
         if (p == null) return "Pas de joueur.";
         FishWater w = FishWaters.Nearest(p.transform.position, 60f, out float d);
         if (w == null) return "Aucun plan d'eau à moins de 60 m.";

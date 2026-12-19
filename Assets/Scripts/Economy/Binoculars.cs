@@ -38,11 +38,11 @@ public class Binoculars : MonoBehaviour
         if (cam == null) { cam = Camera.main; follow = cam != null ? cam.GetComponent<CameraFollow>() : null; }
         if (cam == null || cam.orthographic) return;
 
-        bool owned = PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(EquipmentCatalog.Binoculars);
+        bool owned = PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Has(EquipmentCatalog.Binoculars);
         bool blocked = (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsBlockingGameplay())
                        || UIInputUtils.IsTypingInInputField()
                        || (ShopUI.Instance != null && ShopUI.Instance.IsOpen);
-        bool want = owned && !blocked && (Input.GetKey(holdKey) || FaunaObservationTracker.SimulatedHold);
+        bool want = owned && !blocked && (GameInput.Held(GameAction.Observe, holdKey) || FaunaObservationTracker.SimulatedHold);
 
         if (blocked && baseFov > 0f)
         {

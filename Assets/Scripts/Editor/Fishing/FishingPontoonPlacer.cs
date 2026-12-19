@@ -52,7 +52,7 @@ public static class FishingPontoonPlacer
         public float deckHalfLength, deckHalfWidth;
     }
 
-    [MenuItem("Tools/Claudius/World/Fishing pontoon - Place", priority = 49)]
+    [MenuItem("Tools/Claudius/World/Hameaux/Ponton de pêche - placer", priority = 182)]
     public static void Place()
     {
         if (EditorApplication.isPlaying) { Debug.LogWarning("[Fish] Pas en Play."); return; }
@@ -149,6 +149,60 @@ public static class FishingPontoonPlacer
     }
 
     /// <summary>Position of the pontoon placed by a previous run, if any.</summary>
+    /// <summary>
+    /// BACKLOG 1334 : les autres pontons (celui du poste de garde, en (267, -0.5, -42)) n'avaient pas de
+    /// <see cref="PontoonWalkway"/> : un PNJ qui y apparaît ou y va escaladerait le bord du pont. Ajoute un
+    /// walkway (même calcul que <see cref="Fill"/>) à chaque instance de Poste_Pontoon qui n'en a pas, hors
+    /// ponton de pêche. Relançable (une instance déjà équipée est recalculée). Copie de la scène avant toute
+    /// modification dans Library/ClaudiusDev/SceneBackups/ ; la scène est marquée modifiée, non sauvée.
+    /// </summary>
+    [MenuItem("Tools/Claudius/World/Hameaux/Ponton du poste de garde - passerelle", priority = 184)]
+    public static void AddWalkwaysToOtherPontoons()
+    {
+        if (EditorApplication.isPlaying) { Debug.LogWarning("[Fish] Pas en Play."); return; }
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+        if (prefab == null || !ReadModel(prefab, out Model model)) { Debug.LogError("[Fish] Prefab absent : " + PrefabPath); return; }
+        NavMeshDirtyZones.MarkHamlets("passerelles de ponton");
+        float water = WaterLevel.IsAvailable ? WaterLevel.Height : WorldReliefMenu.FindWaterLevel();
+
+        var targets = new List<GameObject>();
+        foreach (GameObject g in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+        {
+            if (!g.name.StartsWith("Poste_Pontoon") || PrefabUtility.GetOutermostPrefabInstanceRoot(g) != g) continue;
+            Transform parent = g.transform.parent;
+            if (parent != null && parent.name == RootName) continue;   // the fishing pontoon has its own walkway on its root
+            targets.Add(g);
+        }
+        if (targets.Count == 0) { Debug.Log("[Fish] Aucun autre ponton Poste_Pontoon dans la scène."); return; }
+
+        var scene = targets[0].scene;
+        if (!string.IsNullOrEmpty(scene.path))
+        {
+            string dir = System.IO.Path.Combine("Library", "ClaudiusDev", "SceneBackups");
+            System.IO.Directory.CreateDirectory(dir);
+            string backup = System.IO.Path.Combine(dir, System.IO.Path.GetFileNameWithoutExtension(scene.path) + "_" +
+                                                  System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_before_walkway.unity");
+            System.IO.File.Copy(scene.path, backup, true);
+            Debug.Log("[Fish] Copie de la scène (état sur disque) : " + backup);
+        }
+
+        Physics.SyncTransforms();
+        foreach (GameObject g in targets)
+        {
+            Transform t = g.transform;
+            Vector3 axis = t.right;
+            axis.y = 0f;
+            Quaternion rot = Quaternion.FromToRotation(Vector3.right, axis.normalized);
+            PontoonWalkway walk = g.GetComponent<PontoonWalkway>();
+            if (walk == null) walk = g.AddComponent<PontoonWalkway>();
+            Fill(walk, model, t.position, rot, water);
+            EditorUtility.SetDirty(walk);
+            Debug.Log($"[Fish] Walkway sur « {g.name} » en {t.position} : entrée {walk.bankEntry}, pied de rampe {walk.rampFoot}, " +
+                      $"haut de rampe {walk.rampTop}, pont {walk.deckCenter}.");
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+    }
+
     static Vector3? PreviousPosition()
     {
         foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -157,9 +211,10 @@ public static class FishingPontoonPlacer
         return null;
     }
 
-    [MenuItem("Tools/Claudius/World/Fishing pontoon - Clear", priority = 50)]
+    [MenuItem("Tools/Claudius/World/Hameaux/Ponton de pêche - retirer", priority = 183)]
     public static void Clear()
     {
+        NavMeshDirtyZones.MarkHamlets("pontons de pêche");
         foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (go != null && go.transform.parent == null && go.name == RootName) Object.DestroyImmediate(go);
     }

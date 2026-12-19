@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b114e219253cc4468f8ee68f26d5352, type: 3}
+  m_Name: WeatherAudioProfile
+  m_EditorClassIdentifier: Assembly-CSharp::WeatherAudioProfile
+  rainLight: {fileID: 0}
+  rainHeavy: {fileID: 0}
+  rainOnRoof: {fileID: 0}
+  windModerate: {fileID: 8300000, guid: cbaf11980da60b74c87bf35b79d25560, type: 3}
+  windStrong: {fileID: 8300000, guid: affcb29aff5768a498a23154946ea8b4, type: 3}
+  stormGusts: {fileID: 8300000, guid: 36270d6e9a263cd4389ec687b1e36af2, type: 3}
+  thunderFar:
+  - {fileID: 8300000, guid: 8332979f377dee84d8188e2ab7311eb9, type: 3}
+  - {fileID: 8300000, guid: 9ec9653df0e82494e8000f06245d8ae0, type: 3}
+  - {fileID: 8300000, guid: fc61e291c14eaba48ac66be22596f5aa, type: 3}
+  - {fileID: 8300000, guid: 74dcf11f225fad447a138c87655d79f4, type: 3}
+  thunderNear: []
+  masterVolume: 0.8
+  rainVolume: 0.8
+  windVolume: 0.6
+  thunderVolume: 0.9
+  roofCutoff: 1100

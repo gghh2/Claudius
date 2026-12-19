@@ -1,0 +1,6 @@
+Sons météo de Claudius (Assets/Sounds/Weather), importés le 2026-12-16 depuis DyingStar (projet de l'utilisateur) :
+- wind_strong_001.ogg   <- DyingStar-game/assets/_universe/audio/ambience/wind_strong_001.ogg
+                           Freesound, Nox_Sound, https://freesound.org/s/591664/ , CC0
+- storm_wind_loop_01.ogg <- .../audio/sfx/environment/weather/dust-wall-inside-loop-1.ogg (WarpZone, sans licence tierce)
+- thunder_far_1..4.ogg   <- .../audio/sfx/environment/weather/dust-lightning-far-1..4.ogg (WarpZone, sans licence tierce)
+Ailleurs : vent modéré = Assets/Sounds/FX/wind-blowing-sfx-12809.mp3 (déjà dans le projet).

@@ -53,17 +53,14 @@ namespace DynamicAssets.Generation.API
                 if (GlobalDebugManager.IsDebugEnabled(DebugSystem.DynamicAssets))
                     Debug.Log("🔌 CSMGenerator initialisé (Phase 2B.2)");
                 
-                // Test automatique de connexion si config valide
-                if (config.IsValid())
+                // Connection test only when the real API is used and a key exists: the « /health » endpoint is
+                // hypothetical and its failure used to log red errors at every game start (lot cle_hote).
+                if (useRealAPI && config.IsValid())
                 {
                     StartCoroutine(TestConnectionCoroutine());
                 }
-                else
-                {
-                    Debug.LogWarning("⚠️ Configuration CSM invalide - test de connexion ignoré");
-                }
             }
-            else
+            else if (GlobalDebugManager.IsDebugEnabled(DebugSystem.DynamicAssets))
             {
                 Debug.LogWarning("⚠️ Aucune configuration CSM assignée");
             }
@@ -107,9 +104,10 @@ namespace DynamicAssets.Generation.API
                 request.downloadHandler = new DownloadHandlerBuffer();
                 
                 // Headers d'authentification
-                if (!string.IsNullOrEmpty(config.apiKey))
+                string key = config.EffectiveApiKey;
+                if (!string.IsNullOrEmpty(key))
                 {
-                    request.SetRequestHeader("Authorization", $"Bearer {config.apiKey}");
+                    request.SetRequestHeader("Authorization", $"Bearer {key}");
                 }
                 request.SetRequestHeader("Content-Type", "application/json");
                 request.SetRequestHeader("User-Agent", "Unity-DynamicAssets/1.0");
@@ -191,11 +189,11 @@ namespace DynamicAssets.Generation.API
                     break;
             }
             
-            Debug.LogError($"❌ Test connexion CSM échoué: {errorMessage}");
+            Debug.LogWarning($"⚠️ Test connexion CSM échoué: {errorMessage}");
             
             if (config.debugMode && !string.IsNullOrEmpty(request.downloadHandler?.text))
             {
-                Debug.LogError($"📄 Détails erreur: {request.downloadHandler.text}");
+                Debug.LogWarning($"📄 Détails erreur: {request.downloadHandler.text}");
             }
         }
         
@@ -212,7 +210,7 @@ namespace DynamicAssets.Generation.API
             
             if (!config.IsValid())
             {
-                Debug.LogError("❌ Configuration CSM invalide");
+                Debug.LogWarning("⚠️ Génération CSM indisponible (pas de clé ou configuration invalide)");
                 return CSMResponse.CreateErrorResponse("Configuration invalide");
             }
             
@@ -227,7 +225,7 @@ namespace DynamicAssets.Generation.API
             
             try
             {
-                if (useRealAPI && !string.IsNullOrEmpty(config.apiKey))
+                if (useRealAPI && !string.IsNullOrEmpty(config.EffectiveApiKey))
                 {
                     // VRAIE GÉNÉRATION via API
                     return await GenerateRealModel(prompt, objectName);
@@ -304,7 +302,7 @@ namespace DynamicAssets.Generation.API
                 
                 // Headers pour CSM
                 request.SetRequestHeader("Content-Type", "application/json");
-                request.SetRequestHeader("Authorization", $"Bearer {config.apiKey}");
+                request.SetRequestHeader("Authorization", $"Bearer {config.EffectiveApiKey}");
                 request.SetRequestHeader("User-Agent", "Unity-DynamicAssets/1.0");
                 
                 // Timeout de génération

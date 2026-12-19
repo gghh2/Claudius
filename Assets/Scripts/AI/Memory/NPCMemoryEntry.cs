@@ -35,4 +35,7 @@ public class NPCMemoryEntry
 
     public int encounters;
     public float lastSeenGameMinutes = -1f;
+
+    /// <summary>Talks of the current game day, one line per interlocutor (NPCGreetingRules). Empty in older saves.</summary>
+    public List<NPCDailyTalk> dailyTalks = new List<NPCDailyTalk>();
 }

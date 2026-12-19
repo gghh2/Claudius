@@ -10,8 +10,15 @@ namespace DynamicAssets.Generation.Config
     public class CSMConfig : ScriptableObject
     {
         [Header("API Authentication")]
-        [Tooltip("Clé API CSM - À obtenir sur le site de CSM")]
+        [Tooltip("ÉDITEUR SEULEMENT, laisser VIDE : une clé saisie ici partirait dans le build. Les clés passent par ApiKeyStore " +
+                 "(APIConfig.cs / EditorPrefs dans l'éditeur, Options en jeu). Tools/Claudius/Build/Retirer les clés des assets la vide.")]
         public string apiKey = "";
+
+        // Lot cle_hote: the key actually used. Player's key (ApiKeyStore), else in the editor only the developer's
+        // keys and this serialized field. In a build, no key → asset generation stays off, without errors.
+        public string EffectiveApiKey => ApiKeyStore.Get(ApiKeyStore.Service.Meshy, apiKey, out _);
+
+        static bool missingKeyLogged;
         
         [Tooltip("URL de l'API CSM")]
         public string apiUrl = "https://api.csm.ai/generate"; // URL hypothétique
@@ -87,9 +94,14 @@ namespace DynamicAssets.Generation.Config
         /// </summary>
         public bool IsValid()
         {
-            if (string.IsNullOrEmpty(apiKey))
+            if (string.IsNullOrEmpty(EffectiveApiKey))
             {
-                Debug.LogWarning("❌ Clé API CSM manquante");
+                // No key (always the case in a distributed build): generation off, said once (lot cle_hote).
+                if (!missingKeyLogged)
+                {
+                    missingKeyLogged = true;
+                    Debug.Log("[DynamicAssets] Pas de clé Meshy/CSM : génération d'assets désactivée.");
+                }
                 return false;
             }
             
@@ -134,7 +146,7 @@ namespace DynamicAssets.Generation.Config
         public void ShowConfigSummary()
         {
             Debug.Log($@"📋 CONFIGURATION CSM
-API Key: {(string.IsNullOrEmpty(apiKey) ? "❌ Non configurée" : "✅ Configurée")}
+API Key: {(string.IsNullOrEmpty(EffectiveApiKey) ? "❌ Non configurée" : "✅ Configurée")}
 API URL: {apiUrl}
 Style: {defaultStyle}
 Triangles Max: {maxTriangles}

@@ -132,7 +132,8 @@ public static class DevPopulationCache
             version = FormatVersion,
             createdAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
             sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
-            npcData = SaveGameManager.CaptureNPCSaveData(),
+            // The guided-start mentor belongs to one new game, never to the reused world.
+            npcData = SaveGameManager.CaptureNPCSaveData().FindAll(n => n.npcName != GuidedStartSteps.MentorName && !string.IsNullOrEmpty(n.npcName)),
             merchantData = TravellingMerchantManager.CaptureSaveData(),
             catalogAsked = ShopCatalogGenerator.AskedNpcNames()
         };

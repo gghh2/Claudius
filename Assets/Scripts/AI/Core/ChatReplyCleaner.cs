@@ -26,11 +26,17 @@ public static class ChatReplyCleaner
     // The narration must look like an action by the NPC (1st or 3rd person).
     static readonly Regex NarrationStart = new Regex(@"^(?:je|j['’]|il|elle)\b", RegexOptions.IgnoreCase);
 
+    // Speaker label the model wrote itself: « Joueur : … », « **Ewan :** … » (qwen2.5:7b, banc du 19 déc.).
+    static readonly Regex GenericSpeaker = new Regex(@"^\**\s*(?:Le joueur|Joueur|Player|PNJ|NPC)\s*\**\s*:\s*\**\s*", RegexOptions.IgnoreCase);
+
     /// <summary>Returns the spoken line only; the input unchanged when the pattern is unclear.</summary>
-    public static string Clean(string reply)
+    public static string Clean(string reply) => Clean(reply, null);
+
+    /// <summary>Same, also removing a leading « name : » label for <paramref name="speakerName"/>.</summary>
+    public static string Clean(string reply, string speakerName)
     {
         if (string.IsNullOrWhiteSpace(reply)) return reply;
-        string s = reply.Trim();
+        string s = StripSpeakerLabel(reply.Trim(), speakerName);
 
         Match action = LeadingAction.Match(s);
         if (action.Success && s.Length - action.Length >= MinSpokenChars)
@@ -45,6 +51,19 @@ public static class ChatReplyCleaner
         if (quoted.Success && quoted.Groups["body"].Value.Trim().Length >= MinSpokenChars)
             return quoted.Groups["body"].Value.Trim();
 
+        return s;
+    }
+
+    static string StripSpeakerLabel(string s, string speakerName)
+    {
+        Match m = GenericSpeaker.Match(s);
+        if (!m.Success && !string.IsNullOrWhiteSpace(speakerName))
+        {
+            string full = Regex.Escape(speakerName.Trim());
+            string first = Regex.Escape(speakerName.Trim().Split(' ')[0]);
+            m = Regex.Match(s, @"^\**\s*(?:" + full + "|" + first + @")\s*\**\s*:\s*\**\s*", RegexOptions.IgnoreCase);
+        }
+        if (m.Success && s.Length - m.Length >= MinSpokenChars) return s.Substring(m.Length).TrimStart();
         return s;
     }
 }

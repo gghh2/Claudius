@@ -92,6 +92,9 @@ public class WorldNPCPopulator : MonoBehaviour
 
     IEnumerator PopulateAllZones()
     {
+        // Network client (lot mp_pnj): the host's population arrives through NetNpcSync; no AI, no dev cache here.
+        if (NetNpcSync.ClientReceivesPopulation) yield break;
+
         yield return new WaitForSecondsRealtime(startDelay);
 
         // A save being loaded has priority over generation and over the dev cache.
@@ -156,7 +159,7 @@ public class WorldNPCPopulator : MonoBehaviour
 
         // Trie par distance au joueur — les zones proches en premier (le joueur
         // les croisera avant que toutes les generations soient finies).
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         Vector3 playerPos = player != null ? player.transform.position : Vector3.zero;
         var ordered = zones.OrderBy(z => (z.transform.position - playerPos).sqrMagnitude).ToList();
 
@@ -250,6 +253,7 @@ public class WorldNPCPopulator : MonoBehaviour
                 "grenier -> intendant/meunier, habitations -> cultivateur/eleveur/chasseur, " +
                 "ruines -> fouilleur/archeologue, maison commune -> chef de la colonie/conseiller).\n" +
                 HamletFishers.PromptLine(zone) +
+                HamletPenKeepers.PromptLine(zone) +
                 "- " + NPCNames.ColonistNameGuidance(3) + " Parfois un surnom simple tire du metier " +
                 "ou du caractere. INVENTE, aucun personnage celebre.\n" +
                 "- Chaque nom doit etre DIFFERENT de ceux deja portes dans la colonie (liste fournie), " +

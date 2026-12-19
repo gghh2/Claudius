@@ -21,8 +21,15 @@ public static class NPCNames
         "Delmas", "Ferrand", "Aubry", "Castel", "Morel", "Vidal", "Lemoine", "Garnier",
         "Roussel", "Brunet", "Carrel", "Joubert", "Navarre", "Orsini", "Keller", "Novak",
         "Ibarra", "Lindqvist", "Okafor", "Tanaka", "Marsan", "Duval", "Moreau", "Fontaine",
-        "Barros", "Kowalski", "Haddad", "Petrov", "Sandoval", "Mbeki", "Larsen", "Achterberg"
+        "Barros", "Kowalski", "Haddad", "Petrov", "Sandoval", "Mbeki", "Larsen", "Achterberg",
+        "Nakamura", "Adeyemi", "Gudmundsson", "Rezaei", "Quispe", "Nguyen", "Szabo", "Mensah",
+        "Oyelaran", "Kaur", "Papadakis", "Aguirre", "Kealoha", "Beridze", "Batbayar", "Ferreira",
+        "Abboud", "Halvorsen", "Moreno", "Takeda", "Ochieng", "Dvorak", "Yilmaz", "Toivonen",
+        "Murphy", "MacLeod", "Bensaid", "Etxeberria", "Ramos", "Park", "Asante", "Reyes"
     };
+
+    /// <summary>A family name worn by this many NPCs already is not given again (BACKLOG 975: Dubois ×4).</summary>
+    public const int MaxSameFamily = 2;
 
     // Replacement first names for a repeated one, from many origins, by gender
     // (guessed from the NPC's role and description, see GuessGender).
@@ -75,9 +82,10 @@ public static class NPCNames
                "descendent de peuples de toute la Terre, melanges depuis le voyage : pour ces " +
                "fiches, inspire-toi d'origines " + string.Join(", ", picked.ToArray()) + " (une " +
                "origine differente par PNJ, prenom et nom peuvent venir de deux origines). Une " +
-               "legere touche exotique ou de colon du futur est bienvenue (orthographe simplifiee, " +
+               "legere variation d'orthographe est bienvenue (noms meles depuis des generations, orthographe simplifiee, " +
                "contraction), mais le nom reste facile a lire et a prononcer. Evite les noms " +
-               "francais ou quebecois les plus courants. Pas d'apostrophe dans le nom, pas " +
+               "francais ou quebecois les plus courants (Dubois, Tremblay, Gagnon, Martin, Bernard, " +
+               "Roy, Gaston...). Pas d'apostrophe dans le nom, pas " +
                "d'enchainement de sonorites Z/X/K, pas d'epithete grandiloquente.";
     }
 
@@ -160,9 +168,46 @@ public static class NPCNames
             }
             // Every replacement is taken (40+ NPCs): keep the repeated first name.
         }
+        name = SpreadFamilyName(name, taken);
         string unique = MakeUnique(name, taken);
         if (takenFirstNames != null) takenFirstNames.Add(FirstNameKey(unique));
         return unique;
+    }
+
+    /// <summary>
+    /// A family name already worn by <see cref="MaxSameFamily"/> NPCs of the scene is swapped for one nobody
+    /// wears (small models repeat the same few: Dubois ×4, Tremblay ×3). The first name is kept.
+    /// </summary>
+    static string SpreadFamilyName(string name, HashSet<string> taken)
+    {
+        string[] parts = name.Trim().Split(new[] { ' ' }, 2);
+        if (parts.Length < 2) return name;
+        Dictionary<string, int> counts = FamilyCounts();
+        if (!counts.TryGetValue(Key(parts[1]), out int n) || n < MaxSameFamily) return name;
+        int start = Random.Range(0, FamilyNames.Length);
+        for (int i = 0; i < FamilyNames.Length; i++)
+        {
+            string family = FamilyNames[(start + i) % FamilyNames.Length];
+            if (counts.ContainsKey(Key(family))) continue;
+            string candidate = parts[0] + " " + family;
+            if (taken == null || !taken.Contains(Key(candidate))) return candidate;
+        }
+        return name;
+    }
+
+    /// <summary>How many NPCs of the scene wear each family name (key of everything after the first name).</summary>
+    static Dictionary<string, int> FamilyCounts()
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (NPC npc in Object.FindObjectsByType<NPC>(FindObjectsSortMode.None))
+        {
+            if (string.IsNullOrEmpty(npc.npcName)) continue;
+            string[] parts = npc.npcName.Trim().Split(new[] { ' ' }, 2);
+            if (parts.Length < 2) continue;
+            string k = Key(parts[1]);
+            counts[k] = counts.TryGetValue(k, out int c) ? c + 1 : 1;
+        }
+        return counts;
     }
 
     /// <summary>'f' (female), 'm' (male) or 'n' (unknown), from French role/description words.</summary>

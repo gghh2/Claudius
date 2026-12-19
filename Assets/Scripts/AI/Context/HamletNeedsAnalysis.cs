@@ -22,14 +22,9 @@ public static class HamletNeedsAnalysis
         if (store == null) return "";
 
         var hints = new List<string>();
-        if (store.Level01(HamletResource.Firewood) < NeedLevel)
-            hints.Add("le bois manque → [QUEST:FETCH:fagots_de_bois:wilderness:5]");
-        if (store.Level01(HamletResource.Food) < NeedLevel)
-            hints.Add("les vivres manquent → [QUEST:FETCH:viande_de_gibier:wilderness:3]");
-        if (store.Level01(HamletResource.Hides) < NeedLevel)
-            hints.Add("les peaux manquent → [QUEST:FETCH:peaux_de_bete:wilderness:2]");
-        if (store.Level01(HamletResource.Herbs) < NeedLevel)
-            hints.Add("les herbes manquent → [QUEST:FETCH:herbes_medicinales:wilderness:4]");
+        foreach (HamletResource r in HamletStores.Resources)
+            if (store.Level01(r) < NeedLevel && TryNeed(r, out string itemId, out int quantity, out string shortage))
+                hints.Add($"{shortage} → {FetchToken(itemId, quantity)}");
         string sharing = SharingHint(store, zoneId);
         if (hints.Count == 0 && sharing == null) return "";
 
@@ -43,6 +38,26 @@ public static class HamletNeedsAnalysis
                   "porte clairement sur autre chose. Ce n'est PAS une raison d'en proposer une s'il n'en cherche pas.");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// The mission that answers a shortage of <paramref name="r"/>: the item and quantity of its FETCH, and the
+    /// shortage in French (« le bois manque »). False for a resource no mission brings (fodder).
+    /// Shared with the NPCs who hail the player about a real need (<see cref="NPCErrandBoard"/>).
+    /// </summary>
+    public static bool TryNeed(HamletResource r, out string itemId, out int quantity, out string shortage)
+    {
+        switch (r)
+        {
+            case HamletResource.Firewood: itemId = "fagots_de_bois"; quantity = 5; shortage = "le bois manque"; return true;
+            case HamletResource.Food: itemId = "viande_de_gibier"; quantity = 3; shortage = "les vivres manquent"; return true;
+            case HamletResource.Hides: itemId = "peaux_de_bete"; quantity = 2; shortage = "les peaux manquent"; return true;
+            case HamletResource.Herbs: itemId = "herbes_medicinales"; quantity = 4; shortage = "les herbes manquent"; return true;
+            default: itemId = null; quantity = 0; shortage = null; return false;
+        }
+    }
+
+    /// <summary>« [QUEST:FETCH:fagots_de_bois:wilderness:5] ».</summary>
+    public static string FetchToken(string itemId, int quantity) => $"[QUEST:FETCH:{itemId}:wilderness:{quantity}]";
 
     /// <summary>
     /// The NPC's hamlet has food to spare and another hamlet runs short: a DELIVERY of a sack of

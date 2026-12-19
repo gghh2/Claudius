@@ -34,10 +34,13 @@ public static class NPCWorldContext
         {
             sb.Append("Contexte : nous sommes au ").Append(GameClock.Instance.FormatNow())
               .Append(" (").Append(GameClock.Instance.TimeOfDayLabel()).Append(')');
-            if (AmbienceDirector.Instance != null && AmbienceDirector.Instance.IsReady
+            if (!WeatherSystem.HasWeather && AmbienceDirector.Instance != null && AmbienceDirector.Instance.IsReady
                 && AmbienceDirector.Instance.MistFactor > MistThreshold)
                 sb.Append(", une brume matinale couvre le paysage");
             sb.AppendLine(". Ne donnez JAMAIS une autre heure si on vous la demande.");
+            // Weather, felt at the NPC's place, and its trend (SPEC_meteo §4.3).
+            string weather = WeatherSystem.PromptLine(npcPosition);
+            if (weather != null) sb.AppendLine(weather);
         }
 
         if (npcPosition.HasValue)

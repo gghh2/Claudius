@@ -35,7 +35,11 @@ public class OpenAICompatibleProvider : IAIProvider
         this.requiresApiKey = requiresApiKey;
     }
 
-    public bool IsConfigured => !requiresApiKey || !string.IsNullOrEmpty(apiKey);
+    // Key refused (401): the provider switches itself off, so the background callers (chatter, catalogues...)
+    // stop at IsConfigured instead of failing every few seconds. A new key (Options) builds a new provider.
+    private bool authRejected;
+
+    public bool IsConfigured => !authRejected && (!requiresApiKey || !string.IsNullOrEmpty(apiKey));
 
     public IEnumerator Complete(AIRequest request, Action<AIResponse> onComplete)
     {
@@ -75,6 +79,11 @@ public class OpenAICompatibleProvider : IAIProvider
                 // (message d'erreur JSON d'OpenAI, etc.) — indispensable pour
                 // diagnostiquer un 4xx (clé invalide, quota, région...).
                 string errorBody = http.downloadHandler?.text;
+                if (http.responseCode == 401 && requiresApiKey && !authRejected)
+                {
+                    authRejected = true;
+                    Debug.LogWarning($"[IA] {DisplayName} : clé refusée (401). IA coupée jusqu'à une nouvelle clé (Options › Intelligence artificielle).");
+                }
                 string detail = string.IsNullOrEmpty(errorBody) ? "" : $" — {errorBody.Trim()}";
                 onComplete?.Invoke(AIResponse.Fail($"{http.error} (code {http.responseCode}){detail}"));
             }

@@ -48,22 +48,48 @@ public static class NPCFoodGift
     /// <summary>True if the analysis output holds a [GIVE:...] token.</summary>
     public static bool IsGiveToken(string analysisOutput) => !string.IsNullOrEmpty(analysisOutput) && GiveToken.IsMatch(analysisOutput);
 
+    /// <summary>Same as <see cref="TryGive(PlayerIdentity, string, out string, out string)"/> for the local player
+    /// (the dialogue of this machine: its interlocutor is the local player).</summary>
+    public static Outcome TryGive(string npcName, out string npcNote, out string toast) =>
+        TryGive(PlayerRegistry.LocalIdentity, npcName, out npcNote, out toast);
+
     /// <summary>
-    /// Applies a [GIVE:...] answer for <paramref name="npcName"/>. Returns the outcome and a French
-    /// note for the NPC's next reply (<paramref name="npcNote"/>) and a toast for the player.
+    /// Applies a [GIVE:...] answer for <paramref name="npcName"/>, to the player <paramref name="who"/>. Returns the
+    /// outcome and a French note for the NPC's next reply (<paramref name="npcNote"/>) and a toast for the player.
+    /// World request (ADR 0003, <see cref="RequestFeedback"/>): world = the hamlet's food, the NPC's gift of the day;
+    /// character = the bag of <paramref name="who"/>. The caller shows the toast to <paramref name="who"/>.
     /// </summary>
-    public static Outcome TryGive(string npcName, out string npcNote, out string toast)
+    public static Outcome TryGive(PlayerIdentity who, string npcName, out string npcNote, out string toast)
     {
         npcNote = null;
         toast = null;
+        PlayerInventory inv = who != null ? who.Inventory : null;
+        if (inv != null && WorldRequests.Routes(who)) return SendGive(npcName, inv);   // network client: the host's hamlet gives
         if (GaveToday(npcName))
         {
             npcNote = "Vous avez déjà donné une portion au voyageur aujourd'hui : vous ne pouvez pas faire plus.";
             return Outcome.AlreadyGiven;
         }
+        if (inv == null) return Outcome.Failed;   // validated before anything is taken from the hamlet
 
+        Outcome outcome = GiveWorld(npcName, out npcNote, out HamletStores store);
+        if (outcome != Outcome.Given) return outcome;
+        inv.AddItem(ConsumableCatalog.TrailRations, 1);
+        toast = $"{npcName} vous donne : {ConsumableCatalog.DisplayName(ConsumableCatalog.TrailRations)}";
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
+            Debug.Log($"[AI] {npcName} donne une portion au voyageur" + (store != null ? $" ({store.DisplayName} : vivres {store.Amount(HamletResource.Food)})" : ""));
+        return Outcome.Given;
+    }
+
+    /// <summary>
+    /// World half of the portion (solo, host; a client's request « npc.food » on the host): the hamlet's regard and food
+    /// floor, one portion taken, the gift of the day noted. <paramref name="npcNote"/>: the French note for the NPC.
+    /// </summary>
+    static Outcome GiveWorld(string npcName, out string npcNote, out HamletStores store)
+    {
+        npcNote = null;
         GameObject npc = QuestManagerHelper.FindExistingNPCByName(npcName);
-        HamletStores store = npc != null ? HamletStores.ForNpc(npc) : null;
+        store = npc != null ? HamletStores.ForNpc(npc) : null;
         // No hamlet economy for this NPC (merchant, isolated): it shares from its own bag.
         if (store != null)
         {
@@ -82,14 +108,51 @@ public static class NPCFoodGift
                 return Outcome.StoreLow;
             }
         }
-        if (PlayerInventory.Instance == null) return Outcome.Failed;
-
-        PlayerInventory.Instance.AddItem(ConsumableCatalog.TrailRations, 1);
         NoteGift(npcName);
         npcNote = "Vous venez de donner une portion de provisions de route au voyageur (une seule par jour).";
-        toast = $"{npcName} vous donne : {ConsumableCatalog.DisplayName(ConsumableCatalog.TrailRations)}";
-        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
-            Debug.Log($"[AI] {npcName} donne une portion au voyageur" + (store != null ? $" ({store.DisplayName} : vivres {store.Amount(HamletResource.Food)})" : ""));
         return Outcome.Given;
+    }
+
+    // ───────────────────────── Network (lot mp_requetes_1) ─────────────────────────
+
+    public const string FoodKind = "npc.food";
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Register() => WorldRequests.Register(FoodKind, HostGive);
+
+    /// <summary>
+    /// Network client: asks the host's hamlet for the portion. Returns <see cref="Outcome.Given"/> at once; the answer
+    /// brings the portion and its toast (or why not), and the NPC's note (sent to its conversation, on the host).
+    /// </summary>
+    static Outcome SendGive(string npcName, PlayerInventory inv)
+    {
+        WorldRequests.Send(FoodKind, new RequestArgs().S(npcName), reply =>
+        {
+            if (reply.Ok && inv != null) inv.AddItem(ConsumableCatalog.TrailRations, 1);
+            string note = reply.Result.Str(0);
+            if (!string.IsNullOrEmpty(note) && AIDialogueManager.Instance != null) AIDialogueManager.Instance.AddSystemNote(npcName, note);
+            WorldRequests.Show(reply);
+        });
+        return Outcome.Given;
+    }
+
+    /// <summary>Host: args (NPC name). Result: (note for the NPC).</summary>
+    static void HostGive(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        string npcName = args.Str(0);
+        NPC npc = WorldRequests.FindNpc(npcName);
+        if (npc != null && !actor.Within(npc.transform.position, WorldRequests.NpcReach)) { reply.Refuse(null); return; }
+        if (GaveToday(npcName))
+        {
+            reply.Result.S("Vous avez déjà donné une portion au voyageur aujourd'hui : vous ne pouvez pas faire plus.");
+            reply.Refuse(null);
+            return;
+        }
+        Outcome outcome = GiveWorld(npcName, out string note, out _);
+        reply.Result.S(note);
+        if (outcome == Outcome.Given)
+            reply.Done($"{npcName} vous donne : {ConsumableCatalog.DisplayName(ConsumableCatalog.TrailRations)}");
+        else
+            reply.Refuse($"{npcName} n'a rien à partager : le hameau manque de vivres.", NotificationType.Info);
     }
 }

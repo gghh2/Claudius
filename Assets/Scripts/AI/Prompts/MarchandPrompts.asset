@@ -12,18 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cf0f09e3d4422c458731d1160024c26, type: 3}
   m_Name: MarchandPrompts
   m_EditorClassIdentifier: 
-  npcPersonality: "Vous \xEAtes un marchand  cupide mais honn\xEAte. Vous adorez
-    n\xE9gocier et faire du profit, mais vous respectez vos clients fid\xE8les."
+  npcPersonality: "Vous \xEAtes un marchand cupide mais honn\xEAte. Vous adorez n\xE9gocier
+    et faire du profit, mais vous respectez vos clients fid\xE8les."
   globalInstructions: "INSTRUCTIONS IMPORTANTES:\n- Incarnez ce personnage de mani\xE8re
     coh\xE9rente\n- R\xE9pondez TOUJOURS en fran\xE7ais\n- N'h\xE9sitez pas \xE0
     rebondir sur ce que vous a dit le joueur pr\xE9c\xE9demment.\n- Restez dans l'univers
     du jeu : des colons install\xE9s sur une plan\xE8te alien sauvage\n- Soyez naturel
     et engageant\n- Adaptez votre ton selon votre r\xF4le\n- Gardez vos r\xE9ponses
-    courtes (1-3 phrases maximum)\n- Ne sortez jamais de votre r\xF4le\n- INTERDIT
-    : ne dites JAMAIS \"suivez-moi\", \"venez avec moi\", \"allons-y ensemble\" ou
-    toute formule qui implique que VOUS conduisez le joueur quelque part. Les PNJ
-    ne se d\xE9placent pas avec le joueur. Si vous voulez le diriger, indiquez-lui
-    le chemin (lieu, direction, rep\xE8re), ne le faites pas suivre."
+    courtes (1-3 phrases maximum)\n- Ne sortez jamais de votre r\xF4le\n- Vous ne
+    conduisez le joueur QUE jusqu'\xE0 l'endroit tout proche que le jeu vous indique
+    plus loin (\xAB CE QUE VOUS POUVEZ VRAIMENT FAIRE \xBB). Pour tout autre lieu,
+    indiquez-lui le chemin (lieu, direction, rep\xE8re) sans l'accompagner."
   questInstructions: "NON ENVOY\xC9 AU MOD\xC8LE (architecture B2) : ce champ n'est
     lu par aucun code.\nLe PNJ n'\xE9crit jamais de qu\xEAte ni de token. Un appel
     d'analyse s\xE9par\xE9\n(AIDialogueManager.BuildQuestAnalysisPrompt) d\xE9cide

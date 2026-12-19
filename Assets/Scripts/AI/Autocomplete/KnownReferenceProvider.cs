@@ -14,14 +14,14 @@ public static class KnownReferenceProvider
         var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
 
         // 1) Items actuellement portes.
-        if (PlayerInventory.Instance != null)
+        if (PlayerRegistry.LocalInventory != null)
         {
-            foreach (var it in PlayerInventory.Instance.items)
+            foreach (var it in PlayerRegistry.LocalInventory.items)
                 if (it != null && !string.IsNullOrEmpty(it.itemName) && seen.Add(it.itemName))
                     yield return it.itemName;
 
             // 2) Items deja possedes a un moment (livres / utilises).
-            foreach (var n in PlayerInventory.Instance.EverPossessedItemNames)
+            foreach (var n in PlayerRegistry.LocalInventory.EverPossessedItemNames)
                 if (!string.IsNullOrEmpty(n) && seen.Add(n))
                     yield return n;
         }

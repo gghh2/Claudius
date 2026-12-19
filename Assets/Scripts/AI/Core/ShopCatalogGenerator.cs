@@ -124,7 +124,7 @@ public class ShopCatalogGenerator : MonoBehaviour
             yield break;
         }
 
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         Vector3 playerPos = player != null ? player.transform.position : Vector3.zero;
 
         var npcs = FindObjectsByType<NPC>(FindObjectsSortMode.None)
@@ -204,12 +204,13 @@ public class ShopCatalogGenerator : MonoBehaviour
                 modeInstructions + "\n\n" +
                 "REGLES (si tu generes) :\n" +
                 "- Articles COHERENTS avec le metier, la personnalite et le lore : pour l'instant, " +
-                "des objets rustiques (aucune technologie avancee, aucune arme a energie). " +
+                "des objets rustiques (aucune technologie avancee, aucune arme a energie, AUCUNE arme a feu ni munition : " +
+                "on chasse a l'arc, a la lance et au couteau). " +
                 "Pas de doublons, pas de mots trop modernes.\n" +
-                "- Noms en snake_case (herbe_de_lune, couteau_de_chasse, fragment_de_relique).\n" +
+                "- Noms en snake_case et en francais, sans mot anglais (herbe_de_lune, couteau_de_chasse, baume_de_soin).\n" +
                 "- Prix entre 10 et 500 credits, proportionnel a la rarete.\n" +
                 "- Description courte (5-15 mots), en francais, sans guillemets.\n" +
-                "- PAS d'equipement fonctionnel (jumelles, lanterne a huile, tenue de nage, guide du " +
+                "- PAS d'equipement fonctionnel (jumelles, lanterne a huile, tenue de nage, carnet du " +
                 "naturaliste, ceinture de portage, pelle de fouille) : il est ajoute automatiquement par le jeu.\n" +
                 "- Aucun preambule ni postambule. Juste les lignes (ou VIDE)."),
             new OpenAIMessage("user",
@@ -241,11 +242,12 @@ public class ShopCatalogGenerator : MonoBehaviour
 
         foreach (var parts in AILineParser.ParseFields(raw, minFields: 3))
         {
-            string name = parts[0].Trim().ToLowerInvariant().Replace(' ', '_');
+            string name = ItemIdMigration.Resolve(parts[0].Trim().ToLowerInvariant().Replace(' ', '_'));
             string priceStr = Regex.Match(parts[1], @"\d+").Value;
             string desc = parts[2].Trim().Trim('"');
 
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(priceStr)) continue;
+            if (ItemIdMigration.IsRetired(name)) continue;   // no firearm in the colony (2026-12-16)
             if (!int.TryParse(priceStr, out int price)) continue;
             price = Mathf.Clamp(price, 5, 2000);
 

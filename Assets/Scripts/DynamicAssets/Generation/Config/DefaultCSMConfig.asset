@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 165bcfa626db8584fa26a24e7c64003c, type: 3}
   m_Name: DefaultCSMConfig
   m_EditorClassIdentifier: 
-  apiKey: msy_ijYOxI6EdfF1LLpoEO8MRfDc3l4ylBVgBuiP
+  apiKey: 
   apiUrl: https://api.meshy.ai/v2/text-to-3d
   defaultStyle: low-poly game asset, clean textures, optimized for real-time rendering
   maxTriangles: 1000

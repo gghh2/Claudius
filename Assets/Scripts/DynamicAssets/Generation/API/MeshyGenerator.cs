@@ -57,7 +57,7 @@ namespace DynamicAssets.Generation.API
                 if (GlobalDebugManager.IsDebugEnabled(DebugSystem.DynamicAssets))
                     Debug.Log("✅ Configuration détectée - Prêt pour génération Meshy");
             }
-            else
+            else if (GlobalDebugManager.IsDebugEnabled(DebugSystem.DynamicAssets))
             {
                 Debug.LogWarning("⚠️ Configuration manquante - Configurez votre clé API Meshy");
             }
@@ -70,7 +70,7 @@ namespace DynamicAssets.Generation.API
         {
             if (config == null || !config.IsValid())
             {
-                Debug.LogError("❌ Configuration Meshy manquante ou invalide");
+                Debug.LogWarning("⚠️ Génération Meshy indisponible (pas de clé ou configuration invalide)");   // lot cle_hote
                 return CSMResponse.CreateErrorResponse("Configuration invalide");
             }
             
@@ -210,7 +210,7 @@ namespace DynamicAssets.Generation.API
                 request.downloadHandler = new DownloadHandlerBuffer();
                 
                 // Headers pour Meshy
-                request.SetRequestHeader("Authorization", $"Bearer {config.apiKey}");
+                request.SetRequestHeader("Authorization", $"Bearer {config.EffectiveApiKey}");
                 request.SetRequestHeader("Content-Type", "application/json");
                 
                 yield return request.SendWebRequest();
@@ -309,7 +309,7 @@ namespace DynamicAssets.Generation.API
         {
             using (UnityWebRequest request = UnityWebRequest.Get(url))
             {
-                request.SetRequestHeader("Authorization", $"Bearer {config.apiKey}");
+                request.SetRequestHeader("Authorization", $"Bearer {config.EffectiveApiKey}");
                 
                 yield return request.SendWebRequest();
                 
@@ -369,7 +369,7 @@ namespace DynamicAssets.Generation.API
         [ContextMenu("Test Meshy Echantillon")]
         public async void TestMeshyEchantillon()
         {
-            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.apiKey))
+            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.EffectiveApiKey))
             {
                 Debug.LogWarning("⚠️ Configurez d'abord votre clé API Meshy et activez useRealMeshyAPI");
                 return;
@@ -437,7 +437,7 @@ namespace DynamicAssets.Generation.API
         [ContextMenu("Test Meshy Terminal")]
         public async void TestMeshyTerminal()
         {
-            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.apiKey))
+            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.EffectiveApiKey))
             {
                 Debug.LogWarning("⚠️ Configurez d'abord votre clé API Meshy et activez useRealMeshyAPI");
                 return;
@@ -506,7 +506,7 @@ namespace DynamicAssets.Generation.API
         [ContextMenu("Test Meshy Terminal HD")]
         public async void TestMeshyTerminalHD()
         {
-            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.apiKey))
+            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.EffectiveApiKey))
             {
                 Debug.LogWarning("⚠️ Configurez d'abord votre clé API Meshy et activez useRealMeshyAPI");
                 return;
@@ -548,7 +548,7 @@ namespace DynamicAssets.Generation.API
         [ContextMenu("Test Meshy Custom")]
         public async void TestMeshyCustom()
         {
-            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.apiKey))
+            if (!useRealMeshyAPI || string.IsNullOrEmpty(config?.EffectiveApiKey))
             {
                 Debug.LogWarning("⚠️ Configurez d'abord votre clé API Meshy et activez useRealMeshyAPI");
                 return;
@@ -624,7 +624,7 @@ namespace DynamicAssets.Generation.API
         {
             Debug.Log($@"📊 STATISTIQUES MESHY
 API Activée: {useRealMeshyAPI}
-Clé API: {(string.IsNullOrEmpty(config?.apiKey) ? "❌ Non configurée" : "✅ Configurée")}
+Clé API: {(string.IsNullOrEmpty(config?.EffectiveApiKey) ? "❌ Non configurée" : "✅ Configurée")}
 Requêtes actives: {activeRequests}
 Total envoyées: {totalRequestsSent}
 Succès: {successfulGenerations}

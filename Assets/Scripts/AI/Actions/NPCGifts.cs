@@ -70,22 +70,50 @@ public static class NPCGifts
         offers.Add(new Offer { itemId = itemId, label = Label(itemId), origin = origin, price = price });
     }
 
-    static bool Distrusts(string npcName) =>
+    /// <summary>The NPC distrusts the traveller (reputation tier Wary): no gift, no invitation (NPCActionPrompt).</summary>
+    public static bool Distrusts(string npcName) =>
         HamletReputation.TierOf(HamletReputation.Perceived(npcName)) == ReputationTier.Wary;
 
     static float Floor(string npcName) =>
         ReputationSources.FoodGiftFloor(HamletReputation.TierOf(HamletReputation.Perceived(npcName)), NPCFoodGift.MinFoodLevel);
 
+    /// <summary>Same as <see cref="TryGive(PlayerIdentity, NPC, string, out string, out string)"/> for the local player
+    /// (the dialogue of this machine: its interlocutor is the local player).</summary>
+    public static Outcome TryGive(NPC npc, string itemId, out string npcNote, out string toast) =>
+        TryGive(PlayerRegistry.LocalIdentity, npc, itemId, out npcNote, out toast);
+
     /// <summary>
-    /// Gives <paramref name="itemId"/> (one of <see cref="Available"/>) to the player, taken from its real
-    /// stock. <paramref name="npcNote"/> is a French note for the NPC's next reply, <paramref name="toast"/>
+    /// Gives <paramref name="itemId"/> (one of <see cref="Available"/>) to the player <paramref name="who"/>, taken from
+    /// its real stock. <paramref name="npcNote"/> is a French note for the NPC's next reply, <paramref name="toast"/>
     /// the player's notification (null when nothing was given).
+    /// World request (ADR 0003, <see cref="RequestFeedback"/>): world = the shop's shelf or the hamlet's stores, the NPC's
+    /// gift of the day; character = the bag of <paramref name="who"/>. The caller shows the toast to <paramref name="who"/>.
     /// </summary>
-    public static Outcome TryGive(NPC npc, string itemId, out string npcNote, out string toast)
+    public static Outcome TryGive(PlayerIdentity who, NPC npc, string itemId, out string npcNote, out string toast)
     {
         npcNote = null;
         toast = null;
-        if (npc == null || PlayerInventory.Instance == null) return Outcome.Failed;
+        PlayerInventory inv = who != null ? who.Inventory : null;
+        if (npc == null || inv == null) return Outcome.Failed;
+        if (WorldRequests.Routes(who)) return SendGive(npc, itemId, inv);   // network client: the host's NPC gives
+
+        Outcome outcome = GiveWorld(npc, itemId, out Offer offer, out npcNote);
+        if (outcome != Outcome.Given) return outcome;
+        inv.AddItem(offer.itemId, 1);
+        toast = $"{npc.npcName} vous donne : {offer.label}";
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
+            Debug.Log($"[NPCAction] {npc.npcName} donne {offer.itemId} au voyageur ({offer.origin})");
+        return Outcome.Given;
+    }
+
+    /// <summary>
+    /// World half of a gift (solo, host; a client's request « npc.gift » on the host): the gift of the day, the offer
+    /// still there, taken from its stock. <paramref name="npcNote"/>: the French note for the NPC's next reply.
+    /// </summary>
+    static Outcome GiveWorld(NPC npc, string itemId, out Offer offer, out string npcNote)
+    {
+        offer = default;
+        npcNote = null;
         if (NPCFoodGift.GaveToday(npc.npcName))
         {
             npcNote = "Vous avez déjà fait un cadeau au voyageur aujourd'hui : vous ne pouvez rien lui donner de plus" +
@@ -93,7 +121,6 @@ public static class NPCGifts
             return Outcome.AlreadyGiven;
         }
 
-        Offer offer = default;
         bool found = false;
         foreach (Offer o in Available(npc)) if (o.itemId == itemId) { offer = o; found = true; break; }
         if (!found || !Take(npc, offer))
@@ -101,14 +128,49 @@ public static class NPCGifts
             npcNote = $"Vous n'avez plus de {Label(itemId)} à donner : dites-le simplement au voyageur.";
             return Outcome.Refused;
         }
-
-        PlayerInventory.Instance.AddItem(offer.itemId, 1);
         NPCFoodGift.NoteGift(npc.npcName);
-        npcNote = $"Vous venez de donner {offer.label} au voyageur (un seul cadeau par jour).";
-        toast = $"{npc.npcName} vous donne : {offer.label}";
-        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
-            Debug.Log($"[NPCAction] {npc.npcName} donne {offer.itemId} au voyageur ({offer.origin})");
+        npcNote = $"Vous venez de donner {offer.label} au voyageur. C'était votre seul cadeau du jour : ne lui proposez plus rien d'autre à donner aujourd'hui.";
         return Outcome.Given;
+    }
+
+    // ───────────────────────── Network (lot mp_requetes_1) ─────────────────────────
+
+    public const string GiftKind = "npc.gift";
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Register() => WorldRequests.Register(GiftKind, HostGive);
+
+    /// <summary>
+    /// Network client: asks the host's NPC for the gift. Returns <see cref="Outcome.Given"/> at once (the dialogue goes
+    /// on); the answer brings the item, the toast, and the NPC's note (sent to its conversation, on the host).
+    /// </summary>
+    static Outcome SendGive(NPC npc, string itemId, PlayerInventory inv)
+    {
+        string npcName = npc.npcName;
+        WorldRequests.Send(GiftKind, new RequestArgs().S(npcName).S(itemId), reply =>
+        {
+            string given = reply.Result.Str(0), note = reply.Result.Str(1);
+            if (reply.Ok && !string.IsNullOrEmpty(given) && inv != null) inv.AddItem(given, 1);
+            if (!string.IsNullOrEmpty(note) && AIDialogueManager.Instance != null) AIDialogueManager.Instance.AddSystemNote(npcName, note);
+            WorldRequests.Show(reply);
+        });
+        return Outcome.Given;
+    }
+
+    /// <summary>Host: args (NPC name, item id). Result: (item given or "", note for the NPC).</summary>
+    static void HostGive(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        NPC npc = WorldRequests.FindNpc(args.Str(0));
+        if (npc == null || !actor.Within(npc.transform.position, WorldRequests.NpcReach)) { reply.Refuse(null); return; }
+        Outcome outcome = GiveWorld(npc, args.Str(1), out Offer offer, out string note);
+        reply.Result.S(outcome == Outcome.Given ? offer.itemId : "").S(note);
+        if (outcome == Outcome.Given)
+        {
+            reply.Done($"{npc.npcName} vous donne : {offer.label}");
+            if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
+                Debug.Log($"[NPCAction] {npc.npcName} donne {offer.itemId} à {actor.Name} ({offer.origin})");
+        }
+        else reply.Refuse(null);
     }
 
     static bool Take(NPC npc, Offer offer)

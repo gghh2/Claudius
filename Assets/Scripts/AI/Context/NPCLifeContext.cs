@@ -27,7 +27,7 @@ public static class NPCLifeContext
     {
         var slots = new string[SlotCount];
         int used = 0;
-        string playerLook = PlayerAppearance.Describe();
+        string[] playerLook = PlayerAppearance.DescribeVariants(); // longest first (name, look, state)
 
         if (npcObject != null)
         {

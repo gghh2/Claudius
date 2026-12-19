@@ -27,7 +27,7 @@ namespace Claudius.EditorTools.WorldPopulation
 
         public static string PrefabPath(string asset) => PrefabFolder + "/" + asset + ".prefab";
 
-        [MenuItem("Tools/Claudius/World/NPC Homes - Build Settler prefabs", priority = 39)]
+        [MenuItem("Tools/Claudius/World/Prefabs et réexports/Maisons de colons - construire les prefabs", priority = 300)]
         public static void BuildAll()
         {
             if (!AssetDatabase.IsValidFolder(PrefabFolder))

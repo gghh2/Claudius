@@ -11,7 +11,7 @@ PrefabInstance:
     - target: {fileID: -9034583111678614073, guid: 920a5fe5844359f4d9f98904dda7d885, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: c124e43c9a6e00b41b94c6189d845d14, type: 2}
+      objectReference: {fileID: 2100000, guid: 5edd65a86a8acfd40b5f89a2a5d95b8f, type: 2}
     - target: {fileID: -8679921383154817045, guid: 920a5fe5844359f4d9f98904dda7d885, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -55,11 +55,11 @@ PrefabInstance:
     - target: {fileID: -6327001979384280130, guid: 920a5fe5844359f4d9f98904dda7d885, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: c124e43c9a6e00b41b94c6189d845d14, type: 2}
+      objectReference: {fileID: 2100000, guid: 5edd65a86a8acfd40b5f89a2a5d95b8f, type: 2}
     - target: {fileID: 137510334846780612, guid: 920a5fe5844359f4d9f98904dda7d885, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: c124e43c9a6e00b41b94c6189d845d14, type: 2}
+      objectReference: {fileID: 2100000, guid: 5edd65a86a8acfd40b5f89a2a5d95b8f, type: 2}
     - target: {fileID: 919132149155446097, guid: 920a5fe5844359f4d9f98904dda7d885, type: 3}
       propertyPath: m_Name
       value: JungleRibcage

@@ -38,6 +38,7 @@ Material:
     - _AmbientBoost: 1.25
     - _Brightness: 0.95
     - _BrightnessVariation: 0.4
+    - _Brush: 0.5
     - _Cutoff: 0.5
     - _DistanceFade: 1
     - _DryAmount: 0.35

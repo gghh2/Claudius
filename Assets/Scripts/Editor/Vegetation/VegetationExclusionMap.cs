@@ -134,7 +134,8 @@ namespace Claudius.EditorTools.Vegetation
         {
             foreach (var zone in Object.FindObjectsByType<QuestZone>(FindObjectsSortMode.None))
             {
-                if (zone.IsWild) continue; // natural landmarks keep their vegetation
+                // natural landmarks keep their vegetation; wild ruins (abandoned) keep a clear heart like the other ruins
+                if (zone.IsWild && zone.zoneType != QuestZoneType.Ruins) continue;
                 float radius = Mathf.Max(settings.minZoneRadius, zone.spawnRadius * 1.5f);
                 var sphere = zone.GetComponent<SphereCollider>();
                 if (sphere != null) radius = Mathf.Max(radius, sphere.bounds.extents.x);

@@ -22,7 +22,7 @@ namespace Claudius.EditorTools.WorldPopulation
         const float Border = 3.5f;       // noisy fade beyond the cleared disc (m)
         const float Opacity = 0.92f;     // a little of the ground below shows through
 
-        [MenuItem("Tools/Claudius/World/NPC Homes - Paint yards", priority = 43)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Maisons PNJ - peindre les cours", priority = 103)]
         public static void Paint()
         {
             var s = AssetDatabase.LoadAssetAtPath<PathDressingSettings>(SettingsPath);
@@ -100,7 +100,7 @@ namespace Claudius.EditorTools.WorldPopulation
         /// on the trails. Idempotent. No Undo (terrain-wide); TerrainData assets saved, never the scene.
         /// Re-run after any vegetation regeneration.
         /// </summary>
-        [MenuItem("Tools/Claudius/World/Hamlet dressing - Clear trodden ground", priority = 46)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Habillage - effacer le sol piétiné", priority = 122)]
         public static void ClearTrodden()
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("[Homes] Not in Play mode."); return; }

@@ -69,7 +69,7 @@ namespace Claudius.EditorTools.Props
 
                 var head = new Vector3(0f, HeadTop - 0.07f, 0f);
                 FireVfxFactory.Fire fire = FireVfxFactory.Build(root.transform, head, FireVfxFactory.Style.Torch);
-                Light light = FireVfxFactory.FireLight(root.transform, head + new Vector3(0f, 0.15f, 0f), 17f, 3f);
+                Light light = FireVfxFactory.FireLight(root.transform, head + new Vector3(0f, 0.15f, 0f), 18f, 4.5f);   // HandTorch drives range/intensity
                 AudioSource audio = FireVfxFactory.Crackle(root.transform, head, 15f, 0.5f);
 
                 root.AddComponent<HandTorch>().Configure(fire.Flames, fire.Smoke, fire.Embers, light, audio);

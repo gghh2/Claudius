@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6674385105551637967}
+  - component: {fileID: 301354107983130605}
   m_Layer: 0
   m_Name: Grange_Barn
   m_TagString: Untagged
@@ -33,73 +34,20 @@ Transform:
   - {fileID: 6254138163147040665}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &2762351629496092509
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 3261597654870249427}
-  - component: {fileID: 6545367575506569673}
-  - component: {fileID: 4553552642388430690}
-  m_Layer: 0
-  m_Name: RoofCollider
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &3261597654870249427
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2762351629496092509}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 3912468813490077160}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!64 &6545367575506569673
-MeshCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2762351629496092509}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 5
-  m_Convex: 0
-  m_CookingOptions: 30
-  m_Mesh: {fileID: -6832592575728541101, guid: 2c76251eb173d084a979af9ea40fd0f9, type: 2}
---- !u!114 &4553552642388430690
+--- !u!114 &301354107983130605
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2762351629496092509}
+  m_GameObject: {fileID: 525090087908469064}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7533cc11e3384194aacb53b68af23a80, type: 3}
+  m_Script: {fileID: 11500000, guid: f3afc6bc9b7206a4ab207e6102b49636, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NoStandSurface
+  m_EditorClassIdentifier: Assembly-CSharp::StormShelter
+  kind: 0
+  places: 12
 --- !u!1 &3222086211896277029
 GameObject:
   m_ObjectHideFlags: 0
@@ -153,6 +101,73 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 3.3, y: 2.4, z: 10.1}
   m_Center: {x: -5.75, y: 1.2, z: 2.85}
+--- !u!1 &6831040097559573057
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3605765105056724545}
+  - component: {fileID: 9062982709402543554}
+  - component: {fileID: 5123523244262169122}
+  m_Layer: 0
+  m_Name: RoofCollider
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3605765105056724545
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6831040097559573057}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3912468813490077160}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!64 &9062982709402543554
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6831040097559573057}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 2916443786554454216, guid: 2c76251eb173d084a979af9ea40fd0f9, type: 2}
+--- !u!114 &5123523244262169122
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6831040097559573057}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7533cc11e3384194aacb53b68af23a80, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NoStandSurface
 --- !u!1001 &4391328432701413847
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -234,18 +249,18 @@ PrefabInstance:
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 773141776241468479, guid: e9326ec81c5654446873ca4381b856c4, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 3261597654870249427}
+      addedObject: {fileID: 3605765105056724545}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 3464032965956853716, guid: e9326ec81c5654446873ca4381b856c4, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 2038620779740264968}
+      addedObject: {fileID: 8727656054757044651}
   m_SourcePrefab: {fileID: 100100000, guid: e9326ec81c5654446873ca4381b856c4, type: 3}
 --- !u!1 &928751220139771395 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3464032965956853716, guid: e9326ec81c5654446873ca4381b856c4, type: 3}
   m_PrefabInstance: {fileID: 4391328432701413847}
   m_PrefabAsset: {fileID: 0}
---- !u!64 &2038620779740264968
+--- !u!64 &8727656054757044651
 MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

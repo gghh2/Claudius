@@ -7,8 +7,11 @@ using UnityEngine;
 /// out and its last particles are gone. Lives on the root of the torch prefab
 /// (built by Tools/Claudius/Player/Rebuild Torch Prefab); driven by
 /// <see cref="PlayerTorch"/>.
+/// Runs after PlayerTorch / FirstPersonHeldItem (order 100) so the surroundings
+/// light follows the torch placed this frame, not the previous one.
 /// </summary>
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(150)]
 public class HandTorch : MonoBehaviour
 {
     [SerializeField] ParticleSystem flames;
@@ -21,9 +24,11 @@ public class HandTorch : MonoBehaviour
     [Header("Behaviour")]
     [SerializeField] float igniteDuration = 0.6f;
     [SerializeField] float extinguishDuration = 0.8f;
-    [SerializeField] float lightIntensity = 3f;
-    [Range(0f, 1f)] [SerializeField] float flickerAmount = 0.25f;
-    [SerializeField] float flickerSpeed = 9f;
+    // URP point lights fall off as 1/d²: 4.5 lights the ground at the feet warmly
+    // without burning the bearer; the reach comes from the surroundings light.
+    [SerializeField] float lightIntensity = 4.5f;
+    [Range(0f, 1f)] [SerializeField] float flickerAmount = 0.2f;
+    [SerializeField] float flickerSpeed = 7f;
     [Tooltip("Shadows of the fire light: off by default (moving point-light shadows cost 6 shadow maps).")]
     [SerializeField] LightShadows shadows = LightShadows.None;
     [Tooltip("Seconds the prop stays visible after the flame is out (smoke fades).")]
@@ -34,11 +39,13 @@ public class HandTorch : MonoBehaviour
              "over-exposing the bearer (the flame light alone is either too short or burns the helmet).")]
     [SerializeField] bool surroundLight = true;
     [SerializeField] float surroundRange = 32f;
-    [SerializeField] float surroundIntensity = 2.6f;
+    // BUG-20261215-212942: 2.6 left the ground at 10-15 m black (1/d² falloff).
+    // 20 at 5 m above the torch: ground at 12 m about 8x brighter, at the feet only 2x.
+    [SerializeField] float surroundIntensity = 20f;
     [Tooltip("Height of the surroundings light above the torch (m): higher = softer on the bearer, wider pool.")]
-    [SerializeField] float surroundHeight = 3f;
+    [SerializeField] float surroundHeight = 5f;
     [Tooltip("Range of the flame light itself (m).")]
-    [SerializeField] float flameLightRange = 20f;
+    [SerializeField] float flameLightRange = 18f;
 
     Light surround;
 

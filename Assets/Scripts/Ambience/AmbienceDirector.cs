@@ -42,7 +42,7 @@ public class AmbienceDirector : MonoBehaviour
     static void TryInstall()
     {
         if (Instance != null) return;
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         var terrain = FindFirstObjectByType<Terrain>();
         if (player == null || terrain == null) return;
 
@@ -160,7 +160,8 @@ public class AmbienceDirector : MonoBehaviour
     public float NightFactor =>
         AmbienceClock.Window(AmbienceClock.Hour, AmbienceClock.SunsetHour + 1f, AmbienceClock.SunriseHour - 0.5f + 24f, 1.5f);
 
-    public float MistFactor =>
+    /// <summary>Mist amount: from the weather's dew point when there is weather (SPEC_meteo §2.4), else the dawn window.</summary>
+    public float MistFactor => WeatherLayer.MistActive ? WeatherLayer.Mist :
         AmbienceClock.Window(AmbienceClock.Hour,
             AmbienceClock.SunriseHour + Profile.mistStartOffset,
             AmbienceClock.SunriseHour + Profile.mistEndOffset,

@@ -18,10 +18,10 @@ namespace Claudius.EditorTools.Paths
         const string Menu = "Tools/Claudius/Paths/";
 
         [MenuItem(Menu + "Dress Paths", priority = 10)]
-        static void DressMenu() { Dress(); }
+        static void DressMenu() { Dress(); NavMeshDirtyZones.MarkAll("habillage des sentiers"); }
 
         [MenuItem(Menu + "Clear Path Dressing", priority = 11)]
-        static void ClearMenu() { Clear(); }
+        static void ClearMenu() { NavMeshDirtyZones.MarkAll("habillage des sentiers effacé"); Clear(); }
 
         [MenuItem(Menu + "Add Trail Branches (to the settings' viewpoints)", priority = 20)]
         static void BranchMenu()

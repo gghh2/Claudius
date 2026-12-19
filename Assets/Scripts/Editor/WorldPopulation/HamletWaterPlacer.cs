@@ -9,7 +9,7 @@ namespace Claudius.EditorTools.WorldPopulation
     /// Drinking water of the hamlets (SPEC_survie §1.5, Lot 2 of the NPC plan): one
     /// <see cref="WaterSource"/> per <see cref="NPCHamlet"/>, under the root "HamletWater".
     ///   - shore within <see cref="ShoreReach"/> of the fire: a Shore source on the last dry ground
-    ///     before the water, on the side nearest the fire;
+    ///     before the visible water (at least <see cref="VisibleDepth"/> deep), on the side nearest the fire;
     ///   - otherwise: an open barrel and a bucket (RPG Medieval Props, URP) a few metres from the fire,
     ///     clear of the houses, the fire seats and any collider; the source stands in front of the barrel.
     /// Re-runnable: the previous root is removed first. No Undo, no terrain edit. Seeded by the hamlet name.
@@ -21,6 +21,7 @@ namespace Claudius.EditorTools.WorldPopulation
         const string BucketPrefab = "Assets/RPG MEDIEVAL PROPS/UNIVERSAL RENDER PIPELINE/Prefabs/Bucket.prefab";
         const float ShoreReach = 60f;
         const float ShoreStep = 1f;
+        const float VisibleDepth = 0.25f;       // water this deep at least is seen (shallower is mud: EcosystemWorld counts 0.2 m)
         const float DryMargin = 0.15f;          // shore point at least this far above the water
         const float MaxBankHeight = 0.6f;       // ...and at most this: a gentle shore, not the top of a bank
         const float MinShoreFromFire = 4f;      // never in the fire ring
@@ -30,7 +31,7 @@ namespace Claudius.EditorTools.WorldPopulation
         const float DrinkPointDistance = 0.9f;  // the drinker stands this far from the barrel, toward the fire
         static readonly Vector3 BarrelHalf = new Vector3(0.55f, 0.6f, 0.55f);
 
-        [MenuItem("Tools/Claudius/World/Hamlet water - Place", priority = 47)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Eau - placer", priority = 180)]
         public static void Place()
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("[HamletWater] Not in Play mode."); return; }
@@ -97,9 +98,10 @@ namespace Claudius.EditorTools.WorldPopulation
             Debug.Log($"[HamletWater] {hamlets.Count} hamlets: {shores} shores, {barrels} water barrels, {failed} without water.");
         }
 
-        [MenuItem("Tools/Claudius/World/Hamlet water - Clear", priority = 48)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Eau - retirer", priority = 181)]
         public static void Clear()
         {
+            NavMeshDirtyZones.MarkHamlets("eau des hameaux");
             foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (go != null && go.transform.parent == null && go.name == RootName) Object.DestroyImmediate(go);
         }
@@ -117,13 +119,13 @@ namespace Claudius.EditorTools.WorldPopulation
                     Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     Vector3 p = fire + dir * r;
                     float hp = Height(p.x, p.z);
-                    if (hp <= -99f || hp >= water) continue;   // off the terrain, or dry
+                    if (hp <= -99f || hp >= water - VisibleDepth) continue;   // off the terrain, dry, or a film of water over mud (BUG-20261218-141245)
                     // Walk back toward the fire to the first dry, gentle ground.
                     for (float back = r - 0.5f; back >= MinShoreFromFire; back -= 0.5f)
                     {
                         Vector3 q = fire + dir * back;
                         float h = Height(q.x, q.z);
-                        if (h < water + DryMargin || Slope(q) > 30f) continue;
+                        if (h < water - 0.05f || Slope(q) > 30f) continue;   // the mud at the edge, dry for NPCMovement.IsDryPoint (< 0.1 m)
                         if (h > water + MaxBankHeight) break;   // a bank: not a drinking spot on this side
                         shore = Ground(q);
                         toWater = dir;

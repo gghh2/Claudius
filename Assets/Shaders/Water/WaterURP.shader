@@ -7,9 +7,12 @@
 // Features: depth-based shallow -> deep colour and absorption, soft edge fade,
 // refraction, two scrolling ripple normal maps + analytic sine-wave normals,
 // shoreline foam (contact line + animated lapping bands broken up by noise),
-// sun specular with main-light shadows, sky/probe reflection with Fresnel, fog.
+// sun specular with main-light shadows (and distant relief: _SunHorizonVisibility), sky/probe reflection with Fresnel, fog.
 // The water plane is very coarse (~70 m between vertices), so waves are done
 // in the normals only — no vertex displacement.
+// Wind (WeatherVisuals.cs, globals, w = 0 -> material values only):
+//   _ClaudiusWaterWind  x = wave slope scale, y = ripple scale;
+//   _ClaudiusWaterChop  xy = scroll (tile units, integrated on the CPU), z = chop strength, w = tile size (m).
 Shader "Claudius/WaterURP"
 {
     Properties
@@ -52,6 +55,7 @@ Shader "Claudius/WaterURP"
         [Header(Lighting)]
         _Smoothness ("Smoothness", Range(0, 1)) = 0.93
         _SpecularIntensity ("Sun Specular", Range(0, 4)) = 0.6
+        _SpecularMax ("Sun Specular Max (x light colour)", Range(0.5, 20)) = 4
         _ReflectionStrength ("Sky Reflection", Range(0, 1)) = 0.8
     }
 
@@ -118,8 +122,15 @@ Shader "Claudius/WaterURP"
                 half _FoamIntensity;
                 half _Smoothness;
                 half _SpecularIntensity;
+                half _SpecularMax;
                 half _ReflectionStrength;
             CBUFFER_END
+
+            float4 _ClaudiusWaterWind;
+            float4 _ClaudiusWaterChop;
+            // 0..1, pushed by SunHorizonVisibility: 0 when the main light is behind distant relief
+            // (beyond the shadow distance). Set to 1 at startup and in the editor.
+            float _SunHorizonVisibility;
 
             struct Attributes
             {
@@ -226,9 +237,17 @@ Shader "Claudius/WaterURP"
                 float2 uvA = posWS.xz / _RippleTiling.x + float2(0.7, 0.3) * (_RippleSpeed.x / _RippleTiling.x) * t;
                 float2 uvB = posWS.xz / _RippleTiling.y + float2(-0.4, 0.8) * (_RippleSpeed.y / _RippleTiling.y) * t;
                 half2 ripple = (SampleRippleSlope(uvA) + SampleRippleSlope(uvB.yx)) * (0.5h * _RippleStrength);
+                float2 windScale = _ClaudiusWaterWind.w > 0.5 ? _ClaudiusWaterWind.xy : float2(1.0, 1.0);
+                ripple *= (half)windScale.y;
+                // wind chop: small ripples drifting downwind, stronger in the gusts
+                if (_ClaudiusWaterChop.z > 0.001)
+                {
+                    float2 uvC = posWS.zx / max(_ClaudiusWaterChop.w, 0.1) - _ClaudiusWaterChop.yx + 0.37;
+                    ripple += SampleRippleSlope(uvC).yx * (half)(_ClaudiusWaterChop.z * 0.5);
+                }
                 // calmer water right at the bank
                 half shoreCalm = saturate(vertDepth / 0.6);
-                float2 slope = (ripple * lerp(0.35h, 1.0h, distFade) + WaveSlope(posWS.xz, t) * lerp(0.4, 1.0, shoreCalm)) ;
+                float2 slope = (ripple * lerp(0.35h, 1.0h, distFade) + WaveSlope(posWS.xz, t) * (windScale.x * lerp(0.4, 1.0, shoreCalm))) ;
                 half3 N = normalize(half3(-slope.x, 1.0h, -slope.y));
 
                 // ---------- refraction ----------
@@ -277,7 +296,10 @@ Shader "Claudius/WaterURP"
                 half3 H = normalize(mainLight.direction + V);
                 half specPower = exp2(10.0h * _Smoothness + 1.0h);
                 half spec = pow(saturate(dot(N, H)), specPower) * (specPower + 8.0h) / 25.0h;
-                col += mainLight.color * spec * _SpecularIntensity * shadow * (0.2h + fresnel * 3.0h);
+                // Bounded glint: the normalised Blinn-Phong peak (~50 at smoothness 0.93, x3 at grazing angles)
+                // reached hundreds against a low sun and bloom spread it over the whole screen (F7 141354).
+                half glint = min(spec * _SpecularIntensity * (0.2h + fresnel * 3.0h), _SpecularMax);
+                col += mainLight.color * glint * shadow * saturate(_SunHorizonVisibility);
 
                 // ---------- shore foam ----------
                 float foamDepth = vertDepth / max(_FoamDistance, 0.01); // 0 at the bank, 1 at the foam limit

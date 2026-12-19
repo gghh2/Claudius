@@ -47,6 +47,14 @@ MonoBehaviour:
   pathEarthLayer: {fileID: 8574412962073106934, guid: 0333cf88c6554ff4e88856b00f224f07, type: 2}
   earthOpacity: 1
   earthEdge: 1.5
+  shapeGround: 1
+  groundSmoothWindow: 4
+  groundMaxChange: 0.6
+  groundTolerance: 0.12
+  groundMaxSlope: 40
+  groundBankSlope: 25
+  groundShoulder: 3.5
+  groundRampLength: 6
   stepMinSlope: 12
   forestRadius: 12
   forestFullCount: 10
@@ -63,7 +71,12 @@ MonoBehaviour:
   stepSink: 0.065
   stepSlopeFollow: 0.4
   sideStoneChance: 0.85
+  stoneMaxGroundSlope: 35
   pavingSpacing: 1.9
+  pavingProud: 0.03
+  pavingMaxTilt: 15
+  pavingMaxRelief: 0.2
+  pavingSmallScale: 0.7
   litterSpacing: {x: 2.2, y: 4.5}
   litterScale: {x: 0.8, y: 1.4}
   edgeSpacing: {x: 0.7, y: 1.4}
@@ -148,5 +161,50 @@ MonoBehaviour:
     viewpoint: {x: -272, y: 705}
     keepOutCentre: {x: -154, y: 485}
     keepOutRadius: 15
+  organicNoise: 0.35
+  organicNoiseScale: 0.012
+  maxFordDepth: 0.7
+  zoneLinkMinDistance: 40
+  zoneLinkMaxLength: 900
+  trimDrownedEnds: 1
+  peripheryLinkMaxLength: 1500
+  longTrailCount: 6
+  longTrailSpacing: 600
+  longTrailMinFromTrail: 350
+  longTrailMaxLength: 1500
+  shoreAttraction: 0.6
+  secondaryWidth: 2.2
+  clearingSpacing: 220
+  clearingMaxSlope: 12
+  clearingMaxTrees: 3
+  clearingMinFromTrail: 70
+  secondaryMaxLength: 600
+  secondaryMaxCount: 40
+  secondaryLoopRatio: 1.8
+  secondaryLoopMaxLength: 350
+  secondaryMaxLoops: 12
+  gameTrailWidth: 1.2
+  gameTrailSpacing: 160
+  gameTrailMaxLength: 350
+  gameTrailMaxCount: 50
+  gameTrailRoadReuse: 0.85
+  gameTrailKeepTreeHeight: 6
+  secondaryControlSpacing: 14
+  gameTrailControlSpacing: 10
+  secondaryPaintOpacity: 0.75
+  secondaryFlatten: 0.5
+  gameTrailPaintOpacity: 0.5
+  secondaryStoneDensity: 0.35
+  secondaryEdgeDensity: 0.5
+  secondaryShapeFactor: 0.6
+  gameTrailStickDensity: 0.3
+  gameTrailEarthOpacity: 0.5
+  dataDrivenDressing: 1
+  dataForAllTrails: 1
+  propSetPath: Assets/Settings/Paths/PathProps.asset
+  dataDrawDistance: 120
+  dataColliderRadius: 35
+  placeVignettes: 1
+  vignetteSetPath: Assets/Settings/Paths/PathVignettes.asset
   chunkSize: 64
   seed: 4242

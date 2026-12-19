@@ -624,7 +624,8 @@ public class AtmosphereRenderFeature : ScriptableRendererFeature
             m.SetTexture(DetailTexId, r.cloudDetailNoise);
             m.SetTexture(WeatherTexId, r.cloudWeatherMap);
             m.SetVector(CloudLayerId, new Vector4(cs.bottomAltitude, cs.topAltitude, 1f / thickness, cs.maxDistance));
-            m.SetVector(CloudShapeId, new Vector4(cs.coverage, cs.density, 1f / Mathf.Max(cs.shapeTile, 1f), 1f / Mathf.Max(cs.detailTile, 1f)));
+            // Weather layer (SPEC_meteo §3.1): cover and density from the weather, the feature's values without it.
+            m.SetVector(CloudShapeId, new Vector4(WeatherLayer.Coverage(cs.coverage), cs.density * WeatherLayer.CloudDensityScale, 1f / Mathf.Max(cs.shapeTile, 1f), 1f / Mathf.Max(cs.detailTile, 1f)));
             m.SetVector(CloudWeatherId, new Vector4(1f / Mathf.Max(cs.weatherTile, 1f), cs.detailErosion, cs.ambientStrength, 1f));
 
             float heading = cs.windHeading * Mathf.Deg2Rad;

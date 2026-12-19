@@ -5,10 +5,21 @@ using UnityEngine;
 /// light, optional crackle loop) and only smoulders by day (a few flames and
 /// more smoke, light off). Particle systems and light are children, assigned by
 /// the prefab (built by Tools/Claudius/World, see CampfirePrefabFactory).
+/// Aimed as a whole (<see cref="IAimShape"/>, BUG-20261217-222842): the hearth box, not one of its stones nor
+/// the smoke, so the reticle on the fire picks the fire and the reticle on the stump beside it picks the seat.
 /// </summary>
 [DisallowMultipleComponent]
-public class Campfire : MonoBehaviour
+public class Campfire : MonoBehaviour, IAimShape
 {
+    /// <summary>Width and height of the hearth the reticle aims at (m).</summary>
+    const float AimWidth = 1.3f, AimHeight = 0.9f;
+
+    public bool TryGetAimShape(out Bounds shape)
+    {
+        shape = new Bounds(transform.position + Vector3.up * (AimHeight * 0.5f), new Vector3(AimWidth, AimHeight, AimWidth));
+        return true;
+    }
+
     [SerializeField] ParticleSystem flames;
     [SerializeField] ParticleSystem smoke;
     [SerializeField] ParticleSystem embers;
@@ -35,6 +46,7 @@ public class Campfire : MonoBehaviour
     public bool? ForceLit { get; set; }
     float level = -1f;
     float noiseSeed;
+    int roofed = -1; // weather: -1 not probed, 0 open sky, 1 sheltered
 
     public void Configure(ParticleSystem flames, ParticleSystem smoke, ParticleSystem embers, Light fireLight, AudioSource crackle)
     {
@@ -57,11 +69,20 @@ public class Campfire : MonoBehaviour
     /// <summary>Takes the target level at once on the next frame (after a time skip, no fade).</summary>
     public void SnapNow() { level = -1f; }
 
+    /// <summary>Rain on an open fire (SPEC_meteo §4.2): flames down to a quarter at 6 mm/h, more smoke (put out: PlayerCampfires, villagers).</summary>
+    float WeatherDamp()
+    {
+        if (!WeatherSystem.HasWeather) return 1f;
+        if (roofed < 0) roofed = WeatherSystem.IsRoofed(transform.position, transform, 1f) ? 1 : 0;
+        return Mathf.Lerp(1f, 0.25f, Mathf.Clamp01(WeatherSystem.RainOnFire(transform.position, roofed == 1) / 6f));
+    }
+
     void Update()
     {
         float target = ForceLit.HasValue
             ? (ForceLit.Value ? 1f : 0f)
             : Mathf.Lerp(dayStrength, 1f, WorldDaylight.LightsOn(0.25f, 0.6f));
+        target *= WeatherDamp();
         level = level < 0f ? target : Mathf.MoveTowards(level, target, Time.deltaTime / Mathf.Max(0.01f, fadeDuration));
 
         FireFx.SetRate(flames, flamesRate * level);

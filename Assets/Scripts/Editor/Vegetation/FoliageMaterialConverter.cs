@@ -36,7 +36,16 @@ namespace Claudius.EditorTools.Vegetation
             if (mat == null || mat.shader == null) return false;
             string name = mat.shader.name;
             if (name == ShaderName) return false;
+            if (IsAlienPlant(mat)) return true; // URP Lit, mais converti pour le vent et le frôlement
             return name.Contains("TerrainGrass") || name.StartsWith("HDRP/") || name == "Hidden/InternalErrorShader" || !mat.shader.isSupported;
+        }
+
+        /// <summary>Matériaux du pack « Sci-fi ET plants » (feuilles et fleurs des alien_plant_ed_*).</summary>
+        public static bool IsAlienPlant(Material mat)
+        {
+            if (mat == null) return false;
+            string n = mat.name;
+            return n.StartsWith("plants_base_mat") || n.StartsWith("blossom_mat");
         }
 
         public static bool AnyNeedsConversion(IEnumerable<Material> materials)
@@ -66,10 +75,12 @@ namespace Claudius.EditorTools.Vegetation
             var baseMap = FindTexture(source);
             mat.SetTexture("_BaseMap", baseMap);
             mat.SetFloat("_Cutoff", FindFloat(source, CutoffNames, 0.45f));
-            ApplyLook(mat, source.name);
+            if (IsAlienPlant(source)) ApplyAlienLook(mat, source);
+            else ApplyLook(mat, source.name);
             // Détails de terrain : fondu tramé avant la limite d'affichage + piétinement.
             mat.SetFloat("_DistanceFade", isTerrainDetail ? 1f : 0f);
             mat.SetFloat("_Trample", isTerrainDetail ? 1f : 0.25f);
+            mat.SetFloat("_Brush", 1f); // s'écarte au passage (GrassTrampleSystem, canal alpha)
             mat.enableInstancing = true;
             mat.SetShaderPassEnabled("ShadowCaster", castShadows);
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
@@ -102,6 +113,7 @@ namespace Claudius.EditorTools.Vegetation
 
             mat.SetFloat("_DistanceFade", 1f);
             mat.SetFloat("_Trample", 1f);
+            mat.SetFloat("_Brush", 1f);
             mat.enableInstancing = true;
             mat.SetShaderPassEnabled("ShadowCaster", false);
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
@@ -129,7 +141,11 @@ namespace Claudius.EditorTools.Vegetation
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-                if (m != null && (path == JungleFoliagePath || m.shader == shader)) ApplyJungleLook(m, shader);
+                if (m != null && (path == JungleFoliagePath || m.shader == shader))
+                {
+                    ApplyJungleLook(m, shader);
+                    SyncDetailWind(m);
+                }
             }
             AssetDatabase.SaveAssets();
         }
@@ -162,17 +178,112 @@ namespace Claudius.EditorTools.Vegetation
             mat.SetFloat("_AmbientBoost", 1.0f);
             mat.SetFloat("_DistanceFade", 0f);
             mat.SetFloat("_Trample", 0f);
+            // Frôlement : sous-bois franc ; feuillage partagé des arbres plus raide (limité à 2,5 m dans le shader).
+            mat.SetFloat("_Brush", AssetDatabase.GetAssetPath(mat) == JungleFoliagePath ? 0.6f : 1f);
             mat.SetFloat("_RootDarken", 0f);
             mat.SetFloat("_RootHeight", 1.5f);
-            // Arbres de 2 à 25 m : flexion faible par mètre (≈ 25 cm en tête d'un géant), frondes qui frémissent.
-            mat.SetFloat("_WindStrength", 0.01f);
+            // Vent (F7 2026-12-17 : « rien ne bouge ») : 0,01 / 0,035 partout ne faisait que 2 à 3 cm sur une
+            // fougère et ~10 cm en tête d'un géant, invisible. Le feuillage partagé des arbres garde une flexion
+            // faible (troncs et branches immobiles : la feuille ne doit pas quitter sa branche) mais frémit plus ;
+            // le sous-bois, entier sur ce shader et planté au pied, plie franchement (≈ fougères du terrain).
+            JungleWind(AssetDatabase.GetAssetPath(mat), out float bend, out float flutter);
+            mat.SetFloat("_WindStrength", bend);
             mat.SetFloat("_WindSpeed", 0.9f);
-            mat.SetFloat("_Flutter", 0.035f);
+            mat.SetFloat("_Flutter", flutter);
             mat.SetFloat("_FlutterSpeed", 4.5f);
             mat.enableInstancing = true;
             mat.SetShaderPassEnabled("ShadowCaster", true);
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
             EditorUtility.SetDirty(mat);
+        }
+
+        // Flexion par mètre de hauteur et frémissement (m) des matériaux Jungle, à vent « 1 » (≈ 2,5 m/s).
+        private static void JungleWind(string path, out float bend, out float flutter)
+        {
+            string file = System.IO.Path.GetFileNameWithoutExtension(path);
+            if (path == JungleFoliagePath) { bend = 0.014f; flutter = 0.06f; }     // géants, palmiers, fougères arborescentes, buissons
+            else if (file == "Understory") { bend = 0.05f; flutter = 0.03f; }      // fougères basses et hautes, crosses, mousses
+            else if (file == "Horsetail") { bend = 0.04f; flutter = 0.025f; }      // prêles (tiges de 2-3 m)
+            else if (file == "Gunnera") { bend = 0.03f; flutter = 0.045f; }        // grandes feuilles
+            else { bend = 0.03f; flutter = 0.03f; }
+        }
+
+        // Copie « détail de terrain » déjà créée (Settings/Vegetation/Materials/<nom>_Detail.mat) : même vent
+        // que sa source sans attendre le prochain bake (DetailVariant la recopie en entier à ce moment-là).
+        private static void SyncDetailWind(Material source)
+        {
+            string path = "Assets/Settings/Vegetation/Materials/" + source.name + DetailSuffix + ".mat";
+            var detail = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (detail == null || detail.shader != source.shader) return;
+            detail.SetFloat("_WindStrength", source.GetFloat("_WindStrength"));
+            detail.SetFloat("_WindSpeed", source.GetFloat("_WindSpeed"));
+            detail.SetFloat("_Flutter", source.GetFloat("_Flutter"));
+            detail.SetFloat("_FlutterSpeed", source.GetFloat("_FlutterSpeed"));
+            EditorUtility.SetDirty(detail);
+        }
+
+        /// <summary>
+        /// Plantes alien : couleurs d'origine gardées (pas de palette olive). Meshes minuscules (0,1 à
+        /// 0,4 unité) agrandis x6 à x12 sur le terrain : flexion du vent forte par unité objet.
+        /// L'émissif des fleurs n'était pas actif (mot-clé _EMISSION absent) : rien à garder.
+        /// </summary>
+        private static void ApplyAlienLook(Material mat, Material source)
+        {
+            Color baseColor = source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor") : Color.white;
+            mat.SetColor("_BaseColor", baseColor);
+            mat.SetColor("_HueColor", Color.white);
+            mat.SetFloat("_HueAmount", 0.2f);
+            mat.SetFloat("_BrightnessVariation", 0.25f);
+            mat.SetColor("_DryColor", baseColor);
+            mat.SetFloat("_DryAmount", 0f);
+            mat.SetFloat("_Saturation", 1f);
+            mat.SetFloat("_Brightness", 1f);
+            mat.SetFloat("_Translucency", 0.3f);
+            mat.SetFloat("_NormalUp", 0.3f);
+            mat.SetFloat("_RootDarken", 0.2f);
+            mat.SetFloat("_RootHeight", 0.05f);
+            mat.SetFloat("_WindStrength", 0.3f);
+            mat.SetFloat("_WindSpeed", 1.1f);
+            mat.SetFloat("_Flutter", 0.02f);
+            mat.SetFloat("_FlutterSpeed", 5f);
+        }
+
+        /// <summary>
+        /// Passe les 4 prototypes générés alien_plant_ed_0*_URP_TR (arbres de terrain) sur des copies
+        /// FoliageURP de leurs matériaux : vent et frôlement au passage. Relançable ; une régénération
+        /// de la forêt fait la même chose (NeedsConversion reconnaît ces matériaux).
+        /// Retour arrière : remettre les matériaux du pack sur les prefabs (ou supprimer les copies).
+        /// </summary>
+        [MenuItem("Tools/Claudius/Vegetation/Alien plants - FoliageURP (vent + frolement)", priority = 61)]
+        public static void ConvertAlienPlantPrototypes()
+        {
+            const string folder = "Assets/Settings/Vegetation/Materials";
+            int changed = 0;
+            foreach (var guid in AssetDatabase.FindAssets("alien_plant_ed_ t:Prefab", new[] { "Assets/Prefabs/Vegetation/Generated" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!path.EndsWith("_URP_TR.prefab")) continue;
+                var root = PrefabUtility.LoadPrefabContents(path);
+                try
+                {
+                    bool dirty = false;
+                    foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        var mats = r.sharedMaterials;
+                        for (int i = 0; i < mats.Length; i++)
+                        {
+                            var converted = Convert(mats[i], folder, true, false);
+                            if (converted != mats[i]) { mats[i] = converted; dirty = true; }
+                        }
+                        if (dirty) r.sharedMaterials = mats;
+                    }
+                    if (dirty) { PrefabUtility.SaveAsPrefabAsset(root, path); changed++; }
+                }
+                finally { PrefabUtility.UnloadPrefabContents(root); }
+            }
+            AssetDatabase.SaveAssets();
+            foreach (Terrain t in Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None)) t.Flush();
+            Debug.Log("[Vegetation] Plantes alien en FoliageURP : " + changed + " prefab(s) modifié(s).");
         }
 
         /// <summary>

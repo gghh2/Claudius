@@ -36,7 +36,7 @@ public class PlayerEars : MonoBehaviour
         if (FindFirstObjectByType<PlayerEars>() != null) return;
 
         Camera main = Camera.main;
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (main == null || player == null) return;
 
         AudioListener cameraListener = main.GetComponent<AudioListener>();

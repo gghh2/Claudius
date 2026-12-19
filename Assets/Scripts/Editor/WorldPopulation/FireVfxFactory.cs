@@ -56,9 +56,15 @@ namespace Claudius.EditorTools.WorldPopulation
             public float WorldRise;
             /// <summary>Flipbook used for the flames (Tiny for a torch head).</summary>
             public FlameSheet Sheet;
+            /// <summary>
+            /// Flames simulated in the emitter's space, short-lived and dense: one tongue
+            /// stuck to a moving head. In world space a swung torch (first-person view
+            /// follows the camera) left a trail of separate flipbook cards (BUG-20261215-212942).
+            /// </summary>
+            public bool LocalFlames;
 
             public static Style Campfire => new Style { Scale = 1f, Rate = 1f, SmokeLifetime = 1f, WorldRise = 0f, Sheet = FlameSheet.Medium };
-            public static Style Torch => new Style { Scale = 0.32f, Rate = 0.7f, SmokeLifetime = 0.4f, WorldRise = 0.45f, Sheet = FlameSheet.Tiny };
+            public static Style Torch => new Style { Scale = 0.32f, Rate = 0.7f, SmokeLifetime = 0.4f, WorldRise = 0.45f, Sheet = FlameSheet.Tiny, LocalFlames = true };
         }
 
         public struct Fire
@@ -268,7 +274,43 @@ namespace Claudius.EditorTools.WorldPopulation
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.8f), new Keyframe(1f, 1.1f)));
             if (st.WorldRise > 0f) Rise(ps, st.WorldRise, st.WorldRise * 1.3f, 0f, 0f);
+            if (st.LocalFlames) MakeTongue(ps, st);
             return ps;
+        }
+
+        /// <summary>
+        /// Torch head: many small, short flipbook particles in local space overlap into
+        /// one continuous flame that follows the torch and tapers at the top.
+        /// </summary>
+        static void MakeTongue(ParticleSystem ps, Style st)
+        {
+            float s = st.Scale;
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.65f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f * s, 1.9f * s);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.6f * s, 0.85f * s);
+            main.maxParticles = 48;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 40f * st.Rate;
+            var shape = ps.shape;
+            shape.angle = 4f;
+            shape.radius = 0.12f * s;
+
+            // Each particle plays a random quarter of the sheet: about the sheet's authored
+            // speed over the short lifetime, and neighbours never show the same frame.
+            var sheet = ps.textureSheetAnimation;
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(1f,
+                AnimationCurve.Linear(0f, 0f, 1f, 0.25f), AnimationCurve.Linear(0f, 0.75f, 1f, 1f));
+
+            var color = ps.colorOverLifetime;
+            color.color = MakeGradient(new[] { Color.white, Color.white }, new[] { 0f, 1f, 1f, 0.9f, 0f });
+            var size = ps.sizeOverLifetime;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0.45f)));
+
+            // Light upward bias kept in world space so the tongue still leans up when the torch tilts.
+            if (st.WorldRise > 0f) Rise(ps, st.WorldRise * 0.3f, st.WorldRise * 0.45f, 0f, 0f);
         }
 
         static ParticleSystem Embers(Transform parent, Vector3 origin, Material mat, Style st)

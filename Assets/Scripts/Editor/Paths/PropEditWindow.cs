@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Claudius.EditorTools.Paths
 {
     /// <summary>
-    /// Tools/Claudius/World/Éditer les props: hand editing of the data props (<see cref="PathPropSet"/> drawn by
+    /// Tools/Claudius/Éditeur de props (also Window/Claudius and the Scene view overlay <see cref="PropEditOverlay"/>): hand editing of the data props (<see cref="PathPropSet"/> drawn by
     /// <see cref="PathPropRenderer"/>: path dressing, vignettes, hamlet dressing).
     ///   - Open a zone (circle around the scene-view pivot or a hamlet): its instances become real prefab instances
     ///     (<see cref="PropEditItem"/>) under "_EditProps" in a separate, unsaved, additive scene (Game.unity stays
@@ -36,8 +36,11 @@ namespace Claudius.EditorTools.Paths
         string previewKey;
         int previewCount;
 
-        [MenuItem("Tools/Claudius/World/Éditer les props (données)...", priority = 46)]
-        static void OpenWindow() => GetWindow<PropEditWindow>("Éditer les props");
+        // Kept apart from the Tools/Claudius/World clutter: first entry of Tools/Claudius (Ctrl+Shift+E), Window/Claudius,
+        // and the Scene view overlay (PropEditOverlay).
+        [MenuItem("Tools/Claudius/Éditeur de props... %#e", priority = -100)]
+        [MenuItem("Window/Claudius/Éditeur de props", priority = 3000)]
+        public static void OpenWindow() => GetWindow<PropEditWindow>("Éditer les props");
 
         // ---------------------------------------------------------------- session state (in the edit scene)
 
@@ -241,7 +244,7 @@ namespace Claudius.EditorTools.Paths
                             if (GUILayout.Button("Rendre au placeur", GUILayout.Width(125))
                                 && EditorUtility.DisplayDialog("Rendre la zone au placeur",
                                     "Les props posés à la main dans cette zone sont retirés. La zone reste vide jusqu'au prochain "
-                                    + "lancement du placeur (Dress Paths ou Hamlet dressing - Place). Une copie de sauvegarde est faite.",
+                                    + "lancement du placeur (Dress Paths ou Hameaux/Habillage - placer). Une copie de sauvegarde est faite.",
                                     "Rendre", "Annuler"))
                             {
                                 r.ClearHiddenInstances();
@@ -444,6 +447,7 @@ namespace Claudius.EditorTools.Paths
                 if (!changed) continue;
 
                 PathPropRenderer renderer = RendererOf(set);
+                NavMeshDirtyZones.MarkCircle(c, r, "éditeur de props");
                 string backup = PropHandLayer.Backup(set);
                 Undo.RegisterCompleteObjectUndo(set, "Valider l'édition des props");
                 if (set.handRegions == null) set.handRegions = new List<PathPropSet.HandRegion>();

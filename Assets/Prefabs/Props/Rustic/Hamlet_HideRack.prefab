@@ -115,6 +115,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8676257150304045982}
+  - component: {fileID: 5278917202820352870}
   m_Layer: 0
   m_Name: Hamlet_HideRack
   m_TagString: Untagged
@@ -139,6 +140,32 @@ Transform:
   - {fileID: 8236872794656093256}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5278917202820352870
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2658259978216349013}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83ce8fbe32e16794c94ee9988c2d06c7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WindCloth
+  regions:
+  - label: Peaux
+    center: {x: -0.054999948, y: 1.29, z: -0.04}
+    size: {x: 2.51, y: 1.48, z: 0.120000005}
+    normal: {x: 0, y: 0, z: 1}
+    pinX: 0
+    pinY: 2
+    pinZ: 0
+    edgeSlack: 0
+    amplitude: 0.09
+    billow: 0
+    subdivide: 0
+  meshNamePrefix: 
+  maxDistance: 45
 --- !u!1 &5651264854420138446
 GameObject:
   m_ObjectHideFlags: 0

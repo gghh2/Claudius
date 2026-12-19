@@ -207,8 +207,9 @@ public class AmbienceSoundscape : MonoBehaviour
     float TargetDuck()
     {
         float d = 1f;
-        if (Time.timeScale <= 0.001f) d = Mathf.Min(d, profile.pausedDuck);
+        if (GamePause.IsPaused) d = Mathf.Min(d, profile.pausedDuck);
         if (director.ListenerPosition.y < director.Sampler.WaterLevel) d = Mathf.Min(d, profile.underwaterDuck);
+        d = Mathf.Min(d, WeatherLayer.AmbienceDuck); // birds and insects hush in the rain (SPEC_meteo §3.2)
         return d;
     }
 

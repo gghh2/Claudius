@@ -74,17 +74,41 @@ public class WaterUnderwater : MonoBehaviour
         ComputeSurfaceY();
     }
 
+    /// <summary>
+    /// The open water plane: <see cref="WaterLevel.WaterBlockName"/> first, else a large renderer named
+    /// « waterblock ». A small water surface (quench barrel « Water » of the forge, trough, bucket) is never taken:
+    /// with it, every camera lower than the barrel was « underwater » (BUG-20261217-214219, blue screen on dry land).
+    /// </summary>
     void AutoFindWater()
     {
+        GameObject block = GameObject.Find(WaterLevel.WaterBlockName);
+        Renderer named = block != null ? block.GetComponent<Renderer>() : null;
+        if (IsOpenWater(named)) { waterRenderer = named; return; }
         foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
         {
             string n = r.gameObject.name.ToLowerInvariant();
-            if (n.Contains("waterblock") || n.Contains("water_block") || n == "water")
+            if ((n.Contains("waterblock") || n.Contains("water_block")) && IsOpenWater(r))
             {
                 waterRenderer = r;
                 return;
             }
         }
+    }
+
+    const float MinOpenWaterSize = 20f;   // m: a lake plane, not a barrel
+
+    static bool IsOpenWater(Renderer r)
+    {
+        if (r == null) return false;
+        Vector3 size = r.bounds.size;
+        return size.x >= MinOpenWaterSize && size.z >= MinOpenWaterSize;
+    }
+
+    /// <summary>The camera is over the water plane (a camera beyond its edges is never underwater).</summary>
+    bool OverWater(Vector3 p)
+    {
+        Bounds b = waterRenderer.bounds;
+        return p.x >= b.min.x && p.x <= b.max.x && p.z >= b.min.z && p.z <= b.max.z;
     }
 
     void ComputeSurfaceY()
@@ -134,13 +158,18 @@ public class WaterUnderwater : MonoBehaviour
         // reload, destruction de scene, etc.), on re-cable.
         if (trackedCamera == null || waterRenderer == null || overlayCanvas == null)
             EnsureWired();
-        if (trackedCamera == null || waterRenderer == null) return;
+        if (trackedCamera == null || waterRenderer == null)
+        {
+            if (isUnderwater) ApplyState(false);   // the water is gone: never stay tinted
+            return;
+        }
 
         // Recalcule la surface chaque frame si la mer bouge (vagues, level
         // edit). Cout negligeable.
         ComputeSurfaceY();
 
-        bool nowUnderwater = trackedCamera.transform.position.y < waterSurfaceY;
+        Vector3 eye = trackedCamera.transform.position;
+        bool nowUnderwater = eye.y < waterSurfaceY && OverWater(eye);
         if (nowUnderwater != isUnderwater) ApplyState(nowUnderwater);
     }
 

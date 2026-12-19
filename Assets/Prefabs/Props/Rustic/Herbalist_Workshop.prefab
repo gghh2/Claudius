@@ -173,6 +173,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2931756867096201962}
+  - component: {fileID: 4709347483399122595}
   m_Layer: 0
   m_Name: Herbalist_Workshop
   m_TagString: Untagged
@@ -197,6 +198,20 @@ Transform:
   - {fileID: 1389414553375587772}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4709347483399122595
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6686895501321495352}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3afc6bc9b7206a4ab207e6102b49636, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StormShelter
+  kind: 0
+  places: 9
 --- !u!1001 &7432991494917669735
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -248,11 +263,11 @@ PrefabInstance:
     - target: {fileID: -6753714798639125212, guid: 9f57ac075d2f5f64590acf5f349e11cc, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: dfd0129cf323f0144a69807b8b82bb14, type: 2}
+      objectReference: {fileID: 2100000, guid: 0a34a34b86951b54d81c5e41c1ce9df8, type: 2}
     - target: {fileID: -589689696733747191, guid: 9f57ac075d2f5f64590acf5f349e11cc, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: dfd0129cf323f0144a69807b8b82bb14, type: 2}
+      objectReference: {fileID: 2100000, guid: 0a34a34b86951b54d81c5e41c1ce9df8, type: 2}
     - target: {fileID: 919132149155446097, guid: 9f57ac075d2f5f64590acf5f349e11cc, type: 3}
       propertyPath: m_Name
       value: Model
@@ -272,7 +287,7 @@ PrefabInstance:
     - target: {fileID: 5078816120294653951, guid: 9f57ac075d2f5f64590acf5f349e11cc, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: dfd0129cf323f0144a69807b8b82bb14, type: 2}
+      objectReference: {fileID: 2100000, guid: 0a34a34b86951b54d81c5e41c1ce9df8, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:

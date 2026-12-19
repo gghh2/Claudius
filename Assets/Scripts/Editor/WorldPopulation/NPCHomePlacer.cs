@@ -43,22 +43,25 @@ namespace Claudius.EditorTools.WorldPopulation
         {
             // Zone ids renamed by the de-sci-fi pass (old ids still resolve through ZoneIdAliases).
             (new[] { "Marché", "Maison", "maison_du_guerisseur", "grenier" }, 6),
-            (new[] { "grange", "forge" }, 4),
-            (new[] { "Ancien Obelisque" }, 3), (new[] { "Ancien labyrinthe" }, 3), (new[] { "Temple" }, 3),
+            // Village of La Grange (village_fusion, 2026-12-18): Le Perche and the Ancien Obélisque merged into it, three
+            // quarters, one hamlet (key "grange"); the other names become its MergedZoneIds (save migration, HamletMerges).
+            (new[] { "grange", "forge", "Ancien Obelisque", "Le Perche" }, 10),
+            (new[] { "Ancien labyrinthe" }, 3), (new[] { "Temple" }, 3),
             (new[] { "L'Oratoire" }, 3), (new[] { "poste_de_garde" }, 3), (new[] { "herboristerie" }, 3),
-            (new[] { "Maison du charpentier" }, 3), (new[] { "Le Perche" }, 3),
+            (new[] { "Maison du charpentier" }, 3),
         };
 
-        [MenuItem("Tools/Claudius/World/NPC Homes - Plan (dry run)", priority = 40)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Maisons PNJ - plan (essai à blanc)", priority = 100)]
         static void PlanMenu() => Debug.Log(Run(false));
 
-        [MenuItem("Tools/Claudius/World/NPC Homes - Place", priority = 41)]
-        static void PlaceMenu() => Debug.Log(Run(true));
+        [MenuItem("Tools/Claudius/World/Hameaux/Maisons PNJ - placer", priority = 101)]
+        static void PlaceMenu() { Debug.Log(Run(true)); NavMeshDirtyZones.MarkHamlets("maisons PNJ"); }
 
-        [MenuItem("Tools/Claudius/World/NPC Homes - Clear", priority = 42)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Maisons PNJ - retirer", priority = 102)]
         static void ClearMenu()
         {
             GameObject root = GameObject.Find("/" + RootName);
+            NavMeshDirtyZones.MarkHamlets("maisons PNJ retirées");
             if (root != null) Object.DestroyImmediate(root);
             RemoveAnchors(LoadProfile());
             AssetDatabase.SaveAssets();
@@ -78,6 +81,7 @@ namespace Claudius.EditorTools.WorldPopulation
         class HamletPlan
         {
             public string name, zone;
+            public string[] zones;            // every zone of the group (the others than 'zone' are merged hamlets)
             public Vector3 centre;
             public readonly List<Site> houses = new List<Site>();
             public Site fire;
@@ -244,7 +248,7 @@ namespace Claudius.EditorTools.WorldPopulation
             centre /= n;
             string label = Sanitize(names[0]);
             label = char.ToUpperInvariant(label[0]) + label.Substring(1); // "grange" -> Hamlet_Grange
-            var plan = new HamletPlan { name = "Hamlet_" + label, zone = zone, centre = centre };
+            var plan = new HamletPlan { name = "Hamlet_" + label, zone = zone, zones = names, centre = centre };
 
             for (int ring = 0; ring < 12 && plan.houses.Count < want; ring++)
             {
@@ -385,6 +389,7 @@ namespace Claudius.EditorTools.WorldPopulation
                     if (l != null) lamps.Add(l);
                 }
                 hamlet.Setup(plan.zone, gathering, fire, lamps, homes);
+                hamlet.SetMergedZoneIds(plan.zones);   // the group's other zones (SetMergedZoneIds skips plan.zone)
                 anchors.Add(new ClearingAnchor { objectName = plan.name, radius = extent + 4f });
             }
 

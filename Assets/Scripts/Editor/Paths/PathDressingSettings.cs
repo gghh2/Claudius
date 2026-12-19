@@ -105,8 +105,18 @@ namespace Claudius.EditorTools.Paths
         [Tooltip("No stone at all where the terrain is steeper than this (deg): steps would stick out of a cliff.")]
         [Range(20f, 60f)] public float stoneMaxGroundSlope = 35f;
         public float pavingSpacing = 1.9f;
-        [Tooltip("Paving slabs are set this much (m) into the lowest ground under them: flush, never standing proud.")]
-        [Min(0f)] public float pavingSink = 0.03f;
+        // Paving slabs follow the ground (PavingGroundFit): tilted on the mean plane of their real footprint (prefab
+        // bounds), raised until their top clears the ground everywhere. Replaces the old pavingSink (lowest ground minus
+        // a sink: the uphill side ended under the terrain, BUG dalles sous le sol 2026-12-18).
+        [Tooltip("The slab top (highest point of the prefab bounds) clears the highest ground under it by this much (m).")]
+        [Range(0f, 0.1f)] public float pavingProud = 0.03f;
+        [Tooltip("Steepest tilt (deg) a paving slab takes to follow the ground.")]
+        [Range(0f, 25f)] public float pavingMaxTilt = 12f;
+        [Tooltip("Most the slab may stand proud of the ground (m, beyond pavingProud) at its lowest point: bumpy or too "
+                 + "steep ground gets a smaller slab (pavingSmallScale), else no slab.")]
+        [Range(0.02f, 0.3f)] public float pavingMaxRelief = 0.1f;
+        [Tooltip("Footprint scale (x, z) of the smaller slab tried where the full one does not fit (0 = never smaller).")]
+        [Range(0f, 1f)] public float pavingSmallScale = 0.7f;
 
         [Header("Leaf litter")]
         public Vector2 litterSpacing = new Vector2(2.2f, 4.5f);

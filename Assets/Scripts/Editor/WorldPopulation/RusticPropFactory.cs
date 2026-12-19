@@ -30,7 +30,8 @@ namespace Claudius.EditorTools.WorldPopulation
 
         static Spec[] Specs()
         {
-            var forge = new Spec("Forge_Shelter", 2.3f) { Emissive = true, Glow = new Color(1f, 0.45f, 0.15f), GlowIntensity = 5f, LightRange = 7f, LightIntensity = 3f };
+            // Braises : la teinte vient de la texture d'émission « braise » (ApplyForgeEmbers), d'où un blanc doux ici.
+            var forge = new Spec("Forge_Shelter", 2.3f) { Emissive = true, Glow = Color.white, GlowIntensity = ForgeEmberIntensity, LightRange = 7f, LightIntensity = 3f };
             var herb = new Spec("Herbalist_Workshop", 2.2f) { Emissive = true, Glow = new Color(0.45f, 1f, 0.75f), GlowIntensity = 2.5f, LightRange = 3.5f, LightIntensity = 0.8f };
             return new[]
             {
@@ -38,13 +39,14 @@ namespace Claudius.EditorTools.WorldPopulation
                 forge, herb, new Spec("Healer_Corner", 2.0f), new Spec("Granary_Raised", 2.5f),
                 new Spec("Prop_Cart", float.MaxValue), new Spec("Prop_HayBales", float.MaxValue),
                 new Spec("Prop_Firewood", float.MaxValue), new Spec("Prop_CratesSacks", float.MaxValue),
+                new Spec("Prop_Sack", float.MaxValue),   // props_swap: one burlap sack (no pack has one), placed by PackPropSwap
                 // hamlet dressing (C01 / C02)
                 new Spec("Hamlet_VegBed", float.MaxValue), new Spec("Hamlet_HideRack", float.MaxValue),
                 new Spec("Hamlet_CookTripod", float.MaxValue) { Seats = true },
                 new Spec("Hamlet_Palisade4m", float.MaxValue), new Spec("Hamlet_BarrelsBaskets", float.MaxValue),
                 new Spec("Hamlet_LowFence2m", float.MaxValue),
                 new Spec("Hamlet_Chimney", float.MaxValue) { Smoke = true },
-                new Spec("Hamlet_WallLantern", float.MaxValue) { NoCollider = true, Emissive = true, Glow = new Color(1f, 0.72f, 0.42f), GlowIntensity = 6f, LightRange = 7f, LightIntensity = 2.5f, NightLamp = true },
+                new Spec("Hamlet_WallLantern", float.MaxValue) { NoCollider = true, Emissive = true, Glow = new Color(1f, 0.72f, 0.42f), GlowIntensity = 6f, LightRange = WallLanternRange, LightIntensity = WallLanternIntensity, NightLamp = true },
                 // carried by NPCs at night (NPCToolProps.lantern): no light of its own, NPCLanterns adds the pooled one
                 new Spec("Hand_Lantern", float.MaxValue) { NoCollider = true, Emissive = true, Glow = new Color(1f, 0.72f, 0.42f), GlowIntensity = 6f },
                 new Spec("MushroomTree_Giant", float.MaxValue),
@@ -54,7 +56,7 @@ namespace Claudius.EditorTools.WorldPopulation
 
         public static string PrefabPath(string asset) => PrefabFolder + "/" + asset + ".prefab";
 
-        [MenuItem("Tools/Claudius/World/Rustic props - Build missing prefabs", priority = 40)]
+        [MenuItem("Tools/Claudius/World/Prefabs et réexports/Props rustiques - construire les prefabs manquants", priority = 301)]
         public static void BuildMissing()
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("[Rustic] Not in Play mode."); return; }
@@ -70,7 +72,7 @@ namespace Claudius.EditorTools.WorldPopulation
 
         // The barn became the communal hall (open doorway, plank floor): rebuilds its prefab alone from the
         // re-exported model, at the same path, so the scene instance keeps its reference.
-        [MenuItem("Tools/Claudius/World/Rustic props - Rebuild barn prefab (open interior)", priority = 40)]
+        [MenuItem("Tools/Claudius/World/Prefabs et réexports/Props rustiques - reconstruire la grange (intérieur ouvert)", priority = 302)]
         public static void RebuildBarn()
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("[Rustic] Not in Play mode."); return; }
@@ -92,6 +94,7 @@ namespace Claudius.EditorTools.WorldPopulation
             }
             SettlerPrefabFactory.SetNormalMap(dir + "/Textures/" + asset + "_Normal.png");
             Material mat = SettlerPrefabFactory.BuildMaterial(asset, dir, spec.Emissive, spec.Glow, spec.GlowIntensity);
+            if (asset == "Forge_Shelter") ApplyForgeEmbers(mat, dir);
 
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
             var root = new GameObject(asset);
@@ -134,8 +137,10 @@ namespace Claudius.EditorTools.WorldPopulation
         static readonly string[] PrimitiveColliderAssets =
         {
             "Hamlet_CookTripod", "Hamlet_VegBed", "Hamlet_HideRack", "Hamlet_Palisade4m", "Hamlet_BarrelsBaskets",
-            "Hamlet_Chimney", "Prop_Cart", "Prop_HayBales", "Prop_Firewood", "Prop_CratesSacks", "Hamlet_LowFence2m",
+            "Hamlet_Chimney", "Prop_Cart", "Prop_HayBales", "Prop_Firewood", "Prop_CratesSacks", "Hamlet_LowFence2m", "Prop_Sack",
         };
+        // Rebuilt from pack models by PackPropSwap (their « Colliders » fit the new pieces): left alone by the menu below.
+        static readonly string[] SwappedToPacks = { "Hamlet_BarrelsBaskets", "Prop_CratesSacks" };
 
         static bool AddPrimitiveColliders(GameObject root, Transform model, string asset)
         {
@@ -201,6 +206,9 @@ namespace Claudius.EditorTools.WorldPopulation
                     Box(holder, "Stack", new Vector3(0f, 0.61f, 0f), new Vector3(2.1f, 1.22f, 0.62f));
                     Box(holder, "Block", new Vector3(1.3f, 0.3f, -0.5f), new Vector3(0.45f, 0.6f, 0.45f));
                     break;
+                case "Prop_Sack":               // Blender (x, y, z) (-0.25..0.29, -0.2..0.21, 0..0.59)
+                    Box(holder, "Sack", new Vector3(-0.02f, 0.3f, 0f), new Vector3(0.5f, 0.6f, 0.4f));
+                    break;
                 case "Prop_CratesSacks":
                     Box(holder, "Crate1", new Vector3(0f, 0.35f, 0f), new Vector3(0.75f, 0.7f, 0.75f));
                     Box(holder, "Crate2", new Vector3(-0.8f, 0.3f, -0.05f), new Vector3(0.65f, 0.6f, 0.65f));
@@ -238,13 +246,14 @@ namespace Claudius.EditorTools.WorldPopulation
         /// Existing prefabs: swaps the one-piece MeshCollider for the primitives above, in place (prefab
         /// contents edited and saved; scene instances keep their fileIDs). Seat_* markers are untouched.
         /// </summary>
-        [MenuItem("Tools/Claudius/World/Rustic props - NPC-safe colliders (existing prefabs)", priority = 41)]
+        [MenuItem("Tools/Claudius/World/Prefabs et réexports/Props rustiques - collisions sûres pour les PNJ (prefabs existants)", priority = 316)]
         public static void RebuildPrimitiveColliders()
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("[Rustic] Not in Play mode."); return; }
             int done = 0;
             foreach (string asset in PrimitiveColliderAssets)
             {
+                if (System.Array.IndexOf(SwappedToPacks, asset) >= 0) continue;
                 string path = PrefabPath(asset);
                 if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) continue;
                 GameObject root = PrefabUtility.LoadPrefabContents(path);
@@ -362,7 +371,85 @@ namespace Claudius.EditorTools.WorldPopulation
         }
 
         /// <summary>Existing GlowMushrooms prefab: new material values and the ground pool, in place.</summary>
-        [MenuItem("Tools/Claudius/World/Rustic props - Glow mushrooms refresh", priority = 42)]
+        // ------------------------------------------------------------------ night lights & forge embers
+        // BACKLOG 965 : halos des lanternes murales trop petits (7 m / 2,5) ; 1008 : braises de la forge en
+        // taches blanches saturées (masque binaire × (5, 2.25, 0.75) HDR).
+        const float WallLanternRange = 10f;
+        const float WallLanternIntensity = 4.5f;
+        const float ForgeEmberIntensity = 2.4f;
+
+        [MenuItem("Tools/Claudius/World/Prefabs et réexports/Props rustiques - rafraîchir lumières de nuit et braises de la forge", priority = 318)]
+        public static void RefreshNightLightsAndEmbers()
+        {
+            string lanternPath = PrefabPath("Hamlet_WallLantern");
+            var lantern = PrefabUtility.LoadPrefabContents(lanternPath);
+            int lights = 0;
+            try
+            {
+                foreach (Light l in lantern.GetComponentsInChildren<Light>(true))
+                {
+                    l.range = WallLanternRange;
+                    l.intensity = WallLanternIntensity;
+                    lights++;
+                }
+                if (lights > 0) PrefabUtility.SaveAsPrefabAsset(lantern, lanternPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(lantern); }
+
+            const string forgeDir = "Assets/Models/Props/Rustic/Forge_Shelter";
+            var forgeMat = AssetDatabase.LoadAssetAtPath<Material>(forgeDir + "/Forge_Shelter.mat");
+            bool embers = forgeMat != null && ApplyForgeEmbers(forgeMat, forgeDir);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Rustic] Lanternes murales : " + lights + " lumière(s) à " + WallLanternRange + " m / " + WallLanternIntensity +
+                      " ; braises de la forge : " + (embers ? "texture « braise » appliquée" : "matériau ou masque introuvable"));
+        }
+
+        /// <summary>
+        /// Texture d'émission « braise » tirée du masque binaire de la forge : intensité tachetée (deux bruits)
+        /// et rampe de couleur rouge sombre → orange → jaune pâle au cœur ; _EmissionColor ramené à un blanc doux.
+        /// Le masque d'origine n'est pas modifié. Relançable (même fichier, même GUID).
+        /// </summary>
+        static bool ApplyForgeEmbers(Material mat, string dir)
+        {
+            string maskPath = dir + "/Textures/Forge_Shelter_Emission.png";
+            string emberPath = dir + "/Textures/Forge_Shelter_EmberEmission.png";
+            string full = System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), maskPath);
+            if (!System.IO.File.Exists(full)) return false;
+            var mask = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            if (!mask.LoadImage(System.IO.File.ReadAllBytes(full))) { Object.DestroyImmediate(mask); return false; }
+            int w = mask.width, h = mask.height;
+            Color32[] src = mask.GetPixels32();
+            var dst = new Color32[src.Length];
+            Color deep = new Color(0.35f, 0.03f, 0f), orange = new Color(1f, 0.33f, 0.04f), core = new Color(1f, 0.66f, 0.24f);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    float m = src[i].r / 255f;
+                    if (m <= 0f) { dst[i] = new Color32(0, 0, 0, 255); continue; }
+                    float noise = Mathf.PerlinNoise(x * 0.015f, y * 0.015f) * 0.6f + Mathf.PerlinNoise(x * 0.07f + 31f, y * 0.07f + 17f) * 0.4f;
+                    float e = m * Mathf.Lerp(0.15f, 1f, Mathf.SmoothStep(0.25f, 0.8f, noise));
+                    Color c = e < 0.5f ? Color.Lerp(deep, orange, e / 0.5f) : Color.Lerp(orange, core, (e - 0.5f) / 0.5f);
+                    c *= Mathf.Lerp(0.35f, 1f, e);
+                    dst[i] = new Color32((byte)(c.r * 255f), (byte)(c.g * 255f), (byte)(c.b * 255f), 255);
+                }
+            var ember = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            ember.SetPixels32(dst);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), emberPath), ember.EncodeToPNG());
+            Object.DestroyImmediate(mask);
+            Object.DestroyImmediate(ember);
+            AssetDatabase.ImportAsset(emberPath, ImportAssetOptions.ForceUpdate);
+
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(emberPath);
+            if (tex == null) return false;
+            mat.EnableKeyword("_EMISSION");
+            mat.SetTexture("_EmissionMap", tex);
+            mat.SetColor("_EmissionColor", Color.white * ForgeEmberIntensity);
+            EditorUtility.SetDirty(mat);
+            return true;
+        }
+
+        [MenuItem("Tools/Claudius/World/Prefabs et réexports/Props rustiques - rafraîchir les champignons lumineux", priority = 317)]
         public static void RefreshGlowMushrooms()
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("[Rustic] Not in Play mode."); return; }

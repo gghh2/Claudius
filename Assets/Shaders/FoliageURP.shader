@@ -39,6 +39,7 @@ Shader "Claudius/FoliageURP"
         _FlutterSpeed ("Vent : vitesse du frémissement", Float) = 6
         [Toggle] _DistanceFade ("Fondu à distance (détails de terrain)", Float) = 0
         _Trample ("Sensibilité au piétinement", Range(0, 1)) = 0
+        _Brush ("Frôlement : écartement au passage", Range(0, 1)) = 0
     }
 
     SubShader
@@ -74,6 +75,7 @@ Shader "Claudius/FoliageURP"
             float _FlutterSpeed;
             half _DistanceFade;
             half _Trample;
+            half _Brush;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -97,6 +99,14 @@ Shader "Claudius/FoliageURP"
         float4 _ClaudiusOcclusionEnd;
         float _ClaudiusOcclusionStrength;
 
+        float FoliageHash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+
+        float2 FoliageRotate(float2 v, float a)
+        {
+            float c = cos(a), s = sin(a);
+            return float2(v.x * c - v.y * s, v.x * s + v.y * c);
+        }
+
         // Herbe couchée : r = intensité, gb = direction de poussée (encodée 0..1).
         float3 FoliageTrample(float3 positionWS)
         {
@@ -105,9 +115,11 @@ Shader "Claudius/FoliageURP"
             float2 uv = (rootWS.xz - _ClaudiusTrampleParams.xy) / max(_ClaudiusTrampleParams.z, 1.0);
             if (any(uv < 0.0) || any(uv > 1.0)) return positionWS;
             float4 t = SAMPLE_TEXTURE2D_LOD(_ClaudiusTrampleTex, sampler_ClaudiusTrampleTex, uv, 0);
-            float s = saturate(t.r) * _Trample;
+            // Chaque touffe se couche plus ou moins et un peu de biais : pas de disque uniforme.
+            float n = FoliageHash(rootWS.xz);
+            float s = saturate(t.r) * _Trample * lerp(0.5, 1.0, n);
             float h = max(positionWS.y - rootWS.y, 0.0);
-            float2 dir = t.gb * 2.0 - 1.0;
+            float2 dir = FoliageRotate(t.gb * 2.0 - 1.0, (n - 0.5) * 1.0);
             positionWS.xz += dir * h * s * 0.9;
             positionWS.y = rootWS.y + h * lerp(1.0, 0.2, s);
             return positionWS;
@@ -140,10 +152,40 @@ Shader "Claudius/FoliageURP"
             return positionWS;
         }
 
+        // Frôlement : a = contact récent (retombe en ~1 s), gb = sens du passage (vers l'extérieur et
+        // vers l'avant du mouvement ; sa longueur dose la flexion). Lu au sommet : seule la feuille
+        // touchée plie. Flexion = rotation autour du pied (le brin garde sa longueur), d'amplitude
+        // variable par touffe et par feuille (bruit), limitée aux 2,5 premiers mètres.
+        // Retour élastique : oscillation amortie qui culmine à mi-retour.
+        float3 FoliageBrush(float3 positionWS)
+        {
+            if (_Brush <= 0.0 || _ClaudiusTrampleParams.w < 0.5) return positionWS;
+            float2 uv = (positionWS.xz - _ClaudiusTrampleParams.xy) / max(_ClaudiusTrampleParams.z, 1.0);
+            if (any(uv < 0.0) || any(uv > 1.0)) return positionWS;
+            float4 t = SAMPLE_TEXTURE2D_LOD(_ClaudiusTrampleTex, sampler_ClaudiusTrampleTex, uv, 0);
+            float b = saturate(t.a) * _Brush;
+            if (b <= 0.001) return positionWS;
+            float2 dir = t.gb * 2.0 - 1.0;
+            float len = length(dir);
+            if (len < 0.02) return positionWS;
+            float3 rootWS = TransformObjectToWorld(float3(0, 0, 0));
+            float h = max(positionWS.y - rootWS.y, 0.0);
+            float n1 = FoliageHash(rootWS.xz);                                         // par touffe
+            float n2 = sin(positionWS.x * 4.1 + positionWS.z * 3.3) * 0.5 + 0.5;       // par feuille (lisse)
+            float amp = lerp(0.4, 1.0, n1 * 0.6 + n2 * 0.4);
+            float wobble = sin(_Time.y * 9.0 + n1 * 6.2832) * b * (1.0 - b) * 1.5;
+            float angle = (b * saturate(len) + wobble * 0.3) * amp * 0.5;             // rad, ~30° au plus
+            angle *= lerp(1.0, 0.5, saturate(h * 0.5)) * (1.0 - smoothstep(1.8, 2.5, h));
+            float2 d = FoliageRotate(dir / len, (n2 - 0.5) * 0.8);
+            positionWS.xz += d * h * sin(angle);
+            positionWS.y -= h * (1.0 - cos(angle));
+            return positionWS;
+        }
+
         float3 FoliageDeform(float3 positionOS)
         {
             float3 positionWS = TransformObjectToWorld(positionOS);
-            return FoliageWind(positionOS, FoliageTrample(positionWS));
+            return FoliageWind(positionOS, FoliageBrush(FoliageTrample(positionWS)));
         }
 
         // 0 = visible, 1 = complètement fondu (au-delà de la distance d'affichage des détails).
@@ -166,7 +208,12 @@ Shader "Claudius/FoliageURP"
             if (t <= 0.0 || t >= 1.0) return 0;
             float r = lerp(_ClaudiusOcclusionStart.w, _ClaudiusOcclusionEnd.w, t);
             float d = distance(positionWS, a + ab * t);
-            half inside = (half)(1.0 - smoothstep(r * 0.5, r, d));
+            // Seulement les grands feuillages : un pixel à moins de ~1 m au-dessus du pied de sa plante
+            // (herbes, petites fougères, bas des buissons) reste opaque.
+            float above = positionWS.y - TransformObjectToWorld(float3(0, 0, 0)).y;
+            half tall = (half)smoothstep(0.9, 1.3, above);
+            if (tall <= 0.0) return 0;
+            half inside = tall * (half)(1.0 - smoothstep(r * 0.5, r, d));
             inside *= (half)saturate((1.0 - t) * 6.0); // pas de coupure nette au bout du segment
             return inside * (half)_ClaudiusOcclusionStrength;
         }

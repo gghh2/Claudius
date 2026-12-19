@@ -6,7 +6,11 @@ using UnityEngine.Rendering;
 /// Draws a <see cref="PathPropSet"/> (path dressing stored as data) with GPU instancing, per chunk, with
 /// distance and frustum culling, for every camera (scene view included). The props that keep a collider
 /// (solid edge rocks, tree-fern trunks...) get a pooled collider-only copy of their prefab within
-/// colliderRadius of the player, in Play mode only.
+/// colliderRadius of a player, in Play mode only (every player on a network host, this machine's own elsewhere:
+/// <see cref="PlayerAnchors"/>, ADR 0003 step 0.6).
+/// Props whose prefab moves in the wind (a <see cref="WindCloth"/> on its root: the hide racks) are swapped, within
+/// liveRadius of the player, for a pooled render-only live copy of their prefab (cloth moving, no collider, no other
+/// behaviour), their instanced draw hidden meanwhile (Play mode only).
 /// </summary>
 [ExecuteAlways]
 [DisallowMultipleComponent]
@@ -20,6 +24,8 @@ public class PathPropRenderer : MonoBehaviour
     [Min(5f)] public float minDrawDistance = 40f;
     [Tooltip("Solid props get their collider within this distance of the player (Play mode).")]
     [Min(5f)] public float colliderRadius = 35f;
+    [Tooltip("Props with cloth in the wind (WindCloth on the prefab) are drawn as a live copy within this distance of the player (Play mode).")]
+    [Min(5f)] public float liveRadius = 40f;
 
     struct Part
     {
@@ -67,8 +73,16 @@ public class PathPropRenderer : MonoBehaviour
     readonly Dictionary<int, Stack<GameObject>> colliderPool = new Dictionary<int, Stack<GameObject>>();
     readonly Dictionary<int, GameObject> colliderTemplates = new Dictionary<int, GameObject>();
     Transform player;
+    readonly List<Vector3> colliderAnchors = new List<Vector3>();
     float nextColliderUpdate;
     Transform colliderRoot;
+
+    // Live copies (Play mode): props with cloth in the wind near the player
+    readonly List<bool> liveCapable = new List<bool>();
+    readonly Dictionary<int, GameObject> activeLive = new Dictionary<int, GameObject>();
+    readonly Dictionary<int, Stack<GameObject>> livePool = new Dictionary<int, Stack<GameObject>>();
+    readonly Dictionary<int, GameObject> liveTemplates = new Dictionary<int, GameObject>();
+    Transform liveRoot;
 
     void OnEnable()
     {
@@ -85,6 +99,10 @@ public class PathPropRenderer : MonoBehaviour
         activeColliders.Clear();
         colliderPool.Clear();
         colliderTemplates.Clear();
+        if (liveRoot != null) DestroyImmediate(liveRoot.gameObject);
+        activeLive.Clear();
+        livePool.Clear();
+        liveTemplates.Clear();
         built = null;
     }
 
@@ -93,6 +111,7 @@ public class PathPropRenderer : MonoBehaviour
     {
         parts.Clear();
         chunks.Clear();
+        liveCapable.Clear();
         built = set;
         builtData = set != null ? set.data : null;
         if (set == null || set.data == null || set.data.Length == 0) return;
@@ -105,6 +124,8 @@ public class PathPropRenderer : MonoBehaviour
         {
             var list = new List<int>();
             float size = 1f;
+            WindCloth wind = prefab != null ? prefab.GetComponent<WindCloth>() : null;
+            liveCapable.Add(wind != null && wind.regions != null && wind.regions.Length > 0);
             if (prefab != null)
                 foreach (MeshRenderer r in Lod0Renderers(prefab))
                 {
@@ -158,6 +179,7 @@ public class PathPropRenderer : MonoBehaviour
         }
         foreach (var kv in partScales) ApplyPartScale((int)(kv.Key >> 16), partScaleNames[(int)(kv.Key & 0xFFFF)], kv.Value);
         foreach (int i in hiddenInstances) ApplyInstanceHidden(i, true);
+        foreach (int i in activeLive.Keys) ApplyInstanceHidden(i, true);   // their live copy draws them
     }
 
     // ------------------------------------------------------------------ per-instance hide
@@ -190,6 +212,7 @@ public class PathPropRenderer : MonoBehaviour
 
     bool ApplyInstanceHidden(int instance, bool hidden)
     {
+        if (!hidden && activeLive.ContainsKey(instance)) return true;   // drawn by its live copy
         if (!SlotOf(instance, out int chunk, out int slot)) return false;
         PathPropSet.Instance inst = set.Get(instance);
         Matrix4x4 root = hidden ? Matrix4x4.TRS(inst.position, Quaternion.identity, Vector3.zero) : inst.Matrix;
@@ -269,6 +292,7 @@ public class PathPropRenderer : MonoBehaviour
     bool ApplyPartScale(int instance, string partName, Vector3 scale)
     {
         if (hiddenInstances.Contains(instance)) return true;   // re-applied when it is shown again
+        if (activeLive.ContainsKey(instance)) return true;     // its live copy is released at the next update, then re-applied
         if (!SlotOf(instance, out int chunk, out int slot)) return false;
         PathPropSet.Instance inst = set.Get(instance);
 
@@ -379,9 +403,7 @@ public class PathPropRenderer : MonoBehaviour
         nextColliderUpdate = Time.time + 0.5f;
         if (player == null)
         {
-            CharacterController cc = FindFirstObjectByType<CharacterController>();
-            GameObject tagged = GameObject.FindWithTag("Player");
-            player = tagged != null ? tagged.transform : cc != null ? cc.transform : null;
+            player = PlayerRegistry.LocalTransform;
             if (player == null) return;
         }
         if (colliderRoot == null)
@@ -391,16 +413,18 @@ public class PathPropRenderer : MonoBehaviour
         }
 
         Vector3 at = player.position;
+        PlayerAnchors.Fill(colliderAnchors);
+        if (colliderAnchors.Count == 0) colliderAnchors.Add(at);
         float r2 = colliderRadius * colliderRadius;
         var wanted = new HashSet<int>();
         foreach (PathPropSet.Chunk c in set.chunks)
         {
-            if (c.bounds.SqrDistance(at) > r2) continue;
+            if (!ChunkNearAnchor(c.bounds, r2)) continue;
             for (int i = c.start; i < c.start + c.count; i++)
             {
                 PathPropSet.Instance inst = set.Get(i);
-                if (!inst.Solid || (inst.position - at).sqrMagnitude > r2 || hiddenInstances.Contains(i)) continue;
-                wanted.Add(i);
+                if (!inst.Solid || !NearAnchor(inst.position, r2) || hiddenInstances.Contains(i)) continue;
+                if (!wanted.Add(i)) continue;
                 if (activeColliders.ContainsKey(i)) continue;
                 GameObject go = TakeCollider(inst.prefab);
                 if (go == null) continue;
@@ -420,6 +444,101 @@ public class PathPropRenderer : MonoBehaviour
             go.SetActive(false);
             colliderPool[set.Get(i).prefab].Push(go);
         }
+        UpdateLive(at);
+    }
+
+    bool ChunkNearAnchor(Bounds bounds, float r2)
+    {
+        for (int a = 0; a < colliderAnchors.Count; a++)
+            if (bounds.SqrDistance(colliderAnchors[a]) <= r2) return true;
+        return false;
+    }
+
+    bool NearAnchor(Vector3 position, float r2)
+    {
+        for (int a = 0; a < colliderAnchors.Count; a++)
+            if ((position - colliderAnchors[a]).sqrMagnitude <= r2) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------------ live copies near the player (cloth in the wind)
+
+    void UpdateLive(Vector3 at)
+    {
+        if (!liveCapable.Contains(true) && activeLive.Count == 0) return;
+        if (liveRoot == null)
+        {
+            liveRoot = new GameObject("PathPropLive").transform;
+            liveRoot.SetParent(transform, false);
+        }
+        float r2 = liveRadius * liveRadius;
+        var wanted = new HashSet<int>();
+        foreach (PathPropSet.Chunk c in set.chunks)
+        {
+            if (c.bounds.SqrDistance(at) > r2) continue;
+            for (int i = c.start; i < c.start + c.count; i++)
+            {
+                PathPropSet.Instance inst = set.Get(i);
+                if (inst.prefab >= liveCapable.Count || !liveCapable[inst.prefab] || (inst.position - at).sqrMagnitude > r2
+                    || hiddenInstances.Contains(i) || HasPartScale(i)) continue;
+                wanted.Add(i);
+                if (activeLive.ContainsKey(i)) continue;
+                GameObject go = TakeLive(inst.prefab);
+                if (go == null) continue;
+                go.transform.SetPositionAndRotation(inst.position, inst.rotation);
+                go.transform.localScale = inst.scale;
+                go.SetActive(true);
+                ApplyInstanceHidden(i, true);   // before it is registered: the instanced copy goes
+                activeLive[i] = go;
+            }
+        }
+        var release = new List<int>();
+        foreach (var kv in activeLive) if (!wanted.Contains(kv.Key)) release.Add(kv.Key);
+        foreach (int i in release)
+        {
+            GameObject go = activeLive[i];
+            activeLive.Remove(i);
+            if (go != null)
+            {
+                go.SetActive(false);
+                livePool[set.Get(i).prefab].Push(go);
+            }
+            if (!hiddenInstances.Contains(i)) ApplyInstanceHidden(i, false);   // instanced again (with its part scales)
+        }
+    }
+
+    bool HasPartScale(int instance)
+    {
+        foreach (long key in partScales.Keys) if ((int)(key >> 16) == instance) return true;
+        return false;
+    }
+
+    GameObject TakeLive(int prefab)
+    {
+        Stack<GameObject> pool;
+        if (!livePool.TryGetValue(prefab, out pool)) livePool[prefab] = pool = new Stack<GameObject>();
+        if (pool.Count > 0) return pool.Pop();
+        GameObject template;
+        if (!liveTemplates.TryGetValue(prefab, out template))
+        {
+            GameObject source = prefab < set.prefabs.Count ? set.prefabs[prefab] : null;
+            if (source == null) return null;
+            // Made under an inactive holder: no Awake / OnEnable of the prefab's behaviours.
+            var holder = new GameObject("Templates").transform;
+            holder.SetParent(liveRoot, false);
+            holder.gameObject.SetActive(false);
+            template = Instantiate(source, holder);
+            template.name = source.name + " (live)";
+            // Render-only copy: its cloth moves; the collider copy (if solid) stays the colliders' business.
+            foreach (Collider col in template.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
+            foreach (MonoBehaviour b in template.GetComponentsInChildren<MonoBehaviour>(true))
+                if (!(b is WindCloth)) DestroyImmediate(b);
+            liveTemplates[prefab] = template;
+        }
+        GameObject copy = Instantiate(template, liveRoot);
+        copy.name = template.name;
+        copy.SetActive(false);
+        return copy;
     }
 
     GameObject TakeCollider(int prefab)

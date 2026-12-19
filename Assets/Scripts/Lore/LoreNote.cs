@@ -47,6 +47,25 @@ public class LoreNote : MonoBehaviour
     TextMeshPro promptText;
     GameObject beamObj;
 
+    /// <summary>Every note placed in the scene (network state, lot mp_requetes_2).</summary>
+    static readonly System.Collections.Generic.List<LoreNote> placed = new System.Collections.Generic.List<LoreNote>();
+    /// <summary>Same on every machine: the object's name and where it lies (its content may be drawn at random).</summary>
+    string netKey;
+    /// <summary>A network client: title and content came from the host (no draw of its own).</summary>
+    bool netSynced;
+    /// <summary>A network client: the pick-up waits for the host's answer.</summary>
+    bool takePending;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { placed.Clear(); }
+
+    void Awake()
+    {
+        Vector3 p = transform.position;
+        netKey = $"{name}@{Mathf.RoundToInt(p.x * 2f)},{Mathf.RoundToInt(p.y * 2f)},{Mathf.RoundToInt(p.z * 2f)}";
+        placed.Add(this);
+    }
+
     void Start()
     {
         // Si la note est déjà connue (ramassée + persistée via save), on se
@@ -55,7 +74,7 @@ public class LoreNote : MonoBehaviour
 
         // Contenu aléatoire : remplace titre + contenu par une entrée
         // piochée dans le catalogue commun (non répétante par session).
-        if (useRandomContent)
+        if (useRandomContent && !netSynced)
         {
             var entry = LoreContentLibrary.PickRandom();
             title = entry.title;
@@ -156,19 +175,20 @@ public class LoreNote : MonoBehaviour
 
     void Update()
     {
-        // First person: only the aimed note takes E, with its line under the reticle
-        // instead of the floating label.
+        // Only the aimed note takes E, in both views (BUG-20261217-222842). First person: its line under the
+        // reticle instead of the floating label; third person: the floating label, while aimed.
         bool firstPerson = InteractionAim.FirstPerson;
-        if (playerInRange && firstPerson) InteractionAim.Offer(this, $"Ramasser : {title} (E)");
+        if (playerInRange) InteractionAim.Offer(this, firstPerson ? $"Ramasser : {title} ({GameInput.Label(GameAction.Interact, "E")})" : null);
         if (promptObj != null)
         {
-            bool showLabel = playerInRange && !firstPerson;
+            bool showLabel = playerInRange && !firstPerson && InteractionAim.IsTarget(this);
             if (promptObj.activeSelf != showLabel) promptObj.SetActive(showLabel);
+            if (showLabel && promptText != null) promptText.text = $"{title}\n{GameInput.Bracket(GameAction.Interact)} Ramasser";
         }
 
-        if (playerInRange && Input.GetKeyDown(pickupKey) && !UIInputUtils.IsTypingInInputField() && InteractionAim.IsTarget(this))
+        if (playerInRange && GameInput.Down(GameAction.Interact, pickupKey) && !UIInputUtils.IsTypingInInputField() && InteractionAim.IsTarget(this))
         {
-            Pickup();
+            TryPickUp(PlayerRegistry.LocalIdentity);   // E on this machine: the local player
         }
 
         var cam = Camera.main;
@@ -225,34 +245,126 @@ public class LoreNote : MonoBehaviour
             promptText.color = new Color(1f, 0.92f, 0.55f);
             promptText.fontStyle = FontStyles.Normal;
             promptText.outlineWidth = 0f;
-            promptText.text = $"{title}\n[E] Ramasser";
         }
+        // Rebuilt on each show: the key follows the device (« [B] » with the pad).
+        if (show && promptText != null) promptText.text = $"{title}\n{GameInput.Bracket(GameAction.Interact)} Ramasser";
         if (promptObj != null) promptObj.SetActive(show);
     }
 
     void OnDestroy()
     {
+        placed.Remove(this);
         // Prompt + beam non parentés, à détruire manuellement.
         if (promptObj != null) Destroy(promptObj);
         if (beamObj != null) Destroy(beamObj);
     }
 
-    void Pickup()
+    /// <summary>
+    /// World request (ADR 0003, <see cref="RequestFeedback"/>): <paramref name="who"/> picks the note up.
+    /// World: the note gone, known to the <see cref="LoreLibrary"/> (the group's knowledge). Character: the readable
+    /// item in the bag of <paramref name="who"/>; his toast and his adventure journal.
+    /// </summary>
+    public bool TryPickUp(PlayerIdentity who)
     {
+        if (who == null || this == null) return false;
+        if (WorldRequests.Routes(who)) return SendTake(who);   // a network client: the note is the host's
         LoreLibrary.GetOrCreate().RegisterNote(noteId, title, content);
 
         // L'objet va dans l'inventaire — il reste lisible via le panel Reader.
-        if (PlayerInventory.Instance != null)
+        if (who.Inventory != null)
         {
-            PlayerInventory.Instance.AddItem(title, 1, "", content);
+            who.Inventory.AddItem(title, 1, "", content);
         }
 
-        if (NotificationManager.Instance != null)
-            NotificationManager.Instance.ShowSuccess($"Note trouvée : {title}");
+        RequestFeedback.Success(who, $"Note trouvée : {title}");
 
-        if (AdventureJournalUI.Instance != null)
+        if (RequestFeedback.ShowsHere(who) && AdventureJournalUI.Instance != null)
             AdventureJournalUI.Instance.LogGameEvent($"J'ai trouvé une note : « {title} ». {content}");
 
         Destroy(gameObject);
+        return true;
+    }
+
+    // ───────────────────────── Network (lot mp_requetes_2) ─────────────────────────
+    // The notes lying in the world are the host's (its draw of their content, the group's library): the clients get
+    // which notes are still there and their content (NetWorldObjects); a client's pick-up is a request.
+
+    const string TakeRequest = "note.take";
+    /// <summary>A client picks a note up this close to his avatar at most (m).</summary>
+    const float RemoteReach = 5f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void RegisterRequests() => WorldRequests.Register(TakeRequest, HostTake);
+
+    bool SendTake(PlayerIdentity who)
+    {
+        if (takePending) return false;
+        takePending = true;
+        PlayerInventory inv = who.Inventory;
+        WorldRequests.Send(TakeRequest, new RequestArgs().S(netKey), reply =>
+        {
+            if (this != null) takePending = false;
+            if (reply.Ok)
+            {
+                string id = reply.Result.Str(0), noteTitle = reply.Result.Str(1), noteContent = reply.Result.Str(2);
+                LoreLibrary.GetOrCreate().RegisterNote(id, noteTitle, noteContent);   // this machine's copy (journal, reading)
+                if (inv != null) inv.AddItem(noteTitle, 1, "", noteContent);
+                if (AdventureJournalUI.Instance != null)
+                    AdventureJournalUI.Instance.LogGameEvent($"J'ai trouvé une note : « {noteTitle} ». {noteContent}");
+                if (this != null) Destroy(gameObject);
+            }
+            WorldRequests.Show(reply);
+        });
+        return true;
+    }
+
+    /// <summary>Host: args (note key). Result: note id, title, content.</summary>
+    static void HostTake(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        LoreNote note = placed.Find(n => n != null && n.netKey == args.Str(0));
+        if (note == null) { reply.Refuse("Quelqu'un a déjà pris cette note.", NotificationType.Info); return; }
+        if (!actor.Within(note.transform.position, RemoteReach)) { reply.Refuse("Vous êtes trop loin de la note."); return; }
+        LoreLibrary.GetOrCreate().RegisterNote(note.noteId, note.title, note.content);   // the group's knowledge (the host's NPCs)
+        reply.Result.S(note.noteId).S(note.title).S(note.content);
+        reply.Done($"Note trouvée : {note.title}");
+        Destroy(note.gameObject);
+        NetWorldObjects.MarkDirty();
+    }
+
+    /// <summary>One note still in the host's world.</summary>
+    [System.Serializable]
+    public class NetEntry
+    {
+        public string key;
+        public string id;
+        public string title;
+        public string content;
+    }
+
+    /// <summary>Host: the notes still lying in the world, with their content.</summary>
+    internal static System.Collections.Generic.List<NetEntry> NetCapture()
+    {
+        var list = new System.Collections.Generic.List<NetEntry>();
+        foreach (LoreNote n in placed)
+            if (n != null && n.isActiveAndEnabled)
+                list.Add(new NetEntry { key = n.netKey, id = n.noteId, title = n.title, content = n.content });
+        return list;
+    }
+
+    /// <summary>Client: a note gone on the host goes here; the others take the host's content.</summary>
+    internal static void NetApply(System.Collections.Generic.List<NetEntry> list)
+    {
+        var byKey = new System.Collections.Generic.Dictionary<string, NetEntry>();
+        if (list != null) foreach (NetEntry e in list) if (e != null && e.key != null) byKey[e.key] = e;
+        for (int i = placed.Count - 1; i >= 0; i--)
+        {
+            LoreNote n = placed[i];
+            if (n == null || !n.isActiveAndEnabled) continue;   // an inactive one is not in the host's list either
+            if (!byKey.TryGetValue(n.netKey, out NetEntry e)) { Destroy(n.gameObject); continue; }
+            n.noteId = e.id;
+            n.title = e.title;
+            n.content = e.content;
+            n.netSynced = true;
+        }
     }
 }

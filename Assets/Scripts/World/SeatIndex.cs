@@ -61,7 +61,7 @@ public class SeatIndex : MonoBehaviour
     static void TryInstall()
     {
         if (Instance != null) return;
-        if (Object.FindFirstObjectByType<PlayerControllerCC>() == null) return;   // Game scene only
+        if (PlayerRegistry.Local == null) return;   // Game scene only
         SeatShapeSet data = Resources.Load<SeatShapeSet>(SeatShapeSet.ResourcePath);
         if (data == null || data.shapes == null || data.shapes.Count == 0) return;
         var go = new GameObject("SeatIndex");

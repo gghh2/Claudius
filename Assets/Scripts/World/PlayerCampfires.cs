@@ -29,6 +29,8 @@ public class PlayerCampfires : MonoBehaviour
         public float yaw;
         public float outAt;      // game minute the fire goes out
         public Campfire fire;    // spawned instance (null until the Game scene has one)
+        public float soak;       // game minutes of downpour on it (SPEC_meteo §4.2)
+        public int roofed = -1;  // -1 not probed yet, 0 open sky, 1 under a roof / overhang
     }
 
     static readonly List<Record> records = new List<Record>();
@@ -99,6 +101,9 @@ public class PlayerCampfires : MonoBehaviour
         if (pc != null && pc.IsSwimming()) { reason = "Pas dans l'eau."; return false; }
         if (!TrySpot(player, out Vector3 spot)) { reason = "Le sol devant vous ne convient pas."; return false; }
         if (!NPCMovement.IsDryPoint(spot)) { reason = "Pas dans l'eau."; return false; }
+        // Weather (SPEC_meteo §4.2): tinder does not catch in a downpour, unless under a roof.
+        if (WeatherSystem.RainOnFire(spot, WeatherSystem.IsRoofed(spot, null, 1f)) >= 4f)
+        { reason = "Sous cette pluie, l'amadou ne prend pas : abritez-vous sous un toit ou un surplomb."; return false; }
         foreach (Campfire f in Object.FindObjectsByType<Campfire>(FindObjectsSortMode.None))
         {
             Vector3 d = f.transform.position - spot;
@@ -127,6 +132,8 @@ public class PlayerCampfires : MonoBehaviour
     public static Campfire PlaceInFront(Transform player)
     {
         if (player == null || !TrySpot(player, out Vector3 spot)) return null;
+        // Network client (lot mp_requetes_2): the fires are the host's world; this one shows with its next state.
+        if (NetWorldRequests.CanSend) { SendPlace(spot, player.eulerAngles.y); return null; }
         if (records.Count >= MaxFires) RemoveAt(OldestIndex());
         var r = new Record { position = spot, yaw = player.eulerAngles.y, outAt = Now + BurnHours * 60f };
         records.Add(r);
@@ -155,6 +162,7 @@ public class PlayerCampfires : MonoBehaviour
         if (prefab == null) return;
         GameObject go = Instantiate(prefab, r.position, Quaternion.Euler(0f, r.yaw, 0f));
         go.name = "PlayerCampfire";
+        NavCarve.Add(go);   // the NPCs walk around it (NavMesh carving, ADR 0006)
         r.fire = go.GetComponent<Campfire>();
         Apply(r);
         if (r.fire != null) r.fire.SnapNow();
@@ -194,8 +202,31 @@ public class PlayerCampfires : MonoBehaviour
             Record r = records[i];
             if (now >= r.outAt + AshesHours * 60f) { RemoveAt(i); continue; }
             if (r.fire == null) Spawn(r);   // after a load
+            if (now < r.outAt) RainOn(r);
             Apply(r);
         }
+    }
+
+    /// <summary>
+    /// Rain on a burning fire (SPEC_meteo §4.2): under open sky, the rain eats the fuel (up to twice as fast
+    /// at 6 mm/h), and 10 game minutes of downpour (6 mm/h and more, last 30 min) put it out. A roof saves it.
+    /// </summary>
+    static void RainOn(Record r)
+    {
+        float dt = GameClock.Instance != null ? GameClock.Instance.SimulationDeltaMinutes : 0f;
+        if (dt <= 0f || !WeatherSystem.HasWeather) return;
+        if (r.roofed < 0) r.roofed = WeatherSystem.IsRoofed(r.position, r.fire != null ? r.fire.transform : null, 1f) ? 1 : 0;
+        float rain = WeatherSystem.RainOnFire(r.position, r.roofed == 1);
+        if (rain <= 0.3f) { r.soak = Mathf.Max(0f, r.soak - dt); return; }
+        r.outAt -= dt * Mathf.Clamp01(rain / 6f);
+        r.soak = rain >= 6f ? r.soak + dt : Mathf.Max(0f, r.soak - dt * 0.5f);
+        if (r.soak < 10f) return;
+        r.soak = 0f;
+        r.outAt = Mathf.Min(r.outAt, Now);
+        WeatherSystem.Log($"la pluie éteint le feu du joueur ({r.position.x:0}, {r.position.z:0})");
+        PlayerVitals v = PlayerRegistry.LocalVitals;
+        if (v != null && NotificationManager.Instance != null && Vector3.Distance(v.transform.position, r.position) < 40f)
+            NotificationManager.Instance.ShowWarning("La pluie a éteint votre feu.");
     }
 
     /// <summary>Console « craft feux »: the player's fires, burning hours left or hours since they went out.</summary>
@@ -212,6 +243,103 @@ public class PlayerCampfires : MonoBehaviour
             sb.AppendLine(r.fire != null ? "" : " (pas encore recréé)");
         }
         return sb.ToString().TrimEnd();
+    }
+
+    // ───────────────────────── Network (lot mp_requetes_2) ─────────────────────────
+    // The player's fires are world, shared by the group: placed and fed on the host, mirrored to the clients
+    // (NetWorldObjects), anyone may relight, cook or sleep by them. Solo and host: nothing here runs.
+
+    const string PlaceRequest = "fire.place", RefuelRequest = "fire.refuel";
+    /// <summary>A client places or feeds a fire this close to his avatar at most (m).</summary>
+    const float RemoteReach = 6f;
+    /// <summary>Two fires of the mirror closer than this are the same (m).</summary>
+    const float SameFire = 0.5f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void RegisterRequests()
+    {
+        WorldRequests.Register(PlaceRequest, HostPlace);
+        WorldRequests.Register(RefuelRequest, HostRefuel);
+    }
+
+    static void SendPlace(Vector3 spot, float yaw) =>
+        WorldRequests.Send(PlaceRequest, new RequestArgs().F(spot.x).F(spot.y).F(spot.z).F(yaw), WorldRequests.Show);
+
+    /// <summary>Client: a fagot on a shared fire (it already left <paramref name="inv"/>; back there if refused).</summary>
+    public static void SendRefuel(Campfire fire, PlayerInventory inv)
+    {
+        Vector3 p = fire != null ? fire.transform.position : Vector3.zero;
+        WorldRequests.Send(RefuelRequest, new RequestArgs().F(p.x).F(p.y).F(p.z), reply =>
+        {
+            if (!reply.Ok && inv != null) inv.AddItem(MaterialCatalog.Faggot, 1, "");
+            WorldRequests.Show(reply);   // the success was told at once (CampfireCooking.Relight)
+        });
+    }
+
+    static int IndexAt(Vector3 p)
+    {
+        for (int i = 0; i < records.Count; i++)
+        {
+            Vector3 d = records[i].position - p;
+            d.y = 0f;
+            if (d.sqrMagnitude <= SameFire * SameFire) return i;
+        }
+        return -1;
+    }
+
+    static bool Near(RequestActor actor, Vector3 p) => actor.Within(p, RemoteReach);
+
+    /// <summary>Host: args (spot x, y, z, yaw).</summary>
+    static void HostPlace(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        var spot = new Vector3(args.Float(0), args.Float(1), args.Float(2));
+        if (!Near(actor, spot)) { reply.Refuse("Trop loin pour allumer un feu ici."); return; }
+        if (records.Count >= MaxFires) RemoveAt(OldestIndex());
+        var r = new Record { position = spot, yaw = args.Float(3), outAt = Now + BurnHours * 60f };
+        records.Add(r);
+        EnsureRunner();
+        Spawn(r);
+        reply.Done();
+        NetWorldObjects.MarkDirty();
+    }
+
+    /// <summary>Host: args (fire x, y, z): it burns <see cref="BurnHours"/> more.</summary>
+    static void HostRefuel(RequestActor actor, RequestArgs args, RequestReply reply)
+    {
+        var p = new Vector3(args.Float(0), args.Float(1), args.Float(2));
+        int i = IndexAt(p);
+        if (i < 0) { reply.Refuse("Ce feu n'est plus là."); return; }
+        if (!Near(actor, records[i].position)) { reply.Refuse("Vous êtes trop loin du feu."); return; }
+        Record r = records[i];
+        r.outAt = Mathf.Max(r.outAt, Now) + BurnHours * 60f;
+        Apply(r);
+        if (r.fire != null) r.fire.SnapNow();
+        reply.Done();
+        NetWorldObjects.MarkDirty();
+    }
+
+    /// <summary>Client: the host's fires (kept by place: a fire under the player's eyes is not rebuilt).</summary>
+    internal static void NetApply(PlayerFiresSaveData data)
+    {
+        var keep = new HashSet<Record>();
+        if (data != null && data.fires != null)
+            foreach (PlayerFireSave f in data.fires)
+            {
+                if (f == null) continue;
+                int i = IndexAt(f.position);
+                Record r;
+                if (i >= 0) { r = records[i]; r.outAt = f.outAtMinute; }
+                else
+                {
+                    r = new Record { position = f.position, yaw = f.yaw, outAt = f.outAtMinute };
+                    records.Add(r);
+                }
+                keep.Add(r);
+                Apply(r);
+            }
+        for (int i = records.Count - 1; i >= 0; i--)
+            if (!keep.Contains(records[i])) RemoveAt(i);
+        if (records.Count > 0) EnsureRunner();   // spawns the new ones on its next Update
     }
 
     // ───────────────────────── Save ─────────────────────────

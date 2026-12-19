@@ -21,7 +21,7 @@ namespace Claudius.EditorTools.WorldPopulation
         const int StoneModels = 6, StickModels = 9;   // RealStone_1..6, RealStick_1..9
         const float RingRadius = 0.8f;
 
-        [MenuItem("Tools/Claudius/World/Campfire - Redress Stones and Logs (keeps fire, light, collider)", priority = 61)]
+        [MenuItem("Tools/Claudius/World/Archives (ponctuel)/Feu de camp - rhabiller pierres et bûches (garde feu, lumière, collision)", priority = 503)]
         static void RedressMenu() { Debug.Log("[WorldPop] " + Redress()); }
 
         /// <summary>
@@ -31,7 +31,7 @@ namespace Claudius.EditorTools.WorldPopulation
         /// </summary>
         public static string Redress()
         {
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) == null) return "Campfire prefab missing: use Rebuild Campfire Prefab.";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) == null) return "Campfire prefab missing: use Prefabs et réexports/Feu de camp - reconstruire le prefab.";
             Material logMat = FireVfxFactory.LitMaterial(Folder, "Campfire_Logs", new Color(0.23f, 0.14f, 0.08f));
             GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
             try
@@ -62,7 +62,7 @@ namespace Claudius.EditorTools.WorldPopulation
             }
         }
 
-        [MenuItem("Tools/Claudius/World/Rebuild Campfire Prefab", priority = 60)]
+        [MenuItem("Tools/Claudius/World/Prefabs et réexports/Feu de camp - reconstruire le prefab", priority = 304)]
         static void RebuildMenu()
         {
             GameObject prefab = Build();
@@ -140,9 +140,42 @@ namespace Claudius.EditorTools.WorldPopulation
             }
         }
 
+        // BACKLOG 1054 : the RealStick teepee read as crossed twigs. A real log teepee (Blender, ArtSource/Props/Rustic/
+        // scripts/campfire_logs.py: four 8-10 cm logs charred at the top, two half-burnt logs across the base) is used
+        // when its model is in the project; otherwise the sticks below, as before.
+        const string LogModelDir = "Assets/Models/Props/Rustic/Campfire_Logs";
+        const string LogModelAsset = "Campfire_Logs";
+
+        static bool AddLogModel(Transform parent, Scene scene)
+        {
+            string fbx = LogModelDir + "/" + LogModelAsset + ".fbx";
+            var importer = AssetImporter.GetAtPath(fbx) as ModelImporter;
+            if (importer == null) return false;
+            if (importer.materialImportMode != ModelImporterMaterialImportMode.None)
+            {
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+                importer.SaveAndReimport();
+            }
+            SettlerPrefabFactory.SetNormalMap(LogModelDir + "/Textures/" + LogModelAsset + "_Normal.png");
+            Material mat = SettlerPrefabFactory.BuildMaterial(LogModelAsset, LogModelDir, false);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            if (model == null || mat == null) return false;
+
+            GameObject holder = FireVfxFactory.Adopt(new GameObject("Log_Teepee"), parent);   // « Log_ »: Redress replaces it
+            holder.transform.localRotation = Quaternion.Euler(0f, 20f, 0f);
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(model, scene);
+            instance.name = "Wood";
+            instance.transform.SetParent(holder.transform, false);
+            foreach (Renderer r in instance.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = mat;
+            SettlerPrefabFactory.SetupLods(instance);
+            NoPhysics(instance);
+            return true;
+        }
+
         /// <summary>Four branches leaning to the centre (teepee), same pose as the former cylinders.</summary>
         static void AddLogs(Transform parent, Material fallback, Scene scene)
         {
+            if (AddLogModel(parent, scene)) return;
             const float length = 0.78f, thickness = 0.09f;
             for (int i = 0; i < 4; i++)
             {

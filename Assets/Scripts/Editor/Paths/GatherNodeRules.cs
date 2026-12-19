@@ -54,5 +54,19 @@ namespace Claudius.EditorTools.Paths
         public Vector2 offsetFromProp = new Vector2(0.6f, 1.2f);
         [Tooltip("Seed of the chance draws (same seed + same props = same nodes).")]
         public int seed = 1214;
+
+        [Header("Clearance (visible nodes)")]
+        [Tooltip("Free margin (m) kept around the low footprint (below Footprint Height) of terrain trees, rocks, bushes and solid props.")]
+        public float clearance = 0.25f;
+        [Tooltip("Height (m, prefab space × instance height) below which a prefab's geometry counts as its footprint (trunk, buttresses, low leaves).")]
+        public float footprintHeight = 1.2f;
+        [Tooltip("Attempts around one prop before giving it up.")]
+        public int placementTries = 6;
+
+        [Header("Resin")]
+        [Tooltip("Resin nodes only within this distance (m, flat) of a path or hamlet prop: tapped trees along the trails. 0: no limit.")]
+        public float resinMaxTrailDistance = 6f;
+        [Tooltip("Chance multiplier for resin trees that pass the trail test (keeps the count while moving them to the trails).")]
+        public float resinTrailBoost = 4f;
     }
 }

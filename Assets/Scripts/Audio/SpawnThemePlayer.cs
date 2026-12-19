@@ -14,7 +14,7 @@ public class SpawnThemePlayer : MonoBehaviour
 {
     private const string ClipResourcePath = "Music/Local/SpawnTheme";
 
-    [Tooltip("Volume of the theme, multiplied by MusicManager.masterVolume when available.")]
+    [Tooltip("Volume of the theme, multiplied live by the music volume of the options (MusicManager.CurrentVolume).")]
     [Range(0f, 1f)] public float volume = 0.8f;
 
     [Tooltip("Fade-in / fade-out duration in seconds.")]
@@ -24,6 +24,7 @@ public class SpawnThemePlayer : MonoBehaviour
     public float maxDuration = 0f;
 
     private AudioSource source;
+    private float envelope; // fade in / out, 0-1; the music volume is applied on top every frame
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
@@ -57,24 +58,29 @@ public class SpawnThemePlayer : MonoBehaviour
         StartCoroutine(PlayRoutine(clip));
     }
 
+    private void Update()
+    {
+        // Every frame, not once at start: the options slider must act on the theme right away.
+        if (source != null) source.volume = envelope * volume * MusicManager.CurrentVolume;
+    }
+
     private IEnumerator PlayRoutine(AudioClip clip)
     {
         MusicManager music = MusicManager.Instance;
-        float master = music != null ? music.masterVolume : 1f;
-        float target = volume * master;
 
         // Suspend (not just stop): MusicManager.Start or the random auto-play
         // would otherwise start a track on top of the theme.
         if (music != null) music.Suspend();
 
         source.Play();
-        yield return Fade(0f, target);
+        yield return Fade(0f, 1f);
 
+        // Real time, like the clip itself (an AudioSource keeps playing while timeScale is 0).
         float playTime = maxDuration > 0f ? Mathf.Min(maxDuration, clip.length) : clip.length;
         float holdTime = Mathf.Max(0f, playTime - 2f * fadeDuration);
-        yield return new WaitForSeconds(holdTime);
+        yield return new WaitForSecondsRealtime(holdTime);
 
-        yield return Fade(target, 0f);
+        yield return Fade(1f, 0f);
         source.Stop();
 
         if (music != null) music.Resume();
@@ -94,9 +100,9 @@ public class SpawnThemePlayer : MonoBehaviour
         while (t < fadeDuration)
         {
             t += Time.unscaledDeltaTime;
-            source.volume = Mathf.Lerp(from, to, t / fadeDuration);
+            envelope = Mathf.Lerp(from, to, t / fadeDuration);
             yield return null;
         }
-        source.volume = to;
+        envelope = to;
     }
 }

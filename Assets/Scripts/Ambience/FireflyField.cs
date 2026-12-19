@@ -88,8 +88,18 @@ public class FireflyField : MonoBehaviour
         if (ps == null || director == null || !director.IsReady) return;
         float night = director.NightFactor;
         bool visible = night > 0.001f;
-        psRenderer.enabled = visible || ps.particleCount > 0;
-        if (!visible) { emitBudget = 0f; return; }
+        // Live fireflies fade with the night as a whole, not only at birth: after a jump of the
+        // clock (save loaded, time skip, a client catching up with the host's hour) the ones born
+        // at night would otherwise linger for their whole lifetime in daylight, blown up by bloom.
+        ApplyNightTint(night);
+        if (!visible)
+        {
+            emitBudget = 0f;
+            if (ps.particleCount > 0) ps.Clear();
+            psRenderer.enabled = false;
+            return;
+        }
+        psRenderer.enabled = true;
 
         float activity = night * TimeOfNightActivity();
         emitBudget += profile.fireflyRate * activity * Time.deltaTime;
@@ -104,7 +114,7 @@ public class FireflyField : MonoBehaviour
         float minCamDistSq = MinCameraDistance * MinCameraDistance;
         AmbienceBiomeSampler sampler = director.Sampler;
         var emit = new ParticleSystem.EmitParams();
-        byte alpha = (byte)Mathf.RoundToInt(255f * Mathf.Clamp01(night));
+        const byte alpha = 255;   // the night fade is on the material (ApplyNightTint)
 
         for (int i = 0; i < count; i++)
         {
@@ -128,6 +138,17 @@ public class FireflyField : MonoBehaviour
                 break;
             }
         }
+    }
+
+    float appliedTint = -1f;
+
+    void ApplyNightTint(float night)
+    {
+        night = Mathf.Clamp01(night);
+        if (Mathf.Abs(night - appliedTint) < 0.01f) return;
+        appliedTint = night;
+        Color c = profile.fireflyColor;
+        material.SetColor("_BaseColor", new Color(c.r * night, c.g * night, c.b * night, c.a * night));
     }
 
     /// <summary>1 from dusk to a few hours after sunset, then down to LateNightLevel for the rest of the night.</summary>

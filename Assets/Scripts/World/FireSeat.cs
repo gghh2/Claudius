@@ -17,9 +17,13 @@ using UnityEngine;
 /// a « generic » one made at run time by <see cref="SeatIndex"/> (<see cref="CreateGeneric"/>): the player sits on
 /// it like on a vigil seat, the NPCs take it by day (NPCRoutine.Seats.cs), and the vigil leaves it alone
 /// (<see cref="ClaimNear"/>). It knows its own floor (a plank floor, a deck) and from where to walk up to it.
+///
+/// First person, the reticle aims at the seat itself (<see cref="IAimShape"/>, BUG-20261215-231712): a box from the
+/// floor to a little above the sitting surface, so aiming at the stump, the log or the chair is aiming at the seat,
+/// and the stump's own collider (a sibling of the marker) does not hide it.
 /// </summary>
 [DisallowMultipleComponent]
-public class FireSeat : MonoBehaviour
+public class FireSeat : MonoBehaviour, IAimShape
 {
     public enum Kind { Stump, Ground }
 
@@ -73,6 +77,33 @@ public class FireSeat : MonoBehaviour
         return generic;
     }
 
+    const float AimWidth = 0.6f;        // a stump is 0.5 m across, a chair seat about as much
+    const float AimAboveSurface = 0.35f; // a little of where the sitter will be
+    const float AimGroundHeight = 0.5f;  // a bare spot on the ground: a low box
+    bool aimFloorKnown;
+    float aimFloor;
+
+    /// <summary>What the first-person reticle aims at: the seat's body, floor to just above the sitting surface.</summary>
+    public bool TryGetAimShape(out Bounds shape)
+    {
+        Vector3 s = Surface;
+        if (kind == Kind.Ground)
+        {
+            shape = new Bounds(s + Vector3.up * (AimGroundHeight * 0.5f), new Vector3(AimWidth, AimGroundHeight, AimWidth));
+            return true;
+        }
+        if (!aimFloorKnown)
+        {
+            float t;
+            aimFloor = generic ? floorY : GroundSnap.TryTerrainHeight(s, out t) && t < s.y ? t : s.y - 0.45f;
+            aimFloorKnown = true;
+        }
+        float bottom = Mathf.Min(aimFloor, s.y - 0.1f);
+        float top = s.y + AimAboveSurface;
+        shape = new Bounds(new Vector3(s.x, (bottom + top) * 0.5f, s.z), new Vector3(AimWidth, top - bottom, AimWidth));
+        return true;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { markersScanned = false; }
 
@@ -96,6 +127,7 @@ public class FireSeat : MonoBehaviour
     {
         if (!TryKindFromName(name, out kind)) return;
         surfaceOffset = 0f;
+        aimFloorKnown = false;
         if (kind == Kind.Ground) return;
         Vector3 p = transform.position;
         RaycastHit[] hits = Physics.RaycastAll(p + Vector3.up * 1.2f, Vector3.down, 2.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);

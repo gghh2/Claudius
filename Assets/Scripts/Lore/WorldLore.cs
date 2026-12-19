@@ -21,7 +21,7 @@ public class WorldLore : MonoBehaviour
 
     /// <summary>Full framing (French, impersonal): put it in system prompts.</summary>
     public const string Setting =
-        "Univers : space opera. Les colons sont des humains venus des étoiles : le vaisseau de " +
+        "Cadre : une colonie de pionniers, rude et réaliste. Les colons sont des humains venus des étoiles : le vaisseau de " +
         "leurs ancêtres gît en épave sur la rive est, et la Terre n'est plus qu'un souvenir lointain. " +
         "Ils vivent sur une planète alien sauvage peuplée de dinosaures et de plantes alien lumineuses. " +
         "Le nom de cette planète n'a jamais été bien fixé : les colons l'appellent par un nom qui " +
@@ -29,14 +29,14 @@ public class WorldLore : MonoBehaviour
         "Pour l'instant, la colonie vit de façon rustique : bois, pierre, fer, cuir, outils à main, " +
         "chariots, bêtes de somme, torches et lanternes à huile. Elle n'a pas (encore) de technologie " +
         "ni de matériaux avancés : pas d'écran, pas d'arme à énergie, pas de scanner, pas de vaisseau " +
-        "en état de voler. Les colons peuvent évoquer le voyage, l'épave et la Terre comme des " +
+        "en état de voler. Il n'y a aucune arme à feu dans la colonie : on chasse à l'arc, à la lance et au couteau. Les colons peuvent évoquer le voyage, l'épave et la Terre comme des " +
         "souvenirs ou des récits.";
 
     /// <summary>One-line framing for short generator prompts.</summary>
     public const string ShortSetting =
-        "space opera : des colons humains venus des étoiles sur une planète alien sauvage " +
+        "colonie de pionniers, rude et réaliste : des colons humains venus des étoiles sur une planète sauvage " +
         "(dinosaures, plantes lumineuses), qui vivent pour l'instant de façon rustique, sans " +
-        "technologie ni matériaux avancés";
+        "technologie ni matériaux avancés, sans arme à feu (arc, lance, couteau)";
 
     /// <summary>Default of AIDialogueManager.gameContext (also written into the scene by the migration menu).</summary>
     public const string DefaultGameContext =

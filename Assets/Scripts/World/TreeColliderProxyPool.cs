@@ -2,11 +2,13 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Buttress-root collision near the player. A terrain tree prototype can only
+/// Buttress-root collision near the players. A terrain tree prototype can only
 /// carry one primitive collider on its root (here, a thin trunk capsule), so the
 /// star of buttress boxes described by a <see cref="TreeCollisionShape"/> is
 /// placed by a small pool of proxies on the matching trees within
-/// <see cref="radius"/> of the player. Far NPCs and fauna only meet the trunk.
+/// <see cref="radius"/> of a player: every player on a network host (the creatures it runs meet them around
+/// the clients too), this machine's own player elsewhere (<see cref="PlayerAnchors"/>, ADR 0003 step 0.6).
+/// Far NPCs and fauna only meet the trunk.
 /// Proxies are on the terrain's layer and carry <see cref="TreeColliderProxy"/>
 /// so ObstacleFeelers treats them as terrain trees.
 /// </summary>
@@ -36,8 +38,8 @@ public class TreeColliderProxyPool : MonoBehaviour
     readonly HashSet<int> wanted = new HashSet<int>();
     readonly List<int> released = new List<int>();
 
-    Transform player;
-    Vector3 lastCenter = new Vector3(float.MaxValue, 0f, 0f);
+    readonly List<Vector3> anchors = new List<Vector3>();
+    readonly List<Vector3> lastAnchors = new List<Vector3>();
     float nextRefresh;
     int proxyLayer;
 
@@ -104,35 +106,29 @@ public class TreeColliderProxyPool : MonoBehaviour
             if (trees.Count == 0) { nextRefresh = Time.time + 2f; return; }
         }
 
-        if (player == null)
-        {
-            PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
-            player = pc != null ? pc.transform : (Camera.main != null ? Camera.main.transform : null);
-            if (player == null) return;
-        }
-        Vector3 center = player.position;
-        if ((center - lastCenter).sqrMagnitude < refreshDistance * refreshDistance) return;
-        lastCenter = center;
-        Refresh(center);
+        PlayerAnchors.Fill(anchors);
+        if (anchors.Count == 0 && Camera.main != null) anchors.Add(Camera.main.transform.position);
+        if (anchors.Count == 0) return;
+        if (!AnchorsMoved()) return;
+        lastAnchors.Clear();
+        lastAnchors.AddRange(anchors);
+        Refresh();
     }
 
-    void Refresh(Vector3 center)
+    /// <summary>A player came or went, or one has moved <see cref="refreshDistance"/> since the last refresh.</summary>
+    bool AnchorsMoved()
+    {
+        if (anchors.Count != lastAnchors.Count) return true;
+        float r2 = refreshDistance * refreshDistance;
+        for (int i = 0; i < anchors.Count; i++)
+            if ((anchors[i] - lastAnchors[i]).sqrMagnitude >= r2) return true;
+        return false;
+    }
+
+    void Refresh()
     {
         wanted.Clear();
-        float reach = radius + refreshDistance;
-        Vector2Int lo = CellOf(center - new Vector3(reach, 0f, reach));
-        Vector2Int hi = CellOf(center + new Vector3(reach, 0f, reach));
-        float r2 = radius * radius;
-        for (int cx = lo.x; cx <= hi.x; cx++)
-        for (int cz = lo.y; cz <= hi.y; cz++)
-        {
-            if (!grid.TryGetValue(new Vector2Int(cx, cz), out List<int> list)) continue;
-            foreach (int i in list)
-            {
-                Vector3 d = trees[i].position - center;
-                if (d.x * d.x + d.z * d.z <= r2) wanted.Add(i);
-            }
-        }
+        foreach (Vector3 center in anchors) AddWanted(center);
 
         released.Clear();
         foreach (KeyValuePair<int, TreeColliderProxy> kv in active)
@@ -152,6 +148,25 @@ public class TreeColliderProxyPool : MonoBehaviour
             proxy.Place(trees[i].shape, trees[i].position, trees[i].yawDeg, trees[i].widthScale, trees[i].heightScale);
             proxy.gameObject.SetActive(true);
             active[i] = proxy;
+        }
+    }
+
+    /// <summary>The trees within <see cref="radius"/> of <paramref name="center"/> are wanted.</summary>
+    void AddWanted(Vector3 center)
+    {
+        float reach = radius + refreshDistance;
+        Vector2Int lo = CellOf(center - new Vector3(reach, 0f, reach));
+        Vector2Int hi = CellOf(center + new Vector3(reach, 0f, reach));
+        float r2 = radius * radius;
+        for (int cx = lo.x; cx <= hi.x; cx++)
+        for (int cz = lo.y; cz <= hi.y; cz++)
+        {
+            if (!grid.TryGetValue(new Vector2Int(cx, cz), out List<int> list)) continue;
+            foreach (int i in list)
+            {
+                Vector3 d = trees[i].position - center;
+                if (d.x * d.x + d.z * d.z <= r2) wanted.Add(i);
+            }
         }
     }
 

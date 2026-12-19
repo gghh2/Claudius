@@ -37,6 +37,13 @@ public enum MusicZoneType
 public class MusicManager : MonoBehaviour
 {
     public static MusicManager Instance { get; private set; }
+
+    /// <summary>
+    /// Music volume chosen in the options (0-1), live: the manager's value when it exists,
+    /// otherwise the saved setting. Read it every frame for music played outside the manager
+    /// (e.g. SpawnThemePlayer) so the options slider acts on it immediately.
+    /// </summary>
+    public static float CurrentVolume => Instance != null ? Instance.masterVolume : GameSettings.MusicVolume;
     
     [Header("===== MUSIC CONFIGURATION =====")]
     
@@ -87,6 +94,9 @@ public class MusicManager : MonoBehaviour
             Instance = this;
             if (transform.parent != null) transform.SetParent(null);
             DontDestroyOnLoad(gameObject);
+            // Saved setting from the first frame, with the options screen's default when none was
+            // saved yet (the serialized scene value would otherwise win until the slider is moved).
+            masterVolume = GameSettings.MusicVolume;
             SetupAudioSources();
         }
         else
@@ -202,24 +212,25 @@ public class MusicManager : MonoBehaviour
         inactiveSource.loop = newTrack.loop;
         inactiveSource.Play();
         
-        // Crossfade
+        // Crossfade. Unscaled time: the pause menu (timeScale 0) must not freeze a fade, and the
+        // target is re-read every frame so the options slider also acts during a fade.
         float elapsed = 0f;
         float startVolumeActive = activeSource.volume;
-        float targetVolumeInactive = newTrack.volume * masterVolume;
         
         while (elapsed < fadeDuration)
         {
-            elapsed += Time.deltaTime;
+            elapsed += Time.unscaledDeltaTime;
             float t = elapsed / fadeDuration;
             
             // Fade out active source
             activeSource.volume = Mathf.Lerp(startVolumeActive, 0f, t);
             
             // Fade in inactive source
-            inactiveSource.volume = Mathf.Lerp(0f, targetVolumeInactive, t);
+            inactiveSource.volume = Mathf.Lerp(0f, newTrack.volume * masterVolume, t);
             
             yield return null;
         }
+        inactiveSource.volume = newTrack.volume * masterVolume;
         
         // Stop the old source
         activeSource.Stop();
@@ -262,7 +273,7 @@ public class MusicManager : MonoBehaviour
         
         while (elapsed < fadeDuration)
         {
-            elapsed += Time.deltaTime;
+            elapsed += Time.unscaledDeltaTime;
             float t = elapsed / fadeDuration;
             activeSource.volume = Mathf.Lerp(startVolume, 0f, t);
             yield return null;
@@ -283,7 +294,7 @@ public class MusicManager : MonoBehaviour
         }
         
         // Save to PlayerPrefs
-        PlayerPrefs.SetFloat("MusicVolume", masterVolume);
+        PlayerPrefs.SetFloat(GameSettings.MusicVolumeKey, masterVolume);
         PlayerPrefs.Save();
     }
     
@@ -337,10 +348,7 @@ public class MusicManager : MonoBehaviour
     
     void OnEnable()
     {
-        // Load saved volume
-        if (PlayerPrefs.HasKey("MusicVolume"))
-        {
-            masterVolume = PlayerPrefs.GetFloat("MusicVolume");
-        }
+        // Saved volume (re-read when the manager is re-enabled). Same key and default as the options.
+        masterVolume = GameSettings.MusicVolume;
     }
 }

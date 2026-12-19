@@ -9,6 +9,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 287353234315907933}
+  - component: {fileID: 7636829010561922601}
+  - component: {fileID: 8482995910573923554}
   m_Layer: 0
   m_Name: Healer_Corner
   m_TagString: Untagged
@@ -32,6 +34,55 @@ Transform:
   - {fileID: 2982563267893972158}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7636829010561922601
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5591108794535233500}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3afc6bc9b7206a4ab207e6102b49636, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StormShelter
+  kind: 0
+  places: 7
+--- !u!114 &8482995910573923554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5591108794535233500}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83ce8fbe32e16794c94ee9988c2d06c7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WindCloth
+  regions:
+  - label: Auvent
+    center: {x: 0, y: 2.3600001, z: 0}
+    size: {x: 4.9, y: 0.68000007, z: 3.66}
+    normal: {x: 0, y: 1, z: 0}
+    pinX: 3
+    pinY: 0
+    pinZ: 3
+    edgeSlack: 0.5
+    amplitude: 0.1
+    billow: 1
+  - label: Linge et herbes
+    center: {x: 0, y: 1.5275, z: -1.6}
+    size: {x: 4.3, y: 0.655, z: 0.29999995}
+    normal: {x: 0, y: 0, z: 1}
+    pinX: 0
+    pinY: 2
+    pinZ: 0
+    edgeSlack: 0
+    amplitude: 0.12
+    billow: 0
+  meshNamePrefix: 
+  maxDistance: 45
 --- !u!1 &7042718872396465668
 GameObject:
   m_ObjectHideFlags: 0

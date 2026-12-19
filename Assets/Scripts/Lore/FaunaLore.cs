@@ -22,6 +22,11 @@ public static class FaunaLore
         CreatureSpeciesId.Triceratops, CreatureSpeciesId.Ankylosaurus
     };
 
+    /// <summary>Name of the flying reptiles in the prompts (pterodactyl model, FlyerManager « Pterosaurs »).</summary>
+    public const string Pterosaurs = "ptérosaures";
+    const string PterosaurDescription = "grands reptiles volants aux ailes de peau, ils planent haut au-dessus des falaises et des lacs " +
+        "et pêchent en piqué ; ils fuient les gens et ne les attaquent pas";
+
     static string SpeciesDescription(CreatureSpeciesId species)
     {
         switch (species)
@@ -62,6 +67,8 @@ public static class FaunaLore
         foreach (var species in KnownSpecies)
             sb.Append("- ").Append(CreatureSpecies.PluralName(species)).Append(" : ")
               .Append(SpeciesDescription(species)).AppendLine(".");
+        // Flying fauna (FlyerManager, not a CreatureSpeciesId): common knowledge too.
+        sb.Append("- ").Append(Pterosaurs).Append(" : ").Append(PterosaurDescription).AppendLine(".");
 
         string sightings = BuildSightings(knowledge);
         if (sightings.Length > 0)

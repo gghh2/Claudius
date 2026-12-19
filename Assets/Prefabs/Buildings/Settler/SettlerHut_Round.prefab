@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6235052326063157233}
   - component: {fileID: 5033082030306684061}
+  - component: {fileID: 8469777965538957190}
   m_Layer: 0
   m_Name: SettlerHut_Round
   m_TagString: Untagged
@@ -49,6 +50,32 @@ MonoBehaviour:
   capacity: 2
   hamlet: {fileID: 0}
   zoneId: 
+--- !u!114 &8469777965538957190
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1410636317765101646}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83ce8fbe32e16794c94ee9988c2d06c7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WindCloth
+  regions:
+  - label: Porte en peau
+    center: {x: -0.1325, y: 1.2975, z: 2.5525}
+    size: {x: 0.555, y: 1.775, z: 0.045000076}
+    normal: {x: 0, y: 0, z: 1}
+    pinX: 0
+    pinY: 2
+    pinZ: 0
+    edgeSlack: 0
+    amplitude: 0.14
+    billow: 0
+    subdivide: 3
+  meshNamePrefix: 
+  maxDistance: 45
 --- !u!1 &2035502013787621920
 GameObject:
   m_ObjectHideFlags: 0

@@ -27,7 +27,7 @@ namespace Claudius.EditorTools.WorldPopulation
         const float PathClearance = 3.5f, DoorClearance = 6f, HomeClearance = 7f, FireClearance = 10f;
         const float WaterMargin = 0.3f, MaxSlope = 15f;
 
-        [MenuItem("Tools/Claudius/World/Hamlet palisades - Place", priority = 46)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Palissades - placer", priority = 160)]
         public static void Place()
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("[Hamlet] Not in Play mode."); return; }
@@ -91,9 +91,10 @@ namespace Claudius.EditorTools.WorldPopulation
             Debug.Log($"[Hamlet] {total} palisade sections placed under {RootName} (scene not saved)");
         }
 
-        [MenuItem("Tools/Claudius/World/Hamlet palisades - Clear", priority = 47)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Palissades - retirer", priority = 161)]
         public static void Clear()
         {
+            NavMeshDirtyZones.MarkHamlets("palissades");
             GameObject old;
             while ((old = GameObject.Find(RootName)) != null) Object.DestroyImmediate(old);
         }

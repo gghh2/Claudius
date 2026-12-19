@@ -17,6 +17,7 @@ namespace Claudius.EditorTools.Paths
     {
         public const string RootName = "PathDressing";
 
+        public int PavingSmaller, PavingRefused;
         public int Steps, Flagstones, Paving, Litter, Plants, EdgeStones, SolidEdgeStones, Sticks, Decals, TreeFerns;
         public float DuplicateMetres;
 
@@ -120,8 +121,9 @@ namespace Claudius.EditorTools.Paths
 
         public string Describe()
         {
-            return string.Format("{0} steps, {1} flagstones, {2} paving patches, {3} leaf-litter patches, {4} edge plants, {11} tree ferns, {5} edge stones ({10} solid), {6} sticks, {7} track decals, {8} chunks ({9:F0} m of duplicated lanes left undressed)",
-                                 Steps, Flagstones, Paving, Litter, Plants, EdgeStones, Sticks, Decals, chunks.Count, DuplicateMetres, SolidEdgeStones, TreeFerns);
+            return string.Format("{0} steps, {1} flagstones, {2} paving patches ({12} smaller, {13} refused: ground too steep or bumpy), {3} leaf-litter patches, {4} edge plants, {11} tree ferns, {5} edge stones ({10} solid), {6} sticks, {7} track decals, {8} chunks ({9:F0} m of duplicated lanes left undressed)",
+                                 Steps, Flagstones, Paving, Litter, Plants, EdgeStones, Sticks, Decals, chunks.Count, DuplicateMetres, SolidEdgeStones, TreeFerns,
+                                 PavingSmaller, PavingRefused);
         }
 
         // ------------------------------------------------------------------ stones
@@ -238,14 +240,19 @@ namespace Claudius.EditorTools.Paths
         void PlacePaving(PathSample p)
         {
             if (!stones.Free(p.position, 0.9f, 1f)) return;
-            Vector3 n = TerrainQuery.Normal(p.position.x, p.position.z);
-            Quaternion rot = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.LookRotation(p.direction, Vector3.up)
+            Vector3 d = p.direction;
+            d.y = 0f;
+            Quaternion yaw = (d.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(d.normalized, Vector3.up) : Quaternion.identity)
                              * Quaternion.Euler(0f, Range(-3f, 3f), 0f);
-            // Bedded on the lowest ground under the slab, then sunk: flush with the ground, no edge to trip on.
-            float h = MinHeight(p.position, 0.7f);
-            if (float.IsNaN(h)) return;
-            Spawn(s.pavingPrefab, new Vector3(p.position.x, h - s.pavingSink, p.position.z), rot, Vector3.one, "Stones", false);
-            stones.Add(p.position, 0.9f);
+            // Follows the ground over its whole footprint (prefab bounds): mean-plane tilt, top just clear of the
+            // highest ground; smaller or no slab on steep / bumpy ground (the old "lowest ground - sink" buried the uphill side).
+            PavingGroundFit.Status fit = PavingGroundFit.Fit(PavingGroundFit.PrefabBounds(s.pavingPrefab), Vector3.one, p.position, yaw,
+                                                             PavingGroundFit.Params.From(s), out PavingGroundFit.Result r);
+            if (fit == PavingGroundFit.Status.NoGround) return;
+            if (fit == PavingGroundFit.Status.TooRough) { PavingRefused++; return; }
+            if (fit == PavingGroundFit.Status.Smaller) PavingSmaller++;
+            Spawn(s.pavingPrefab, r.position, r.rotation, r.scale, "Stones", false);
+            stones.Add(p.position, 0.9f * Mathf.Max(r.scale.x, r.scale.z));
             Paving++;
         }
 

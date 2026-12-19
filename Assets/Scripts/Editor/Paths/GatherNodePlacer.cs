@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Claudius.EditorTools.Paths
 {
     /// <summary>
-    /// Tools/Claudius/World/Gather Nodes (Lot C1): writes the gather nodes as DATA
+    /// Tools/Claudius/World/Monde/Points de cueillette (Lot C1): writes the gather nodes as DATA
     /// (<see cref="GatherNodeSet"/>, Assets/Resources/World/GatherNodes.asset), next to existing props
     /// of the open scene, no scene object:
     ///   - the instances of every <see cref="PathPropRenderer"/> set (path dressing, vignettes, hamlet
@@ -19,16 +19,16 @@ namespace Claudius.EditorTools.Paths
     /// </summary>
     public static class GatherNodePlacer
     {
-        const string Menu = "Tools/Claudius/World/Gather Nodes/";
+        const string Menu = "Tools/Claudius/World/Monde/Points de cueillette/";
         const string SetPath = "Assets/Resources/World/GatherNodes.asset";
 
-        [MenuItem(Menu + "Place (from props)", priority = 10)]
+        [MenuItem(Menu + "Placer (depuis les props)", priority = 56)]
         static void PlaceMenu() => Place(false);
 
-        [MenuItem(Menu + "Report (dry run)", priority = 11)]
+        [MenuItem(Menu + "Rapport (essai à blanc)", priority = 57)]
         static void ReportMenu() => Place(true);
 
-        [MenuItem(Menu + "Clear", priority = 12)]
+        [MenuItem(Menu + "Retirer", priority = 58)]
         static void Clear()
         {
             GatherNodeSet set = AssetDatabase.LoadAssetAtPath<GatherNodeSet>(SetPath);
@@ -40,10 +40,10 @@ namespace Claudius.EditorTools.Paths
             Debug.Log("[Gather] Points de collecte vidés.");
         }
 
-        [MenuItem(Menu + "Select Rules", priority = 30)]
+        [MenuItem(Menu + "Sélectionner les règles", priority = 70)]
         static void SelectRules() => Selection.activeObject = LoadOrCreateRules();
 
-        [MenuItem(Menu + "Select Node Set", priority = 31)]
+        [MenuItem(Menu + "Sélectionner le jeu de points", priority = 71)]
         static void SelectSet() => Selection.activeObject = LoadOrCreateSet();
 
         struct Candidate
@@ -51,13 +51,16 @@ namespace Claudius.EditorTools.Paths
             public Vector3 prop;
             public GatherKind kind;
             public float chance;
+            public float propRadius;   // low footprint of the source prop (m): the node goes just outside it
         }
 
         public static void Place(bool dryRun)
         {
             GatherNodeRules rules = LoadOrCreateRules();
             var candidates = new List<Candidate>();
-            int props = 0, trees = 0;
+            int props = 0, trees = 0, blocked = 0;
+            footprintCache.Clear();
+            var obstacles = new Dictionary<long, List<Vector4>>();   // xyz = centre, w = radius
 
             // Path, vignette and hamlet dressing (data).
             foreach (PathPropRenderer r in Object.FindObjectsByType<PathPropRenderer>(FindObjectsSortMode.None))
@@ -74,8 +77,13 @@ namespace Claudius.EditorTools.Paths
                 {
                     PathPropSet.Instance inst = set.Get(i);
                     props++;
+                    GameObject prefab = inst.prefab < set.prefabs.Count ? set.prefabs[inst.prefab] : null;
+                    float radius = prefab != null
+                        ? Footprint(prefab, rules.footprintHeight / Mathf.Max(inst.scale.y, 0.05f)) * Mathf.Max(Mathf.Abs(inst.scale.x), Mathf.Abs(inst.scale.z))
+                        : 0f;
+                    if (inst.Solid && radius > 0.05f) AddObstacle(obstacles, inst.position, radius);
                     if (!kinds.TryGetValue(inst.prefab, out GatherNodeRules.Rule rule)) continue;
-                    candidates.Add(new Candidate { prop = inst.position, kind = rule.kind, chance = rule.chance });
+                    candidates.Add(new Candidate { prop = inst.position, kind = rule.kind, chance = rule.chance, propRadius = radius });
                 }
             }
 
@@ -88,6 +96,7 @@ namespace Claudius.EditorTools.Paths
             if (anyTerrain)
             {
                 HashSet<long> nearCells = NearTrailCells(hamlets, rules.terrainTreeMaxDistance);
+                Dictionary<long, List<Vector3>> trailProps = rules.resinMaxTrailDistance > 0f ? TrailPropGrid(rules.resinMaxTrailDistance) : null;
                 foreach (Terrain t in Terrain.activeTerrains)
                 {
                     TerrainData d = t != null ? t.terrainData : null;
@@ -104,8 +113,34 @@ namespace Claudius.EditorTools.Paths
                         if (rule == null || rule.TerrainChance(rules.terrainTreeFactor) <= 0f) continue;
                         Vector3 pos = o + Vector3.Scale(ti.position, size);
                         if (nearCells != null && !nearCells.Contains(Cell(pos, rules.terrainTreeMaxDistance))) continue;
-                        candidates.Add(new Candidate { prop = pos, kind = rule.kind, chance = rule.TerrainChance(rules.terrainTreeFactor) });
+                        float chance = rule.TerrainChance(rules.terrainTreeFactor);
+                        if (rule.kind == GatherKind.Resin && trailProps != null)
+                        {
+                            if (!WithinGrid(trailProps, pos, rules.resinMaxTrailDistance)) continue;
+                            chance = Mathf.Min(1f, chance * rules.resinTrailBoost);
+                        }
+                        GameObject prefab = ti.prototypeIndex < protos.Length ? protos[ti.prototypeIndex].prefab : null;
+                        float radius = prefab != null ? Footprint(prefab, rules.footprintHeight / Mathf.Max(ti.heightScale, 0.05f)) * ti.widthScale : 0f;
+                        candidates.Add(new Candidate { prop = pos, kind = rule.kind, chance = chance, propRadius = radius });
                     }
+                }
+            }
+
+            // Footprints of every terrain tree (trunks, buttresses, bushes, rocks): a node must stay visible.
+            foreach (Terrain t in Terrain.activeTerrains)
+            {
+                TerrainData d = t != null ? t.terrainData : null;
+                if (d == null) continue;
+                TreePrototype[] protos = d.treePrototypes;
+                var baseRadius = new float[protos.Length];
+                for (int p = 0; p < protos.Length; p++)
+                    baseRadius[p] = protos[p].prefab != null ? Footprint(protos[p].prefab, rules.footprintHeight) : 0f;
+                Vector3 o = t.GetPosition(), size = d.size;
+                foreach (TreeInstance ti in d.treeInstances)
+                {
+                    if (ti.prototypeIndex < 0 || ti.prototypeIndex >= baseRadius.Length) continue;
+                    float r = baseRadius[ti.prototypeIndex] * ti.widthScale;
+                    if (r > 0.05f) AddObstacle(obstacles, o + Vector3.Scale(ti.position, size), r);
                 }
             }
 
@@ -133,12 +168,21 @@ namespace Claudius.EditorTools.Paths
                 float chance = c.chance * (near ? rules.hamletBonus : 1f);
                 if (rnd.NextDouble() >= chance) continue;
 
-                float angle = (float)(rnd.NextDouble() * Mathf.PI * 2.0);
-                float dist = Mathf.Lerp(rules.offsetFromProp.x, rules.offsetFromProp.y, (float)rnd.NextDouble());
-                Vector3 pos = c.prop + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * dist;
-                if (!GroundSnap.TryTerrainHeight(pos, out float y)) continue;
-                pos.y = y;
-                if (!NPCMovement.IsDryPoint(pos)) continue;
+                // Beside the prop, just outside its low footprint, clear of any other footprint or collider.
+                Vector3 pos = default(Vector3);
+                bool found = false;
+                for (int attempt = 0; attempt < Mathf.Max(1, rules.placementTries) && !found; attempt++)
+                {
+                    float angle = (float)(rnd.NextDouble() * Mathf.PI * 2.0);
+                    float dist = c.propRadius + rules.clearance + Mathf.Lerp(rules.offsetFromProp.x, rules.offsetFromProp.y, (float)rnd.NextDouble());
+                    pos = c.prop + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * dist;
+                    if (!GroundSnap.TryTerrainHeight(pos, out float y)) continue;
+                    pos.y = y;
+                    if (!NPCMovement.IsDryPoint(pos)) continue;
+                    if (InsideObstacle(obstacles, pos, rules.clearance) || HitsCollider(pos)) { blocked++; continue; }
+                    found = true;
+                }
+                if (!found) continue;
                 if (TooClose(grid[(int)c.kind], pos, rules.minSpacing)) continue;
 
                 uint id = GatherNodeSet.StableId(c.kind, pos);
@@ -157,7 +201,7 @@ namespace Claudius.EditorTools.Paths
             }
 
             var sb = new StringBuilder();
-            sb.Append($"[Gather] {(dryRun ? "(essai) " : "")}{nodes.Count} points de collecte ({candidates.Count} candidats sur {props} props et {trees} arbres ; {nearHamlet} près des hameaux) :");
+            sb.Append($"[Gather] {(dryRun ? "(essai) " : "")}{nodes.Count} points de collecte ({candidates.Count} candidats sur {props} props et {trees} arbres ; {nearHamlet} près des hameaux ; {blocked} essais écartés sous un arbre, un rocher ou un collider) :");
             for (int k = 0; k < perKind.Length; k++) sb.Append($" {(GatherKind)k} {perKind[k]}");
             if (dryRun) { Debug.Log(sb.ToString()); return; }
 
@@ -167,6 +211,110 @@ namespace Claudius.EditorTools.Paths
             EditorUtility.SetDirty(target);
             AssetDatabase.SaveAssets();
             Debug.Log(sb.Append(" → ").Append(SetPath).ToString());
+        }
+
+        // ───── Clearance ─────
+
+        const float ObstacleCell = 4f;
+        const float MaxObstacleRadius = 8f;
+        static readonly Dictionary<(GameObject, float), float> footprintCache = new Dictionary<(GameObject, float), float>();
+
+        /// <summary>
+        /// Horizontal radius (prefab space, from the pivot) of the prefab's geometry below <paramref name="height"/>:
+        /// trunk and buttresses of a tree, a bush's low leaves, a rock. The canopy does not count.
+        /// LOD0 only when there is a LODGroup.
+        /// </summary>
+        static float Footprint(GameObject prefab, float height)
+        {
+            var key = (prefab, Mathf.Round(height * 10f) / 10f);
+            if (footprintCache.TryGetValue(key, out float cached)) return cached;
+            float best = 0f;
+            Matrix4x4 toRoot = prefab.transform.worldToLocalMatrix;
+            HashSet<Renderer> lod0 = null;
+            LODGroup group = prefab.GetComponentInChildren<LODGroup>(true);
+            if (group != null && group.lodCount > 0) lod0 = new HashSet<Renderer>(group.GetLODs()[0].renderers);
+            foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh mesh = mf.sharedMesh;
+                if (mesh == null) continue;
+                Renderer r = mf.GetComponent<Renderer>();
+                if (r == null || (lod0 != null && !lod0.Contains(r))) continue;
+                Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
+                Vector3[] vertices = mesh.vertices;
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    Vector3 v = m.MultiplyPoint3x4(vertices[i]);
+                    if (v.y > height) continue;
+                    float d = v.x * v.x + v.z * v.z;
+                    if (d > best) best = d;
+                }
+            }
+            float radius = Mathf.Min(Mathf.Sqrt(best), MaxObstacleRadius);
+            footprintCache[key] = radius;
+            return radius;
+        }
+
+        static void AddObstacle(Dictionary<long, List<Vector4>> grid, Vector3 p, float radius)
+        {
+            radius = Mathf.Min(radius, MaxObstacleRadius);
+            int x0 = Mathf.FloorToInt((p.x - radius) / ObstacleCell), x1 = Mathf.FloorToInt((p.x + radius) / ObstacleCell);
+            int z0 = Mathf.FloorToInt((p.z - radius) / ObstacleCell), z1 = Mathf.FloorToInt((p.z + radius) / ObstacleCell);
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
+                {
+                    long key = ((long)x << 32) ^ (uint)z;
+                    if (!grid.TryGetValue(key, out List<Vector4> list)) grid[key] = list = new List<Vector4>(2);
+                    list.Add(new Vector4(p.x, p.y, p.z, radius));
+                }
+        }
+
+        static bool InsideObstacle(Dictionary<long, List<Vector4>> grid, Vector3 p, float margin)
+        {
+            long key = Cell(p, ObstacleCell);
+            if (!grid.TryGetValue(key, out List<Vector4> list)) return false;
+            foreach (Vector4 o in list)
+            {
+                float dx = p.x - o.x, dz = p.z - o.z, r = o.w + margin;
+                if (dx * dx + dz * dz < r * r) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A scene collider (building, prop, fence…) around the kneeling gatherer, terrain excepted.</summary>
+        static bool HitsCollider(Vector3 p)
+        {
+            foreach (Collider c in Physics.OverlapCapsule(p + Vector3.up * 0.35f, p + Vector3.up * 1.2f, 0.3f, ~0, QueryTriggerInteraction.Ignore))
+                if (!(c is TerrainCollider)) return true;
+            return false;
+        }
+
+        /// <summary>Path, vignette and hamlet props on a grid of <paramref name="size"/> m cells.</summary>
+        static Dictionary<long, List<Vector3>> TrailPropGrid(float size)
+        {
+            var grid = new Dictionary<long, List<Vector3>>();
+            foreach (PathPropRenderer r in Object.FindObjectsByType<PathPropRenderer>(FindObjectsSortMode.None))
+            {
+                PathPropSet set = r != null ? r.set : null;
+                if (set == null) continue;
+                for (int i = 0; i < set.InstanceCount; i++) AddToGrid(grid, set.Get(i).position, size);
+            }
+            return grid;
+        }
+
+        static bool WithinGrid(Dictionary<long, List<Vector3>> grid, Vector3 p, float distance)
+        {
+            float sq = distance * distance;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    if (!grid.TryGetValue(Cell(p, distance, dx, dz), out List<Vector3> list)) continue;
+                    foreach (Vector3 q in list)
+                    {
+                        float x = q.x - p.x, z = q.z - p.z;
+                        if (x * x + z * z <= sq) return true;
+                    }
+                }
+            return false;
         }
 
         static GatherNodeRules.Rule Match(GatherNodeRules rules, string prefabName)

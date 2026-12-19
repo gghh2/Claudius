@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Claudius.EditorTools.WorldPopulation
 {
     /// <summary>
-    /// Tools/Claudius/World: populate the world with villages (flattened ground,
+    /// Tools/Claudius/World/Monde: populate the world with villages (flattened ground,
     /// buildings, QuestZone for the AI NPCs) and fauna, all under one root.
     /// Recommended order: relief, vegetation, Populate World, then save the scene.
     /// Populate = one Undo step; Clear removes the root and puts moved creatures back.
@@ -15,19 +15,19 @@ namespace Claudius.EditorTools.WorldPopulation
     {
         const int PreviewCellsPerTile = 128;
 
-        [MenuItem("Tools/Claudius/World/Populate World", priority = 10)]
-        static void PopulateMenu() { Populate(); }
+        [MenuItem("Tools/Claudius/World/Monde/Peupler le monde", priority = 10)]
+        static void PopulateMenu() { Populate(); NavMeshDirtyZones.MarkAll("monde peuplé"); }
 
-        [MenuItem("Tools/Claudius/World/Clear Populated Content", priority = 11)]
-        static void ClearMenu() { Clear(); }
+        [MenuItem("Tools/Claudius/World/Monde/Effacer le contenu peuplé", priority = 11)]
+        static void ClearMenu() { NavMeshDirtyZones.MarkAll("contenu peuplé effacé"); Clear(); }
 
-        [MenuItem("Tools/Claudius/World/Plan (dry run) - Current Terrains", priority = 30)]
+        [MenuItem("Tools/Claudius/World/Monde/Plan (essai à blanc) - terrains actuels", priority = 22)]
         static void PlanSceneMenu() { PlanCurrentTerrains(); }
 
-        [MenuItem("Tools/Claudius/World/Plan (dry run) - Mountainous Preview", priority = 31)]
+        [MenuItem("Tools/Claudius/World/Monde/Plan (essai à blanc) - aperçu montagneux", priority = 23)]
         static void PlanPreviewMenu() { PlanMountainousPreview(); }
 
-        [MenuItem("Tools/Claudius/World/Select Settings", priority = 50)]
+        [MenuItem("Tools/Claudius/World/Monde/Sélectionner les réglages", priority = 34)]
         static void SelectSettings()
         {
             WorldPopulationSettings s = WorldPopulationDefaults.LoadOrCreate();

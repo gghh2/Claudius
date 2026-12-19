@@ -68,6 +68,7 @@ namespace Claudius.EditorTools.Vegetation
                 Debug.LogWarning(msg);
                 return msg;
             }
+            NavMeshDirtyZones.MarkAll("végétation (arbres de terrain)");
             string report = generate ? VegetationScatterer.Generate(profile, terrains) : VegetationScatterer.Clear(profile, terrains);
             Debug.Log(report);
             return report;

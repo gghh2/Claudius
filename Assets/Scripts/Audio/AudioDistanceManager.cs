@@ -74,7 +74,7 @@ public class AudioDistanceManager : MonoBehaviour
             
         if (playerTransform == null)
         {
-            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            GameObject player = PlayerRegistry.LocalObject;
             if (player != null)
                 playerTransform = player.transform;
         }

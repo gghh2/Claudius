@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Claudius.EditorTools.WorldPopulation
 {
     /// <summary>
-    /// Tools/Claudius/World/Seats - Bake shapes (BUG-20261215-144635): finds the seat-like prefabs by name
+    /// Tools/Claudius/World/Hameaux/Sièges - cuire les formes (BUG-20261215-144635): finds the seat-like prefabs by name
     /// (<see cref="SeatRules"/>), reads their meshes and writes where one sits on each of them
     /// (<see cref="SeatShapeSet"/>, Assets/Resources/World/SeatShapes.asset), read at run time by <see cref="SeatIndex"/>.
     /// Prefabs looked at: those of every <see cref="PathPropSet"/>, those instanced in the open scenes, and those of
@@ -35,7 +35,7 @@ namespace Claudius.EditorTools.WorldPopulation
             "Assets/Prefabs/Props",
         };
 
-        [MenuItem("Tools/Claudius/World/Seats - Bake shapes", priority = 48)]
+        [MenuItem("Tools/Claudius/World/Hameaux/Sièges - cuire les formes", priority = 213)]
         public static void BakeMenu() { Bake(); }
 
         /// <summary>Bakes the shapes; returns the report (also logged).</summary>

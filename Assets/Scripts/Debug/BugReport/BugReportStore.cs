@@ -20,7 +20,7 @@ public static class BugReportStore
         get
         {
 #if UNITY_EDITOR
-            return Path.Combine(Directory.GetParent(Application.dataPath).FullName, ".claude-docs");
+            return Path.Combine(ProjectRoot(), ".claude-docs");
 #else
             // A build launched from inside the project folder (Build/, Builds/...) writes
             // into the project's .claude-docs, like the editor; otherwise persistentDataPath.
@@ -34,6 +34,20 @@ public static class BugReportStore
 #endif
         }
     }
+
+#if UNITY_EDITOR
+    /// <summary>
+    /// Project folder. A Multiplayer Play Mode virtual player runs from &lt;project&gt;/Library/VP/&lt;id&gt;/ (Assets is a
+    /// link to the real one): its reports go to the real project's .claude-docs, not to the clone's.
+    /// </summary>
+    static string ProjectRoot()
+    {
+        string root = Directory.GetParent(Application.dataPath).FullName;
+        string normalized = root.Replace('\\', '/');
+        int vp = normalized.IndexOf("/Library/VP/", System.StringComparison.OrdinalIgnoreCase);
+        return vp > 0 ? normalized.Substring(0, vp) : root;
+    }
+#endif
 
     public static string BugsDirectory { get { return Path.Combine(DocsRoot, "bugs"); } }
     public static string IndexPath { get { return Path.Combine(DocsRoot, "BUGS.md"); } }

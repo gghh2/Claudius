@@ -33,7 +33,6 @@ public class BugReporter : MonoBehaviour
     BugReportSnapshot pending;
     bool capturing;
     bool usesUIManager;
-    float fallbackPrevTimeScale = 1f;
     bool dialogueInputWasInteractable;
 
     public bool IsOpen { get { return panel != null && panel.activeSelf; } }
@@ -78,11 +77,11 @@ public class BugReporter : MonoBehaviour
 
         if (IsOpen)
         {
-            if (!usesUIManager && Input.GetKeyDown(KeyCode.Escape)) Close();
+            if (!usesUIManager && GameInput.MenuBackDown()) Close();
             return;
         }
 
-        if (!capturing && Input.GetKeyDown(reportKey) && CanOpen())
+        if (!capturing && GameInput.Down(GameAction.BugReport, reportKey) && CanOpen())
         {
             StartCoroutine(CaptureAndOpen());
         }
@@ -153,9 +152,8 @@ public class BugReporter : MonoBehaviour
         if (!usesUIManager)
         {
             panel.SetActive(true);
-            fallbackPrevTimeScale = Time.timeScale;
-            Time.timeScale = 0f;
-            var player = FindFirstObjectByType<PlayerControllerCC>();
+            GamePause.Request(this, "bug report");
+            var player = PlayerRegistry.Local;
             if (player != null) player.EnableControls(false);
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
@@ -200,7 +198,7 @@ public class BugReporter : MonoBehaviour
         NotificationManager notifications = FindFirstObjectByType<NotificationManager>();
         if (notifications != null)
         {
-            if (mdPath != null) notifications.ShowSuccess("Bug signalé (F7)");
+            if (mdPath != null) notifications.ShowSuccess($"Bug signalé ({GameInput.Label(GameAction.BugReport, "F7")})");
             else notifications.ShowError("Échec du rapport de bug (voir la console)");
         }
     }
@@ -222,8 +220,7 @@ public class BugReporter : MonoBehaviour
         else
         {
             panel.SetActive(false);
-            Time.timeScale = fallbackPrevTimeScale;
-            var player = FindFirstObjectByType<PlayerControllerCC>();
+            var player = PlayerRegistry.Local;
             if (player != null) player.EnableControls(true);
         }
         EndSession();
@@ -234,6 +231,7 @@ public class BugReporter : MonoBehaviour
     {
         if (pending != null && pending.Screenshot != null) Destroy(pending.Screenshot);
         pending = null;
+        GamePause.Release(this); // fallback pause (no UnifiedUIManager), also when closed from outside
 
         if (GameClock.Instance != null) GameClock.Instance.Resume();
 
@@ -297,6 +295,8 @@ public class BugReporter : MonoBehaviour
         descriptionField.onSubmit.AddListener(_ => Validate());
 
         TextMeshProUGUI hint = CreateText(window.transform, "Hint", "Entrée : valider    Échap : annuler", 16, FontStyles.Italic);
+        // Pad: no text entry without a keyboard (virtual keyboard: BACKLOG), but B / Back cancel.
+        InputHintText.Bind(hint, "Entrée : valider    Échap : annuler", "Entrée (clavier) : valider    B : annuler");
         theme.StyleText(hint, UITextRole.Small);
         hint.fontStyle = FontStyles.Italic;
         Place(hint.rectTransform, new Vector2(24, -170), new Vector2(-24, -194));

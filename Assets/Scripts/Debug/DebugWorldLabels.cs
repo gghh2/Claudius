@@ -104,7 +104,7 @@ public class DebugWorldLabels : MonoBehaviour
         {
             nextRefresh = Time.unscaledTime + RefreshInterval;
             Vector3 center = cam.transform.position;
-            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            GameObject player = PlayerRegistry.LocalObject;
             if (player != null) center = player.transform.position;
             targets.Clear();
             if (fauna) CollectFauna(center);

@@ -82,7 +82,6 @@ public class DevConsole : MonoBehaviour
         }
     }
 
-    float prevTimeScale = 1f;
     bool dialogueInputWasInteractable;
 
     void SetVisible(bool v)
@@ -90,8 +89,7 @@ public class DevConsole : MonoBehaviour
         root.SetActive(v);
         if (v)
         {
-            prevTimeScale = Time.timeScale;
-            Time.timeScale = 0f;
+            GamePause.Request(this, "dev console");
 
             // Pause explicite de l'horloge (unscaledDeltaTime ignore timeScale).
             GameClock.Instance?.Pause();
@@ -117,7 +115,7 @@ public class DevConsole : MonoBehaviour
         }
         else
         {
-            Time.timeScale = prevTimeScale;
+            GamePause.Release(this);
             GameClock.Instance?.Resume();
 
             if (DialogueUI.Instance != null && DialogueUI.Instance.playerInputField != null)
@@ -233,25 +231,25 @@ public class DevConsole : MonoBehaviour
             if (a[0].Equals("credits", StringComparison.OrdinalIgnoreCase))
             {
                 if (!int.TryParse(a[1], out int n)) { Print("Quantité invalide"); return; }
-                PlayerWallet.Instance?.AddCredits(n);
-                Print($"+{n} crédits (total : {PlayerWallet.Instance?.Credits})");
+                PlayerRegistry.LocalWallet?.AddCredits(n);
+                Print($"+{n} crédits (total : {PlayerRegistry.LocalWallet?.Credits})");
             }
             else if (a[0].Equals("item", StringComparison.OrdinalIgnoreCase))
             {
                 int qty = a.Length >= 3 && int.TryParse(a[2], out int q) ? q : 1;
-                if (PlayerInventory.Instance == null) { Print("PlayerInventory absent"); return; }
-                PlayerInventory.Instance.AddItem(a[1], qty, "");
+                if (PlayerRegistry.LocalInventory == null) { Print("PlayerInventory absent"); return; }
+                PlayerRegistry.LocalInventory.AddItem(a[1], qty, "");
                 Print($"+{qty}x {a[1]}");
             }
             else if (a[0].Equals("equip", StringComparison.OrdinalIgnoreCase))
             {
-                if (PlayerEquipment.Instance == null) { Print("PlayerEquipment absent"); return; }
+                if (PlayerRegistry.LocalEquipment == null) { Print("PlayerEquipment absent"); return; }
                 if (a[1].Equals("all", StringComparison.OrdinalIgnoreCase))
                 {
-                    foreach (var def in EquipmentCatalog.All) PlayerEquipment.Instance.Grant(def.id);
+                    foreach (var def in EquipmentCatalog.All) PlayerRegistry.LocalEquipment.Grant(def.id);
                     Print("Tout l'équipement accordé");
                 }
-                else if (PlayerEquipment.Instance.Grant(a[1])) Print($"+ équipement {a[1]}");
+                else if (PlayerRegistry.LocalEquipment.Grant(a[1])) Print($"+ équipement {a[1]}");
                 else Print($"Inconnu ou déjà possédé : {a[1]} (ids : {string.Join(", ", EquipmentCatalog.All.Select(d => d.id))})");
             }
             else Print("Sous-commande inconnue (credits | item | equip)");
@@ -284,7 +282,7 @@ public class DevConsole : MonoBehaviour
         // ===== Survie (SPEC_survie P2) =====
         commands["vitals"] = _ =>
         {
-            var v = PlayerVitals.Instance;
+            var v = PlayerRegistry.LocalVitals;
             if (v == null) { Print("PlayerVitals absent"); return; }
             var n = v.Needs;
             Print($"PV {v.Health:F0} | faim {n.satiety:F0} | soif {n.hydration:F0} | énergie {n.energy:F0} | gourde {v.FlaskCharges}/{PlayerVitals.FlaskMaxCharges} | " +
@@ -292,7 +290,7 @@ public class DevConsole : MonoBehaviour
         };
         commands["needs"] = a =>
         {
-            var v = PlayerVitals.Instance;
+            var v = PlayerRegistry.LocalVitals;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             var f = System.Globalization.NumberStyles.Float;
             if (v == null || a.Length < 3
@@ -304,7 +302,7 @@ public class DevConsole : MonoBehaviour
         };
         commands["hurt"] = a =>
         {
-            var v = PlayerVitals.Instance;
+            var v = PlayerRegistry.LocalVitals;
             if (v == null || a.Length == 0 || !float.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float d))
             { Print("Usage : hurt PV"); return; }
             v.TakeDamage(d, DamageCause.Other);
@@ -333,25 +331,24 @@ public class DevConsole : MonoBehaviour
         // ===== Chasse (SPEC_survie P3) =====
         commands["armes"] = _ =>
         {
-            if (PlayerEquipment.Instance == null || PlayerInventory.Instance == null) { Print("Equipement / inventaire absent"); return; }
-            foreach (var w in WeaponCatalog.Weapons) PlayerEquipment.Instance.Grant(w.id);
-            PlayerInventory.Instance.AddItem(WeaponCatalog.Arrow, 20, "");
-            PlayerInventory.Instance.AddItem(WeaponCatalog.Cartridge, 20, "");
-            Print("4 armes, 20 flèches, 20 cartouches");
+            if (PlayerRegistry.LocalEquipment == null || PlayerRegistry.LocalInventory == null) { Print("Equipement / inventaire absent"); return; }
+            foreach (var w in WeaponCatalog.Weapons) PlayerRegistry.LocalEquipment.Grant(w.id);
+            PlayerRegistry.LocalInventory.AddItem(WeaponCatalog.Arrow, 20, "");
+            Print("3 armes, 20 flèches");
         };
         commands["arme"] = a =>
         {
-            var pw = PlayerWeapon.Instance;
+            var pw = PlayerRegistry.LocalWeapon;
             if (pw == null) { Print("PlayerWeapon absent"); return; }
-            if (a.Length == 0) { Print("En main : " + (pw.Equipped != null ? pw.Equipped.id : "rien") + "   (arme 1-4 | ID | aucune)"); return; }
+            if (a.Length == 0) { Print("En main : " + (pw.Equipped != null ? pw.Equipped.id : "rien") + "   (arme 1-3 | ID | aucune)"); return; }
             WeaponDefinition w = int.TryParse(a[0], out int slot) ? WeaponCatalog.BySlot(slot) : WeaponCatalog.Get(a[0]);
             if (w == null) { pw.Equip(null); Print("Mains libres"); return; }
-            PlayerEquipment.Instance?.Grant(w.id);
+            PlayerRegistry.LocalEquipment?.Grant(w.id);
             Print(pw.Equip(w.id) ? "En main : " + w.displayName : "Impossible");
         };
         commands["gibier"] = a =>
         {
-            var p = GameObject.FindGameObjectWithTag("Player");
+            var p = PlayerRegistry.LocalObject;
             if (p == null) { Print("Joueur absent"); return; }
             CreatureLife best = null; float bestD = float.MaxValue;
             foreach (var l in CreatureLife.Active)
@@ -374,16 +371,19 @@ public class DevConsole : MonoBehaviour
         commands["setspeed"] = a =>
         {
             if (GameClock.Instance == null) { Print("GameClock absent"); return; }
-            if (a.Length == 0 || !float.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float s))
-            { Print("Usage : setspeed N (min/sec réel)"); return; }
-            GameClock.Instance.minutesPerRealSecond = s;
-            Print($"Vitesse horloge : {s} min/s");
+            GameClock c = GameClock.Instance;
+            if (a.Length > 0 && (a[0] == "auto" || a[0] == "cycle")) c.ClearForcedSpeed();
+            else if (a.Length > 0 && float.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float s) && s >= 0f) c.ForceSpeed(s);
+            else if (a.Length > 0) { Print("Usage : setspeed [N | auto]  (N min de jeu par s réelle, forcée ; auto = cycle jour/nuit)"); return; }
+            Print($"Vitesse horloge : {c.MinutesPerRealSecond:0.###} min/s ({(c.SpeedForced ? "forcée, setspeed auto pour revenir au cycle" : "cycle")}) ; "
+                + $"jour {c.dayMinutesPerRealSecond:0.###}, nuit {c.nightMinutesPerRealSecond:0.###}, un jour = {c.RealMinutesPerGameDay():0} min réelles ; "
+                + $"besoins du joueur {GameClock.NeedsMinutesPerRealSecond:0.###} min/s en direct");
         };
 
         commands["teleport"] = a =>
         {
             if (a.Length == 0) { Print("Usage : teleport ZONE_NAME"); return; }
-            var go = GameObject.FindGameObjectWithTag("Player");
+            var go = PlayerRegistry.LocalObject;
             if (go == null) { Print("Player introuvable"); return; }
             string query = QuestTokenDetector.NormalizeForMatch(string.Join(" ", a)); // accent-insensitive
             var zones = UnityEngine.Object.FindObjectsByType<QuestZone>(FindObjectsSortMode.None);
@@ -415,7 +415,7 @@ public class DevConsole : MonoBehaviour
             if (a[0].Equals("quest", StringComparison.OrdinalIgnoreCase) && a.Length >= 2)
             {
                 if (QuestTokenDetector.Instance == null || QuestManager.Instance == null) { Print("Systeme de quetes absent"); return; }
-                Transform playerT = FindFirstObjectByType<PlayerControllerCC>()?.transform;
+                Transform playerT = PlayerRegistry.Local?.transform;
                 NPC giver = null;
                 float best = float.MaxValue;
                 foreach (NPC npc in FindObjectsByType<NPC>(FindObjectsSortMode.None))
@@ -442,6 +442,8 @@ public class DevConsole : MonoBehaviour
         commands["boutique"] = a => Print(ShopStockConsole.Run(a));
         // craft : « craft list » (recettes, poste, ce qui manque) ; « craft <id> » fabrique tout de suite, poste ignoré (voir CraftConsole)
         commands["craft"] = a => Print(CraftConsole.Run(a));
+        // meteo : etat ; force <regime> [h] ; stop ; prevision ; stats ; graine ; log (voir WeatherConsole, SPEC_meteo)
+        commands["meteo"] = a => Print(WeatherConsole.Run(a));
         // peche : plans d'eau et stocks ; « peche set <eau|tous> <pct> », « peche donne <espece> [n] », « peche carte » (voir FishConsole)
         commands["peche"] = a => Print(FishConsole.Run(a));
         // besoins : faim / soif / fatigue des PNJ (liste ; detail ; set, voir NPCNeedsConsole)
@@ -452,15 +454,24 @@ public class DevConsole : MonoBehaviour
         commands["mentor"] = a => Print(GuidedStartDirector.ConsoleRun(a));
         // menace : raids nocturnes des predateurs sur les hameaux (HamletThreatConsole)
         commands["menace"] = a => Print(HamletThreatConsole.Run(a));
+        // sonde : défaut visuel — une capture par système coupé + planche + rapport dans bugs/SONDE-* (RenderProbe)
+        commands["sonde"] = _ => Print(RenderProbe.RunSweep());
+        // abattre [rayon] [tout] / debiter [rayon] / repousse [jours] / bucheron : bûcheronnage (LumberConsole, SPEC_bucheronnage)
+        commands["abattre"] = a => Print(LumberConsole.Fell(a));
+        commands["debiter"] = a => Print(LumberConsole.Buck(a));
+        commands["repousse"] = a => Print(LumberConsole.Regrow(a));
+        commands["bucheron"] = _ => Print(LumberConsole.Status());
         // icones : ids connus dont l'icône vient d'un repli ; icones remplir : 1 de chaque dans le sac (IconCoverage)
         commands["icones"] = a => Print(IconCoverage.Console(a));
         // sang [gauche|droite|avant|arriere] [force] : éclaboussure de coup sans dégâts (SurvivalHUD / BloodScreenOverlay)
         commands["sang"] = a => Print(SurvivalHUD.DebugHit(a.Length > 0 ? a[0] : null,
             a.Length > 1 && float.TryParse(a[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) ? f : 25f));
         // Se débloquer (BUG-20261214-194540): same as the pause menu entry.
-        commands["debloquer"] = _ => Print(PlayerUnstuck.TryUnstick() ?? "Débloqué.");
+        commands["debloquer"] = _ => Print(PlayerUnstuck.TryUnstick(PlayerRegistry.LocalIdentity) ?? "Débloqué.");
         // Night trips home that failed and what became of them (BUG-20261214-195912, data for the NavMesh work).
         commands["bloques"] = _ => Print(NightStrandStats.Report());
+        // NavMesh pilot (one hamlet): navmesh [stats [reset] | on | off | zones] (NPCNavPilot).
+        commands["navmesh"] = a => Print(NPCNavPilot.ConsoleRun(a));
 
         commands["npcs"] = _ =>
         {
@@ -472,7 +483,7 @@ public class DevConsole : MonoBehaviour
 
         commands["god"] = _ =>
         {
-            var p = UnityEngine.Object.FindFirstObjectByType<PlayerControllerCC>();
+            var p = PlayerRegistry.Local;
             if (p == null) { Print("Player absent"); return; }
             p.currentStamina = 9999f;
             Print("God mode (stamina ∞)");

@@ -16,7 +16,9 @@ public enum DebugSystem
     Creature,
     Ambience,
     Ecosystem,
-    Fauna
+    Fauna,
+    Weather,
+    Network
 }
 
 /// <summary>
@@ -69,6 +71,12 @@ public class GlobalDebugManager : MonoBehaviour
 
     [Tooltip("Active le debug de la faune volante (volees, perchoirs, envols, relocalisations)")]
     public bool faunaDebug = false;
+
+    [Tooltip("Active le debug de la meteo (regimes, sauts de temps, effets) : logs [WEATHER]")]
+    public bool weatherDebug = false;
+
+    [Tooltip("Active le debug du réseau : mesures du lissage des PNJ et de la faune chez un client (logs [NET][LISSAGE])")]
+    public bool networkDebug = false;
 
     void Awake()
     {
@@ -138,6 +146,10 @@ public class GlobalDebugManager : MonoBehaviour
                 return Instance.ecosystemDebug;
             case DebugSystem.Fauna:
                 return Instance.faunaDebug;
+            case DebugSystem.Weather:
+                return Instance.weatherDebug;
+            case DebugSystem.Network:
+                return Instance.networkDebug;
             default:
                 return false;
         }
@@ -161,6 +173,8 @@ public class GlobalDebugManager : MonoBehaviour
         ambienceDebug = true;
         ecosystemDebug = true;
         faunaDebug = true;
+        weatherDebug = true;
+        networkDebug = true;
         ApplyDebugSettings();
     }
 

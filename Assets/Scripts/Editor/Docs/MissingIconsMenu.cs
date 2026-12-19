@@ -5,7 +5,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Claudius.EditorTools.Lore;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Missing item icons (plan C3):
@@ -14,8 +16,8 @@ using UnityEngine;
 ///   section of .claude-docs/reference/IMAGE_REQUESTS.md, one ChatGPT-ready line per icon (ids
 ///   sharing a family icon share a line), and duplicated I-numbers in the file are renumbered.
 /// - « Icônes de secours (rendu 3D) »: for each icon with a 3D model below and no drawn icon yet, a
-///   256 px render on a transparent background (isolated preview scene, the open scenes are never
-///   touched) saved as Assets/UI/Icons/Auto/Icon_X_auto.png, then the icon library is rebuilt.
+///   256 px render on a transparent background (temporary additive scene, own layer, camera and lights;
+///   the open scenes are never touched) saved as Assets/UI/Icons/Auto/Icon_X_auto.png, then the icon library is rebuilt.
 ///   A drawn Icon_X.png always wins over its render (<see cref="ItemIconLibrary.Get"/>).
 /// Third-party packs may be absent on this machine (not versioned): their prefabs are skipped.
 /// </summary>
@@ -46,11 +48,14 @@ public static class MissingIconsMenu
         { "Icon_Poultice", "an herbal poultice wrapped in a broad leaf, tied with string" },
         { "Icon_Leather", "a folded piece of tanned brown leather" },
         { "Icon_ArrowIron", "an arrow with a forged iron broadhead" },
+        { "Icon_Stone", "two rounded grey river stones, one smooth, one rougher" },
+        { "Icon_StoneFlake", "a sharp grey stone flake knapped from a pebble, thin translucent cutting edge" },
+        { "Icon_ArrowFlake", "an arrow with a rough grey stone-flake point lashed with plant fibre" },
         { "Icon_Campfire", "a small campfire of crossed logs in a ring of stones with a modest flame" },
         { "Icon_Bottle", "a small corked glass bottle" },
         { "Icon_Hammer", "a blacksmith hammer with a wooden handle" },
         { "Icon_Axe", "a wood axe with a worn wooden handle" },
-        { "Icon_Pickaxe", "an iron pickaxe" },
+        { "Icon_Pickaxe", "an iron pickaxe with a worn hardwood handle" },
         { "Icon_Basket", "a woven wicker basket" },
         { "Icon_Bucket", "a wooden bucket with iron hoops" },
         { "Icon_Plank", "a few rough wooden planks" },
@@ -64,12 +69,13 @@ public static class MissingIconsMenu
         { "Icon_Basket", new[] { "Assets/project/3D model Pack Baskets/Prefabs/light/Basket_01_light.prefab" } },
         { "Icon_Hammer", new[] { "Assets/Alstra Infinite/Tool Set - PolyPack/Prefabs/HammerV1.prefab", "Assets/Gardening_Tools_Pack_26_PBR_objects/Prefabs/Hammer_001.prefab" } },
         { "Icon_Axe", new[] { "Assets/LowPolyMedievalPropsLite/Prefabs/Axe_01.prefab", "Assets/Alstra Infinite/Tool Set - PolyPack/Prefabs/AxeV1.prefab" } },
-        { "Icon_Pickaxe", new[] { "Assets/Alstra Infinite/Tool Set - PolyPack/Prefabs/PickAxeV1.prefab" } },
+        { "Icon_Pickaxe", new[] { "Assets/RPG MEDIEVAL PROPS/UNIVERSAL RENDER PIPELINE/Prefabs/Pickaxe.prefab", "Assets/Alstra Infinite/Tool Set - PolyPack/Prefabs/PickAxeV1.prefab" } },
         { "Icon_Plank", new[] { "Assets/LowPolyMedievalPropsLite/Prefabs/WoodPlank_01.prefab" } },
         { "Icon_Bucket", new[] { "Assets/LowPolyMedievalPropsLite/Prefabs/Bucket_01.prefab" } },
         { "Icon_Bottle", new[] { "Assets/LowPolyMedievalPropsLite/Prefabs/Bottle_01.prefab" } },
         { "Icon_Infusion", new[] { "Assets/APOO_GLB_bottle/GLB_prefab/GLB_Bottle_Labeled_S_01.prefab" } },
         { "Icon_Campfire", new[] { "Assets/Prefabs/World/Campfire/Campfire.prefab" } },
+        { "Icon_Stone", new[] { "Assets/Prefabs/Props/Nature/RealStone_1.prefab" } },
     };
 
     // ───────────────────────── Report + IMAGE_REQUESTS.md ─────────────────────────
@@ -205,32 +211,30 @@ public static class MissingIconsMenu
     // ───────────────────────── Automatic 3D renders ─────────────────────────
 
     /// <summary>
-    /// Hard-disabled (2026-12-14): PreviewRenderUtility built from this menu callback crashed the editor
-    /// (FATAL « GetManagerFromContext: RenderSettings is NULL »). Do not enable before the bake is
-    /// rewritten (temporary additive scene, own camera, Camera.Render to a RenderTexture; BACKLOG).
+    /// Rewritten 2026-12-15 (BACKLOG): no PreviewRenderUtility (it crashed the editor, FATAL « GetManagerFromContext:
+    /// RenderSettings is NULL ») and no SubmitRenderRequest. A temporary additive scene holds the model far below the
+    /// world on a free layer, with its own camera and lights culled to that layer; Camera.Render draws into a
+    /// RenderTexture; the scene is closed before any PNG is imported. The open scenes are never modified.
+    /// Asks for a confirmation first: run it by hand (scene saved), never from an automation.
     /// </summary>
-    static readonly bool AutoBakeEnabled = false;
-
-    [MenuItem(MenuRoot + "Icônes de secours (rendu 3D)", true)]
-    static bool BakeAutoIconsValidate() => AutoBakeEnabled;
-
     [MenuItem(MenuRoot + "Icônes de secours (rendu 3D)", priority = 4)]
     public static void BakeAutoIcons()
     {
-        if (!AutoBakeEnabled)
-        {
-            Debug.LogWarning("[Icons] Rendu 3D des icônes de secours désactivé (crash de l'éditeur, voir BACKLOG).");
+        if (EditorApplication.isPlayingOrWillChangePlaymode) { Debug.LogWarning("[Icons] Pas en Play."); return; }
+        if (!EditorUtility.DisplayDialog("Icônes de secours (rendu 3D)",
+                "Rend les modèles 3D des icônes manquantes dans une scène temporaire (les scènes ouvertes ne sont pas modifiées).\n\n" +
+                "Sauvegardez la scène avant : l'ancien outil avait fait planter l'éditeur.", "Rendre", "Annuler"))
             return;
-        }
         Directory.CreateDirectory(AutoFolder);
         int skipped = 0, absent = 0;
-        // Render everything with ONE preview scene, and import only after it is cleaned up:
-        // creating a second PreviewRenderUtility after an import in the same call crashed the editor
-        // (« GetManagerFromContext: RenderSettings is NULL », 2026-12-14).
         var pngs = new Dictionary<string, byte[]>();
-        var preview = new PreviewRenderUtility();
+        int layer = FreeLayer();
+        Scene active = SceneManager.GetActiveScene();
+        Scene temp = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        SceneManager.SetActiveScene(active);   // the new scene must not become the active one
         try
         {
+            Rig rig = BuildRig(temp, layer);
             foreach (KeyValuePair<string, string[]> kv in Models)
             {
                 if (File.Exists($"{IconFolder}/{kv.Key}.png")) { skipped++; continue; }   // a drawn icon exists
@@ -238,13 +242,13 @@ public static class MissingIconsMenu
                 foreach (string path in kv.Value)
                     if ((prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path)) != null) break;
                 if (prefab == null) { absent++; continue; }
-                byte[] png = BakeOne(preview, prefab);
+                byte[] png = BakeOne(rig, temp, layer, prefab);
                 if (png != null) pngs[$"{AutoFolder}/{kv.Key}{ItemIconLibrary.AutoSuffix}.png"] = png;
             }
         }
         finally
         {
-            preview.Cleanup();
+            EditorSceneManager.CloseScene(temp, true);
         }
         foreach (KeyValuePair<string, byte[]> kv in pngs) WriteSprite(kv.Key, kv.Value);
         int baked = pngs.Count;
@@ -253,17 +257,64 @@ public static class MissingIconsMenu
         Debug.Log($"[Icons] {baked} rendu(s) 3D dans {AutoFolder} ; {skipped} déjà dessinée(s) ; {absent} sans modèle sur cette machine.");
     }
 
-    /// <summary>Renders <paramref name="prefab"/> to a transparent PNG (black / white backgrounds give the alpha), or null.</summary>
-    static byte[] BakeOne(PreviewRenderUtility preview, GameObject prefab)
+    /// <summary>Far below the world: nothing of the open scenes in the frame, whatever the layers.</summary>
+    static readonly Vector3 StudioOrigin = new Vector3(0f, -5000f, 0f);
+
+    class Rig { public Camera camera; }
+
+    /// <summary>An unnamed user layer (the renders see only it), else the last one.</summary>
+    static int FreeLayer()
     {
-        GameObject go = preview.InstantiatePrefabInScene(prefab);
+        for (int i = 31; i >= 8; i--)
+            if (string.IsNullOrEmpty(LayerMask.LayerToName(i))) return i;
+        return 31;
+    }
+
+    static Rig BuildRig(Scene scene, int layer)
+    {
+        var camGo = new GameObject("IconCamera");
+        SceneManager.MoveGameObjectToScene(camGo, scene);
+        camGo.layer = layer;
+        var cam = camGo.AddComponent<Camera>();
+        cam.enabled = false;
+        cam.cullingMask = 1 << layer;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.fieldOfView = 25f;
+        cam.allowHDR = false;
+        cam.allowMSAA = false;
+        AddLight(scene, layer, "Key", 1.25f, Quaternion.Euler(40f, -40f, 0f));
+        AddLight(scene, layer, "Fill", 0.6f, Quaternion.Euler(-20f, 140f, 0f));
+        return new Rig { camera = cam };
+    }
+
+    static void AddLight(Scene scene, int layer, string name, float intensity, Quaternion rotation)
+    {
+        var go = new GameObject("Icon" + name + "Light");
+        SceneManager.MoveGameObjectToScene(go, scene);
+        go.layer = layer;
+        go.transform.SetPositionAndRotation(StudioOrigin, rotation);
+        var light = go.AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.intensity = intensity;
+        light.color = Color.white;
+        light.shadows = LightShadows.None;
+        light.cullingMask = 1 << layer;
+    }
+
+    /// <summary>Renders <paramref name="prefab"/> to a transparent PNG (black / white backgrounds give the alpha), or null.</summary>
+    static byte[] BakeOne(Rig rig, Scene scene, int layer, GameObject prefab)
+    {
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
         try
         {
+            go.transform.position = StudioOrigin;
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+            foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true)) ps.gameObject.SetActive(false);
+            foreach (Light l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;
             Bounds b = RendererBounds(go);
             if (b.size == Vector3.zero) return null;
 
-            Camera cam = preview.camera;
-            cam.fieldOfView = 25f;
+            Camera cam = rig.camera;
             Vector3 dir = Quaternion.Euler(28f, -35f, 0f) * Vector3.back;
             float radius = b.extents.magnitude;
             float distance = radius / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.08f;
@@ -271,17 +322,10 @@ public static class MissingIconsMenu
             cam.transform.LookAt(b.center);
             cam.nearClipPlane = Mathf.Max(0.01f, distance - radius * 2f);
             cam.farClipPlane = distance + radius * 2f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-
-            preview.lights[0].intensity = 1.25f;
-            preview.lights[0].transform.rotation = Quaternion.Euler(40f, -40f, 0f);
-            preview.lights[1].intensity = 0.6f;
-            preview.lights[1].transform.rotation = Quaternion.Euler(-20f, 140f, 0f);
-            preview.ambientColor = new Color(0.35f, 0.35f, 0.35f);
 
             int size = AutoSize * SuperSample;
-            Color[] onBlack = RenderOn(preview, Color.black, size);
-            Color[] onWhite = RenderOn(preview, Color.white, size);
+            Color[] onBlack = RenderOn(cam, Color.black, size);
+            Color[] onWhite = RenderOn(cam, Color.white, size);
             Texture2D icon = Compose(onBlack, onWhite, size);
             byte[] png = icon.EncodeToPNG();
             UnityEngine.Object.DestroyImmediate(icon);
@@ -309,15 +353,15 @@ public static class MissingIconsMenu
         }
     }
 
-    static Color[] RenderOn(PreviewRenderUtility preview, Color background, int size)
+    static Color[] RenderOn(Camera cam, Color background, int size)
     {
         var rt = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
         RenderTexture previous = RenderTexture.active;
         try
         {
-            preview.camera.backgroundColor = background;
-            preview.camera.targetTexture = rt;
-            preview.Render(true, false);
+            cam.backgroundColor = background;
+            cam.targetTexture = rt;
+            cam.Render();
             RenderTexture.active = rt;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.ReadPixels(new Rect(0, 0, size, size), 0, 0, false);
@@ -328,7 +372,7 @@ public static class MissingIconsMenu
         }
         finally
         {
-            preview.camera.targetTexture = null;
+            cam.targetTexture = null;
             RenderTexture.active = previous;
             RenderTexture.ReleaseTemporary(rt);
         }

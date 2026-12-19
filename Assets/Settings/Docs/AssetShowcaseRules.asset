@@ -32,6 +32,10 @@ MonoBehaviour:
   - "Qu\xEAte et gameplay"
   - Hors ton (sci-fi, cartoon)
   rules:
+  - pattern: Assets/Prefabs/Props/Gather/
+    theme: "Qu\xEAte et gameplay"
+  - pattern: LowFence
+    theme: "Cl\xF4tures, chemins et bois d'\u0153uvre"
   - pattern: Assets/AssetsStore/Sci-Fi Styled Modular Pack/
     theme: Hors ton (sci-fi, cartoon)
   - pattern: Assets/AssetsStore/Megapoly.Art/

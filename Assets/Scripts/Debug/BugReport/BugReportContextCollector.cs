@@ -58,6 +58,7 @@ public static class BugReportContextCollector
         sb.AppendLine($"- Panneau UI actif : {activePanel}");
         sb.AppendLine($"- Horloge du jeu : {(GameClock.Instance != null ? GameClock.Instance.FormatNow() : "(pas de GameClock)")}");
         sb.AppendLine($"- Time.timeScale : {Time.timeScale.ToString("0.##", Inv)}");
+        sb.AppendLine($"- Pauses demandées : {GamePause.Describe()}");
         sb.AppendLine($"- Unity : {Application.unityVersion} ({(Application.isEditor ? "éditeur" : "build " + Application.platform)})");
         sb.AppendLine($"- Commit git : {GitCommit()}");
         sb.AppendLine();
@@ -102,6 +103,13 @@ public static class BugReportContextCollector
         sb.AppendLine("## Sous le centre de l'écran");
         if (cam != null) AppendCenterHits(sb, cam, player);
         else sb.AppendLine("- (pas de caméra)");
+        sb.AppendLine();
+
+        // --- Rendering under the centre (RenderProbe: material / shader, terrain layers, lighting) ---
+        sb.AppendLine("## Rendu (sonde)");
+        try { sb.Append(RenderProbe.Describe(cam)); }
+        catch (Exception e) { sb.AppendLine($"- (sonde en échec : {e.Message})"); }
+        sb.AppendLine("- Isoler un défaut visuel : console `sonde` (une capture par système coupé, dans bugs/SONDE-*).");
         sb.AppendLine();
 
         // --- Nearby renderers ---
@@ -363,10 +371,7 @@ public static class BugReportContextCollector
 
     static Transform FindPlayer()
     {
-        var pc = UnityEngine.Object.FindFirstObjectByType<PlayerControllerCC>();
-        if (pc != null) return pc.transform;
-        GameObject tagged = GameObject.FindGameObjectWithTag("Player");
-        return tagged != null ? tagged.transform : null;
+        return PlayerRegistry.LocalTransform;
     }
 
     static bool FirstHitIgnoring(Ray ray, float maxDistance, Transform ignoreRoot, QueryTriggerInteraction triggers, out RaycastHit result)

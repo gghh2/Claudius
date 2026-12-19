@@ -13,7 +13,8 @@
 - Cap (ADR 0001) : survie, chasse, temps qui passe, réaliste. PNJ systémiques (ADR 0002). NavMesh du monde (ADR 0006).
 - **Multijoueur coop (ADR 0003) : lancé.** Paquets NGO 2.14.0, Multiplayer Services 2.5.1, Multiplayer Play Mode
   2.0.2 installés ; projet lié à Unity Cloud, Lobby + Relay + Authentication activés.
-- Commits : 9 commits par thème jusqu'à 366e58f (14–15 déc.), **non poussés**. Tout ce qui suit est **non commité**.
+- Commits : 12 commits par thème le 19 déc. (62e1ac4 → 7d69e30), **non poussés**. Hors dépôt : terrain, NavMesh cuit,
+  GanzSe Claudius (96 Mo), _TerrainAutoUpgrade, pack GabrielAguiar. Build 0.1.0 zippé : E:\Claudius_Releases.
 - Disque **F: presque plein** (~3,7 Go libres le 18 déc.) : surveiller avant une cuisson du NavMesh du monde entier.
 
 ## Posé, à tester par l'utilisateur (16–18 déc.)

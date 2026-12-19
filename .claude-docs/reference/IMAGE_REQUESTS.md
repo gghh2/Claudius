@@ -231,6 +231,28 @@ Deux planches générées : A (« objets artisanaux ») et B (« inventaire fant
 | M58 ✅ | `Icon_TrouvailleArcheologiqueAntique.png` | A |  |
 | M59 ✅ | `Icon_TrouvaillesArcheologiques.png` | A |  |
 
+### Planche v6 : pierres et éclats (2026-12-15, lot « ressources »)
+
+Même style que les planches v1 à v5. En attendant, le jeu affiche `Icon_FlintStone` (pierre, éclat) et `Icon_Arrow` (flèche à éclat). Les lianes donnent de la `fibre_vegetale`, qui a déjà son icône (I37).
+
+| # | Icône | Fichier | Usage |
+|---|---|---|---|
+| I64 | Pierre (deux galets de rivière gris, arrondis, l'un lisse, l'autre plus rugueux) | `Icon_Stone.png` | matière `pierre` |
+| I65 | Éclat de pierre (éclat gris tranchant détaché d'un galet, fil mince presque translucide ; distinct du silex brun) | `Icon_StoneFlake.png` | matière `eclat_de_pierre` |
+| I66 | Flèche à éclat (flèche de bois, pointe grossière en éclat de pierre grise ligaturée de fibre ; distincte d'`Icon_Arrow`) | `Icon_ArrowFlake.png` | munition `fleche_eclat` |
+| I67 | Pioche (fer de pioche forgé, pointe et panne, emmanché sur un manche de bois dur usé) | `Icon_Pickaxe.png` | équipement `pioche` (en attendant : `Icon_Shovel`) |
+| I68 | Carte du pays (carte de papier pliée, usée, tracés de sentiers et de rivières à l’encre, coins écornés) | `Icon_CountryMap.png` | équipement `carte_du_pays` |
+
+Prompt ChatGPT (une planche 1×3, fond transparent) :
+```
+Game item icons, same painterly realistic style as previous sheets, transparent background, clean alpha edges
+(no colored fringe), one row of 3: 1 two rounded grey river stones, one smooth, one rougher,
+2 a sharp grey stone flake knapped from a pebble, with a thin almost translucent cutting edge (grey, not brown flint),
+3 a wooden arrow with a rough grey stone-flake point lashed on with plant fibre, simple fletching.
+(I67, separate or as a 4th cell) an iron pickaxe, forged pointed head, worn hardwood handle.
+No sci-fi elements.
+```
+
 ### Sang à l'écran (2026-12-15, pour `BloodScreenOverlay`)
 
 Remplace les taches procédurales si livré. Découper en PNG carrés (512 px conseillé), **amas collé au coin bas-gauche**

@@ -19,7 +19,6 @@
 | M3D-2 | Arc « Wooden archery recurve bow - Low Poly » | Harry McNeill, CC-BY | 2026-12-15 |
 | M3D-3 | Flèche « Arrow » | Teslov, CC-BY | 2026-12-15 |
 | M3D-13 | Hotte « Creel Basket » | CC0 | 2026-12-15 |
-| M3D-4 | Moyenne | Fusil réaliste ancien (mousquet, fusil à silex ou à verrou) | Arme du joueur | Rien en main (le fusil ithappy est cartoon) | `flintlock rifle`, `old hunting rifle`, `musket` |
 | M3D-5 | Moyenne | Foëne (harpon à 3 dents, manche bois) | Pêche à la foëne | Primitives (ou la lance) | `fishing spear`, `trident spear`, `harpoon wooden` |
 | M3D-6 | Moyenne | Canne à pêche **sous licence CC-BY ou CC0** | Remplacer la canne actuelle (CC-BY-NC) avant toute sortie payante | Canne « Sea Land » (NC) | `fishing rod`, `bamboo fishing rod` |
 | M3D-7 | Moyenne | Poissons (2 à 5 espèces, petits, réalistes) | Poisson tenu, étal du marché, poissons séchés au séchoir | Icônes seulement | `fish low poly realistic`, `trout`, `carp` |
@@ -28,6 +27,10 @@
 | M3D-10 | Basse | Gourde (cuir ou calebasse) | Tenue en main quand on boit | Rien | `leather canteen`, `gourd flask`, `water skin` |
 | M3D-11 | Basse | Torche en bois (flamme gérée par le jeu) | Torche du joueur et des PNJ | À vérifier | `wooden torch` |
 | M3D-12 | Basse | Mobilier d'atelier : enclume, soufflet, établi d'herboriste, pots à herbes, lit de guérisseur | Intérieurs de la forge, de l'herboristerie, de la maison du guérisseur | Vides ou génériques | `anvil`, `blacksmith bellows`, `herbalist table`, `apothecary jars` |
+| M3D-14 | Moyenne | Souche fraîche coupée à la hache (entaille en biseau, éclats, sans mousse) | Souche d'un arbre abattu (bûcheronnage) | Construite en code | `tree stump axe cut`, `fresh tree stump` |
+| M3D-15 | Moyenne | Bille de bois écorcée, 1,2 m, deux bouts coupés à la hache | Billes débitées, portées à l'épaule | Construite en code | `wooden log`, `firewood log low poly`, `timber log` |
+| M3D-16 | Moyenne | Flèche à pointe de silex (hampe de bois, empennage de plumes, pointe taillée ligaturée de fibre) | Flèche du joueur et des chasseurs PNJ : encochée, en vol, plantée, au sol | Flèche « Arrow » (Teslov, M3D-3) à pointe métal | `flint arrow`, `stone tipped arrow`, `primitive arrow` |
+| M3D-17 | Moyenne | Carquois de cuir porté au dos (bandoulière, flèches qui dépassent) | Au dos du joueur et des chasseurs PNJ qui ont un arc (nouveau slot `BackItem.Quiver`) | Rien | `leather quiver`, `back quiver`, `medieval quiver arrows` |
 
 ## Reçus
 

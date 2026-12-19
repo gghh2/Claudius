@@ -374,7 +374,7 @@ public class ShopStock                       // par boutique : quantités, réas
 
 **Ramassage (C1).** Des points de collecte en **données** (`GatherNodeSet`, `Resources/World/GatherNodes`),
 posés à côté des props existants (décor des sentiers, vignettes, hameaux, un peu d'arbres du terrain)
-par `Tools/Claudius/World/Gather Nodes` (règles : `Assets/Settings/Paths/GatherNodeRules.asset`),
+par `Tools/Claudius/World/Monde/Points de cueillette` (règles : `Assets/Settings/Paths/GatherNodeRules.asset`),
 plus denses près des hameaux. En jeu, `GatherNodes` : maintenir E 2,5 s à genoux (`HuntInteraction`,
 action `Gather`), rendement aléatoire, repousse en temps de jeu continu, points vidés sauvés par id stable.
 
@@ -389,7 +389,8 @@ action `Gather`), rendement aléatoire, repousse en temps de jeu continu, points
 Fabriqués : `fagots_de_bois` (5 cr, +2 bois), `cuir` (14 cr, +2 peaux).
 
 **Fabrication (C2).** `CraftingCatalog` (recettes), `CraftService` (API du panneau « Fabrication »,
-agent UI), `CraftStations`. Toutes les recettes sont connues dès le départ. Les entrées sont prises
+agent UI), `CraftStations`. Les recettes « main » sont connues dès le départ ; les recettes de poste
+s'apprennent auprès de l'artisan (voir « Apprentissage » ci-dessous). Les entrées sont prises
 d'un coup à la fin du travail chronométré (tout ou rien), jamais un objet de quête. S'éloigner
 de 2,5 m, être blessé ou mourir annule sans rien prendre.
 
@@ -413,10 +414,52 @@ de 2,5 m, être blessé ou mourir annule sans rien prendre.
   cuit pas (« pas de bois : apportez un fagot », « couvert par les villageois », « rien à griller ») ;
   un fagot ranime un feu de hameau (+2 bois dans la réserve) ou le feu du joueur (+4 h).
 - Nourriture des boutiques IA (« viande sèche ») : mangeable comme ration générique (satiété 25).
-- Dialogue : forgeron, tanneur, guérisseur savent ce qui se fabrique chez eux (`CraftingCatalog.ArtisanLine`).
+- Dialogue : forgeron, tanneur, guérisseur, pêcheur, chasseur savent ce qui se fabrique chez eux (`CraftingCatalog.ArtisanLine`).
+- **Apprentissage des recettes** (BACKLOG 1044, décision utilisateur « option b », 2026-12-16 ; lot `recettes`) :
+  - recettes « main » connues d'office ; recettes de **poste** (feu, séchoir, forge, `CraftingCatalog.NeedsLearning`)
+    apprises auprès de l'artisan dont le métier les fait (`CraftRecipe.artisans`) : forgeron / rétameur (forge),
+    tanneur (séchoir), guérisseur ou herboriste (cataplasme, infusion), pêcheur (poisson séché), chasseur (viande séchée) ;
+  - en dialogue : le bloc « ce que vous pouvez vraiment faire » (`NPCActionPrompt`) liste ce que l'artisan peut
+    apprendre au voyageur et à quel prix ; l'analyse des actions (`NPCDialogueActions`, ligne `ENSEIGNER`) exécute
+    l'apprentissage quand la réplique l'enseigne vraiment (mots d'enseignement non niés + nom de la recette) ;
+  - prix : feu 4, séchoir 6, forge 10 crédits (`CraftingCatalog.TeachCost`) × le facteur d'atelier de la
+    réputation (`ReputationSources.CraftFeeFactor`) ; gratuit pour « un des nôtres » ; un artisan méfiant
+    (Wary) n'enseigne pas ; sans les crédits, rien n'est appris (note au PNJ) ;
+  - état **du personnage** (ADR 0003) : composant `PlayerRecipes` sur le GameObject du joueur, requête unique
+    `TryLearnFrom` (vérifie puis applique), sauvé côté joueur (`SaveData.knownRecipesData`) ; une sauvegarde
+    antérieure (champ absent) connaît toutes les recettes de poste ; une nouvelle partie n'en connaît aucune ;
+  - panneau : une recette inconnue est grisée, marquée « à apprendre », avec « À apprendre auprès de : <métier> ».
+    La console `craft <id>` (poste ignoré) ne demande pas la recette ; `craft learn <id|all>` l'apprend.
 - Herbes lumineuses (BUG-20261215-093800) : de 19 h à 6 h seulement ; le jour, visuel caché, ni invite ni cueillette (`MaterialCatalog.InSeason`).
-- Console : `craft list | stations | gather | feux | <id>`.
-- Plus tard (BACKLOG) : apprentissage des recettes auprès des PNJ, carburant de torche, pièges, cuir et armure.
+- Console : `craft list | stations | gather | feux | learn <id|all> | <id>`.
+- Plus tard (BACKLOG) : carburant de torche, pièges, cuir et armure.
+
+### 1.13 Inventaire : poids et capacité (F7 230645, décision « option A », 2026-12-15)
+
+- Poids par objet (kg) : une seule table, `InventoryWeight` (Assets/Scripts/Inventory). Les familles sont lues
+  depuis les catalogues : viande crue 0,5 / grillée 0,4 par portion ; poisson = kg de l'espèce (grillé ×0,8).
+  Les objets générés par l'IA prennent le poids de leur catégorie ShopGoods (équipement 1,5 ; munitions 0,05 ;
+  eau 1 ; service 0 ; le reste 0,5). Une note pèse 0,02 ; un objet de quête inconnu 0,5.
+  Repères : branche 0,5 ; pierre 0,8 ; silex 0,3 ; fibre 0,05 ; fagot 3 ; peau de lapin 0,3 ; peau d'ours 6 ;
+  flèche 0,05 ; lance 1,5 ; arc 1 ; fusil 4 ; pioche 2,5 ; tente 4 ; gourde 0,4 vide, 1,2 pleine.
+  Les crédits ne pèsent rien. L'équipement possédé compte.
+- Capacité : sac 20 kg ; avec la hotte, 45 kg.
+- Paliers :
+  - au-delà de 100 %, surchargé : marche −25 %, pas de sprint, récupération d'endurance −50 % ; les besoins
+    baissent comme à l'effort tant qu'on marche ;
+  - au-delà de 130 % : on ne cueille plus rien et on n'achète plus rien (« Trop lourd ») ; ce qu'on reçoit
+    (don d'un PNJ, dépeçage, fabrication, récompense) est posé au sol devant le joueur, jamais perdu.
+    Les objets de quête entrent toujours.
+- UI :
+  - inventaire : « x kg / 20 kg » et une barre (pleine = 130 %), le poids de la pile dans la fiche, le poids
+    unitaire dans les caractéristiques (infobulle, boutique) ;
+  - HUD : carte « Surchargé » / « Trop lourd » au-dessus des jauges ;
+  - boutique : « Sac : n % », achat bloqué au-delà de 130 %.
+- Poser au sol : bouton de la fiche, qui pose toute la pile, sauf les objets de mission et l'équipement.
+  On reprend l'objet en marchant dessus, après s'en être éloigné une fois. Ce qui est au sol est sauvegardé côté monde.
+  Un objet ordinaire disparaît après 7 jours de jeu au sol ; un objet de quête, jamais.
+- Sauvegarde : le poids lui-même n'est pas sauvegardé, il se calcule à partir de l'inventaire et de l'équipement
+  du joueur. Seuls les objets posés au sol le sont (`GroundItemsSaveData`, côté monde).
 
 ## 2. Équilibrage (heures de jeu ; 1 h de jeu = 1 min réelle)
 

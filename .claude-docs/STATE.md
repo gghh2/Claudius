@@ -4,53 +4,48 @@
 > < 60 lignes. Le récit va dans `journal/`, le livré dans `FEATURES.md`, les tâches
 > dans `BACKLOG.md`.
 
-**Dernière mise à jour :** 2026-12-15 (soir)
+**Dernière mise à jour :** 2026-12-18 (après-midi)
 
 ## Statut
 
-- Compile sous **Unity 6.3 LTS (6000.3.8f1)**, console à 0 erreur. Input Manager legacy.
-  ⚠️ L'actualisation automatique d'Unity est **désactivée** dans cet éditeur : après un `.cs`
-  posé, `AssetDatabase.Refresh` (ou Ctrl+R) à la main.
-- Cap (ADR 0001) : survie, chasse, temps qui passe, réaliste. PNJ systémiques (ADR 0002).
-- Dernier commit : a37800a (14 déc.), **non poussé**. **Tout le travail des 14 et 15 déc. est
-  posé mais NON COMMITÉ** : à commiter par thème après le test de l'utilisateur.
+- Compile sous **Unity 6.3 LTS (6000.3.8f1)**, console à 0 erreur. Input Manager legacy + manette Xbox (`GameInput`).
+  ⚠️ L'actualisation automatique d'Unity est **désactivée** : après un `.cs` posé, `AssetDatabase.Refresh` (Ctrl+R).
+- Cap (ADR 0001) : survie, chasse, temps qui passe, réaliste. PNJ systémiques (ADR 0002). NavMesh du monde (ADR 0006).
+- **Multijoueur coop (ADR 0003) : lancé.** Paquets NGO 2.14.0, Multiplayer Services 2.5.1, Multiplayer Play Mode
+  2.0.2 installés ; projet lié à Unity Cloud, Lobby + Relay + Authentication activés.
+- Commits : 9 commits par thème jusqu'à 366e58f (14–15 déc.), **non poussés**. Tout ce qui suit est **non commité**.
+- Disque **F: presque plein** (~3,7 Go libres le 18 déc.) : surveiller avant une cuisson du NavMesh du monde entier.
 
-## Posé le 15 déc., testé en Play par les agents, à tester par l'utilisateur
+## Posé, à tester par l'utilisateur (16–18 déc.)
 
-- **Specs réalisées** : réputation (R1–R5) ; menace M1–M4 + réglages (raid en direct,
-  riposte ≤ 1 bête, ours chassé au loin, rôde 20–40 s, chasseurs blessés exclus) ; **pêche**
-  (ligne, foëne, 5 espèces, stocks, pêcheurs PNJ, ponton du Gué, canne CC-BY-NC) ; **début
-  de partie guidé** (mentore Oriane, 8 étapes, seulement en nouvelle partie).
-- **Rétameur = forgeron** (les forgerons comptent aussi). `Overview.unity` supprimée.
-- **F7** : quête FETCH trop proche du donneur, observation volontaire (O maintenu, jumelles en
-  vue subjective), page de lecture « papier », sièges partout (joueur + PNJ), actions des PNJ
-  dans le dialogue (suivre, s'asseoir, donner sur stock réel). Tous dans « Corrigés (à valider) ».
-- **Retour de dégâts** : éclaboussures de sang dans les coins (taches séchées pour faim/soif).
-- **Pêcheur du ponton** : nouveau venu (Zoltan Okafor dans save_2) ; accès PNJ par la rampe,
-  ponton déplacé de 8 m (Game.unity sauvé 17:02, copie dans `Library/ClaudiusDev/SceneBackups/`).
-- **Objets dans le dos** + modèles lance (CC0), arc et flèche (CC-BY), hotte (CC0, cosmétique).
-- **Docs** : `reference/MODEL_REQUESTS.md` (menu Tools/Claudius/Docs) ; crédits dans
-  `ArtSource/IMPORTED_ASSETS_LICENCES.txt` ; sources Blender dans `ArtSource/`.
-- Aussi posés avant (14–15 déc.) : craft, icônes v2–v5, boutique, bulles PNJ, dinosaures
-  Made_Rex, édition des props, grange, menace M1–M2, palissades.
+- **NavMesh** : 22 blocs de hameaux cuits ; sentiers/lisières et monde entier à lancer (Tools/Claudius/World/Monde).
+- **Panneaux** à taille unique ; **manette** (commandes, menus, cadre de sélection, touches affichées selon l'appareil).
+- **PNJ** : bûcheron (arbre le plus proche, réservation lointaine libérée), métiers atteignables, pêche au bord de
+  l'eau, cueillette, outil rangé sur soi, points d'eau des rives replacés.
+- **Quêtes** : FETCH vers une zone inconnue → zone mentionnée ou la plus proche.
+- Plus ancien, aussi à tester : réputation, menace, pêche, début guidé, sièges, sang à l'écran, objets dans le dos.
+  Détail : BUGS.md « Corrigés (à valider) » et FEATURES.md.
+
+## En cours (agents, vague 1 du multi)
+
+- `mp_registry` : `PlayerRegistry` (Local / All / Nearest) remplace les recherches du joueur.
+- `mp_pause` : `GamePause` seul à écrire `Time.timeScale`.
+- `mp_save` : sauvegarde monde / personnages + indicateur « Multijoueur » dans Sauvegarder / Charger.
+- `mp_session` : session (Relay + Lobby, ou LAN), lobby dans le menu principal, avatars marionnettes (étape 1).
 
 ## Points d'attention
 
 - **Sécurité** : clé OpenAI compilée dans le build. Bloquant avant distribution.
-- **Crédits** : écran Crédits obligatoire (CC-BY) ; canne CC-BY-NC à remplacer avant une sortie
-  payante.
-- **Stabilité** : jamais de `SubmitRenderRequest` / `PreviewRenderUtility` via MCP ; jamais
-  écrire un `.cs` pendant un Play ; attendre la fin de compilation avant Play.
-- **Déplacements PNJ** : gué du sentier n°7 empierré (Game.unity sauvé 17:08), NavMesh d'un hameau à faire.
-- Terrain (~170 Mo) non commité (décision : pas maintenant). Démo RockFREE et
-  `_TerrainAutoUpgrade` supprimables ensemble si l'utilisateur veut.
+- **Crédits** : écran Crédits obligatoire (CC-BY) ; canne CC-BY-NC à remplacer avant une sortie payante.
+- **Stabilité** : jamais `SubmitRenderRequest` / `PreviewRenderUtility` via MCP ; jamais de `.cs` pendant un Play.
+- **MCP execute_code** : CodeDom cassé (ligne de commande trop longue) → `compiler: "roslyn"`
+  (`Editor/Tools/McpRoslynLoader.cs`).
+- Terrain (~170 Mo) et données NavMesh non commités (décision à prendre après mesure).
 
 ## Prochaines étapes
 
-1. L'utilisateur teste tout (liste ci-dessus), puis commits par thème (penser aux dossiers
-   non suivis : Scripts/Fishing, Scripts/Quest/GuidedStart, Scripts/AI/Actions, Models/Weapons,
-   Models/Props/Fishing, Prefabs/Props/Weapons, Resources/Player…).
-2. Restes notés au BACKLOG : dos (armes qui traversent la hotte), poule cube, texte de
-   boutique géant, mentore et boutique, PNJ qui promet des soins (7B).
-3. Assets à générer : sons S24–S43 + brachio, icônes I60–I63 + sang ; modèles MODEL_REQUESTS.
-4. Plus tard : but à long terme, météo et saisons, camp personnel, outil de palissade.
+1. L'utilisateur teste ce qui est posé, puis commits par thème (dossiers non suivis à penser).
+2. Poser la vague 1 du multi (fusion 3 voies), test à 2 joueurs (Multiplayer Play Mode), puis vague 2 :
+   composants joueur sans `static Instance`, commandes de monde, monde synchronisé (étapes 2–3 de l'étude).
+3. QUESTIONS.md : défauts appliqués à valider (manette, NavMesh, multi, outil_dos).
+4. Assets à générer : sons, icônes, modèles (listes dans `reference/`).

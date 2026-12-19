@@ -5,7 +5,7 @@ dessinées en masse : potagers, carrés de légumes, séchoirs à peaux, champig
 bâtons, pierres, fougères et saynètes des sentiers. On ne peut donc pas les cliquer dans la scène.
 L'outil **Éditer les props** les rend éditables le temps d'une retouche.
 
-Menu : **Tools > Claudius > World > Éditer les props (données)...**
+Menu : **Tools > Claudius > Éditeur de props...** (Ctrl+Maj+E), ou **Window > Claudius > Éditeur de props**, ou le bouton « Éditeur de props » en haut de la Scene view (overlay)
 
 ## Retoucher une zone
 
@@ -36,7 +36,7 @@ Tant qu'une zone est ouverte :
 ## Ce que la retouche devient quand on relance un placeur
 
 Une zone validée est **figée à la main**. Quand on relance **Dress Paths** ou
-**Hamlet dressing - Place**, le placeur régénère tout le reste, mais pas cette zone : ses props
+**Hameaux > Habillage - placer**, le placeur régénère tout le reste, mais pas cette zone : ses props
 générés y sont retirés, et ceux de la retouche sont remis tels quels.
 
 La liste **Zones figées à la main**, en bas de la fenêtre, montre toutes ces zones :
@@ -57,7 +57,7 @@ fichier `.asset` du jeu par une copie.
   position : un bâton déplacé à la main redevient ramassable, même s'il avait été ramassé dans une partie
   sauvegardée. Rien ne casse ; l'ancien état s'efface tout seul quand le bâton aurait repoussé.
 - **Points de collecte** (branches, fibres, silex, herbes, résine). Ils sont posés à côté des props.
-  Après une grosse retouche, relancer **Tools > Claudius > World > Gather Nodes > Place** pour les
+  Après une grosse retouche, relancer **Tools > Claudius > World > Monde > Points de cueillette > Placer (depuis les props)** pour les
   recaler. Les points qui n'ont pas bougé gardent leur état de partie.
 - **Corvées et postes de travail.** Les carrés de légumes, séchoirs et tas de bois sont retrouvés au
   lancement du jeu, où qu'ils soient. Les déplacer change où les PNJ travaillent.

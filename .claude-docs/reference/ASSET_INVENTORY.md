@@ -260,7 +260,7 @@ Dossiers et scènes trouvés en plus de la liste attendue :
   `Hand_Lantern` (lanterne à main des PNJ la nuit, 0,32 m, même famille que la murale ; pendue par
   `NPCToolProps.lantern`) et `Hamlet_LowFence2m` (clôture basse de 2 m, deux poteaux, deux lisses
   ligaturées ; pas encore posée dans le monde). `Grange_Barn` a maintenant un intérieur ouvert
-  (plancher, entraits), aménagé en salle commune par « Interior dressing - Place (barn hall) ».
+  (plancher, entraits), aménagé en salle commune par « Hameaux/Intérieurs - placer (grange) ».
 - `Assets/Models/Props/Rustic/Saddle/` : `LeatherSaddle.fbx` (selle de cuir, PBR, textures base /
   normal / métal-lissage). Modèle seul, pas encore de prefab ; source `ArtSource/Props/Rustic/Saddle/`.
 - `Assets/Prefabs/Props/Fishing/FishingRod` (2026-12-15) : canne à pêche en bois à moulinet, 2,3 m,

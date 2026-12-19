@@ -128,6 +128,42 @@ Si le MCP est down (Unity fermé, bridge revoqué) : tomber sur le workflow lega
 - **Commits** : préfixe en majuscules — `FIX`, `FEATURE_OK`, `CLEANUP`, `UPDATE`,
   `UPGRADED`. Message descriptif.
 
+## Règles « prêt pour le multi » (ADR 0003)
+
+Le multijoueur **coop** (un seul monde partagé, hôte autoritaire, 2 à 4 joueurs) est un objectif.
+Il n'est pas encore implémenté. Étude : `.claude-docs/reference/ETUDE_MULTIJOUEUR.md`. Le code
+**nouveau ou retouché** suit ces règles. On ne réécrit pas l'existant d'un coup : c'est
+l'étape 0 de l'étude.
+
+- **Pas de nouveau « le joueur » global** : pas de nouveau `FindFirstObjectByType<PlayerControllerCC>()`,
+  ni de `GameObject.FindWithTag("Player")` dans du code nouveau. On reçoit le joueur en
+  paramètre (celui qui agit, celui qui parle) ou on passe par `PlayerRegistry` : `Local` pour ce qui est
+  propre à cette machine (HUD, caméra, input), `Nearest(pos)` / `GetWithin` pour les systèmes du monde. Un système du monde (faune, PNJ, menaces) raisonne sur
+  « les joueurs proches », pas sur « le joueur ».
+- **Pas de nouvelle écriture de `Time.timeScale`** : en multi, la pause n'existe pas. Un nouveau
+  panel ne fige pas le monde. S'il doit vraiment le faire en solo, il passe par
+  `GamePause.Request(this, raison)` / `Release(this)` (seul écrivain de `Time.timeScale`, `IsPaused` pour lire),
+  jamais par une écriture directe. Le temps du monde vient de `GameClock`.
+- **Pas d'état du joueur en singleton** : aucun `static Instance` pour un composant propre au joueur (vitals,
+  inventaire, équipement, bourse, arme…) ; il vit sur le GameObject du joueur. Accès : le joueur qui agit
+  (`PlayerIdentity.VitalsOf(who)`, `InventoryOf`, `EquipmentOf`, `WalletOf`, `WeaponOf`) ; pour le HUD / l'UI /
+  l'input de cette machine seulement, `PlayerRegistry.LocalVitals` / `LocalInventory` / `LocalEquipment` /
+  `LocalWallet` / `LocalWeapon`. Pas de nouvelle façade statique (`X.IsSomething` sur une instance privée).
+- **Toute modification du monde passe par une méthode « requête » unique** `TryXxx(PlayerIdentity who, ...)`
+  qui valide puis applique pour le joueur qui agit (modèles : `HamletStores.Add / TryTake`, `ShopRequests`,
+  `CraftService.TryCraft` ; liste dans `World/Requests/RequestFeedback.cs`). Elle n'affiche pas de toast elle-même :
+  retour par `RequestFeedback.Success/Info/Warning(who, ...)`. L'UI appelle avec `PlayerRegistry.LocalIdentity`, un
+  composant du joueur avec `PlayerIdentity.Of(this)`. Demain l'hôte appelle la même méthode pour un client.
+- **Sauvegarde** : un nouvel état se range explicitement côté **monde** (partagé) ou côté
+  **personnage** (par joueur), jamais « un peu des deux ».
+  Concrètement (format 2, `SaveFileFormat.cs`) : un champ ajouté à `SaveData` doit aussi aller dans
+  `WorldSaveData` **ou** `CharacterSaveData`, avec une ligne dans les deux méthodes de copie ; sinon il est perdu.
+  Contrôle : `Tools/Claudius/Save/Vérifier le format des sauvegardes (lecture seule)`.
+- **IA** : seul l'hôte appelle `IAIProvider`. Ne pas supposer un seul interlocuteur dans le
+  contexte du prompt.
+- Moteur réseau visé : Netcode for GameObjects 2.x + Relay/Lobby. **Rester sur Unity 6.3 LTS**
+  tant que ce choix tient (NGO 3.0 exige Unity 6.7).
+
 ## Règles permanentes / pièges
 
 - **API Unity 6** : utiliser `FindFirstObjectByType` /

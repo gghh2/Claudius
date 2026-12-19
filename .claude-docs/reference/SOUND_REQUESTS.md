@@ -84,3 +84,36 @@ Pour poser les vrais sons, assigner les clips sur le `CreatureVoice` du prefab e
 | S41 | haute | Ankylosaure : balayage de la queue | `heavy club swinging through air, slow powerful whoosh, armor plates rattling, dry` | Dinosaurs |
 | S42 | haute | Ankylosaure : impact de la massue | `heavy bone club hitting a body, deep crunching thud, dry, no reverb` | Dinosaurs |
 | S43 | moyenne | Ankylosaure : mort | `large armored animal dying, low groan, heavy armored body thudding down, plates clacking, dry` | Dinosaurs |
+
+### Brachiosaure et ptérosaures (2026-12-16)
+Provisoire : brachio = grognements du T-Rex (idle) à ×0,5 (menu Brachiosaurus - Provisional Voice) ; ptérosaures muets
+(listes callClips / flapClips / takeoffClips / splashClips de Settings/Fauna/Resources/Flyers/Pterosaurs.asset).
+| S44 | haute | Brachiosaure : appel grave (2 à 3 variantes) | `enormous long-necked herbivore call, very deep resonant low hum and rumble, like a whale moan through a huge chest, slow, dry` | Dinosaurs/Brachiosaurus |
+| S45 | moyenne | Brachiosaure : souffle et grondement de repos | `giant animal slow heavy exhale, deep stomach rumble, calm, dry` | Dinosaurs/Brachiosaurus |
+| S46 | moyenne | Brachiosaure : alerte de la harde | `huge herbivore alarm, deep two-tone honk carried far, low and booming, dry` | Dinosaurs/Brachiosaurus |
+| S47 | basse | Brachiosaure : arrachage de feuillage | `large animal tearing leaves from high branches, branches creaking and snapping, chewing, dry` | Dinosaurs/Brachiosaurus |
+| S48 | moyenne | Ptérosaure : cri (2 à 3 variantes) | `large flying reptile call, harsh croaking screech like a heron mixed with a crow, distant, dry` | Fauna/Flyers |
+| S49 | moyenne | Ptérosaure : battement d'ailes | `huge leathery wings flapping, slow heavy whoosh, skin membrane snapping, dry` | Fauna/Flyers |
+| S50 | basse | Ptérosaure : piqué et plongeon | `large bird diving into water, wind whistle then sharp splash, dry` | Fauna/Flyers |
+
+### Végétation (2026-12-16)
+| S51 | moyenne | Bruissement de feuillage (3-4 variantes, 0,4-0,8 s) | `brushing through dense ferns and large leaves, soft leafy swish, footsteps not included, dry, no reverb` | Resources/Audio/FoliageRustle |
+
+### Météo (2026-12-16, pour `specs/SPEC_meteo.md`)
+Provisoire : vent fort et tonnerre lointain repris de DyingStar (`Assets/Sounds/Weather/`) ; pluie et tonnerre proche muets.
+| S52 | haute | Pluie fine sur feuillage tropical (boucle 30 s) | `light tropical rain on broad jungle leaves, steady soft patter, seamless loop, no thunder, dry` | Sounds/Weather |
+| S53 | haute | Averse tropicale violente (boucle) | `heavy tropical downpour on jungle canopy, dense roaring rain, seamless loop, no thunder` | Sounds/Weather |
+| S54 | haute | Pluie sur toit de chaume ou de bois, vue de l'intérieur (boucle) | `rain on a thatched and wooden roof heard from inside a hut, muffled drumming, drips, seamless loop` | Sounds/Weather |
+| S55 | moyenne | Tonnerre proche (3 variantes) | `close thunder strike, sharp crack then long rolling rumble, outdoors, no rain` | Sounds/Weather |
+| S56 | basse | Vent modéré dans la canopée (boucle) | `moderate wind through tall jungle canopy, leaves rustling in gusts, seamless loop` | Sounds/Weather |
+| S57 | haute | Coups de hache dans un tronc (4 variantes `Lumber_Chop_01..04`) | `axe chopping into a living tree trunk, single solid wooden thunk, wood chips, dry, no reverb` | Sounds/Lumber |
+| S58 | haute | Charnière qui cède avant la chute (`Lumber_Crack`) | `tree trunk hinge cracking and creaking before falling, splintering wood fibres, dry` | Sounds/Lumber |
+| S59 | haute | Cime qui tombe à travers la canopée, 3 s (`Lumber_Fall`) | `large tree crown falling through jungle canopy, leaves and branches swishing and snapping, 3 s` | Sounds/Lumber |
+| S60 | haute | Impact du tronc au sol (`Lumber_Impact`) | `heavy tree trunk hitting the ground, deep thud, branches breaking, ground shake` | Sounds/Lumber |
+| S61 | moyenne | Bille posée sur le tas de bois (`Lumber_BilletDrop`) | `heavy wooden log dropped onto a woodpile, hollow knock` | Sounds/Lumber |
+| S62 | moyenne | Bille hissée sur l'épaule (`Lumber_BilletPick`) | `lifting a heavy log onto the shoulder, wood scrape, effort exhale` | Sounds/Lumber |
+| S63 | haute | Cri d'alerte d'homme la nuit (2-3 variantes, sans paroles) | `man yelling an urgent alarm in the night, short sharp shout, no words, outdoors, dry` | Resources/Sounds/HamletAlarm (`Shout_M_01`…) |
+| S64 | haute | Cri d'alerte de femme (2 variantes, sans paroles) | `woman yelling an urgent alarm in the night, short sharp shout, no words, outdoors, dry` | Resources/Sounds/HamletAlarm (`Shout_F_01`…) |
+| S65 | moyenne | Casserole frappée pour l'alarme | `banging a metal pot with a stick repeatedly to raise an alarm, urgent, outdoors, dry` | Resources/Sounds/HamletAlarm (`Pot_01`) |
+| S66 | moyenne | Réveil en sursaut (joueur) | `man waking up with a start, sharp gasp of breath, short, dry` | Resources/Sounds/Player (`WakeGasp_01`) |
+| S67 | moyenne | Grognement de douleur du joueur (chute, morsure ; 3 variantes) | `man grunting in pain after a hard fall, short, breathy, no words, dry` | Resources/Sounds/Player (`Pain_01`…) |

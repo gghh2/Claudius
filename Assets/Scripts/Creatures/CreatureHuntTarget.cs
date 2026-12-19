@@ -19,7 +19,7 @@ public class CreatureHuntTarget : HuntTarget
     public override int Priority => 1;
     public override bool IsPlayer => false;
     public override bool IsFood => true;
-    public override bool IsHuntable => Time.timeScale > 0f && life != null && life.IsBound && !life.IsDead;
+    public override bool IsHuntable => !GamePause.IsPaused && life != null && life.IsBound && !life.IsDead;
     public override Vector3 AimPoint => body != null ? body.bounds.center : transform.position + Vector3.up * 0.5f;
 
     public override float BodyRadius

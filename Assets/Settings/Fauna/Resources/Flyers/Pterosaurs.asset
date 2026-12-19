@@ -15,8 +15,8 @@ MonoBehaviour:
   spawnEnabled: 1
   speciesId: pterosaur
   renderMode: 1
-  mesh: {fileID: 8304519094801692815, guid: 6b7d3392595ab7f439f8f9f2e89fd602, type: 3}
-  material: {fileID: 2100000, guid: 81718afcad4dcad4b8cfaba32ed4cfb5, type: 2}
+  mesh: {fileID: 0}
+  material: {fileID: 0}
   prefab: {fileID: 8210902110714928383, guid: a6cec955bab1f2246b00d1fed0864b7a, type: 3}
   modelScale: 1
   modelEuler: {x: 0, y: 0, z: 0}

@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca88f1cae1ddde941bc69619d91e1038, type: 3}
+  m_Name: FaunaSignSet
+  m_EditorClassIdentifier: Assembly-CSharp::FaunaSignSet
+  bones:
+  - {fileID: 7498430419320932953, guid: cfff8d00a8552e6429568788a66dad9f, type: 3}
+  - {fileID: 4558615992782486089, guid: 2f7c5623c6a382e4493efe1f9f0859ff, type: 3}
+  - {fileID: 1459234966194820292, guid: 8260c844783e21948917f5574cd2ad72, type: 3}
+  - {fileID: 7469376174112826816, guid: 7f790c177bed7394ca46ba9be76309fd, type: 3}
+  - {fileID: 8681862602650101028, guid: 7d67753f79e985b448d02f8016369d94, type: 3}
+  nestSticks: {fileID: 8536985327289119341, guid: 73110696782fc9f47bb8e6e94911a6aa, type: 3}

@@ -48,6 +48,18 @@ public class CreatureLife : MonoBehaviour
     public EcosystemTerritory Territory { get; private set; }
     public CreatureBrain Brain { get; private set; }
 
+    /// <summary>
+    /// Copy of a host's animal on a network client (lot mp_faune, <see cref="NetCreatureSync"/>): bound for the reads
+    /// (species, size, alive), no life of its own (no metabolism, growth, damage); blows go to the host.
+    /// </summary>
+    public bool NetPuppet { get; set; }
+
+    /// <summary>Blows taken (counter replicated to the network clients: the Hit animation, lot mp_faune).</summary>
+    public byte NetHits { get; private set; }
+
+    /// <summary>Client copy: the host's animal died (lot mp_faune).</summary>
+    internal void NetSetDead() { IsDead = true; }
+
     /// <summary>Active phase (day for diurnal species, night for nocturnal ones).</summary>
     public bool IsActivePhase
     {
@@ -71,8 +83,35 @@ public class CreatureLife : MonoBehaviour
 
     public bool FleesFromPlayer => IsBound && Profile.fleesFromPlayer;
 
+    /// <summary>A hamlet beast (<see cref="DomesticAnimal"/>): outside the ecosystem, never a prey, tame.</summary>
+    public bool IsDomestic => IsBound && Profile.domestic;
+
     /// <summary>Adult of a species that stands its ground (EcosystemSpeciesProfile.defence); its young flee.</summary>
     public bool Defends => IsBound && !IsDead && Profile.defence != EcosystemDefence.None && !IsJuvenile;
+
+    /// <summary>Health below which a wounded animal stops fighting and runs home (1 = unhurt).</summary>
+    public const float BadlyHurtHealth = 0.35f;
+
+    /// <summary>Wounded enough to give up a fight (<see cref="CreatureBrain.OnAttacked"/>: it runs instead).</summary>
+    public bool IsBadlyHurt => IsBound && !IsDead && Record.health < BadlyHurtHealth;
+
+    /// <summary>Would a blow of <paramref name="amount"/> (bite units) kill it?</summary>
+    public bool WouldKill(float amount) => IsBound && !IsDead && Record.health - amount / EffectiveToughness <= 0f;
+
+    /// <summary>The blow (bite units) that leaves it at <paramref name="health"/>; 0 if it is already below.</summary>
+    public float DamageLeaving(float health) => IsBound ? Mathf.Max(0f, (Record.health - health) * EffectiveToughness) : 0f;
+
+    /// <summary>Living animals of its territory, itself included (the rule « never the last one » reads it).</summary>
+    public int LivingInTerritory
+    {
+        get
+        {
+            if (Territory == null) return IsDead ? 0 : 1;
+            int n = 0;
+            foreach (AnimalRecord a in Territory.members) if (a != null && !a.dead) n++;
+            return n;
+        }
+    }
 
     /// <summary>Size of this individual (stable: derived from its id), around 1.</summary>
     float IndividualSize
@@ -138,7 +177,7 @@ public class CreatureLife : MonoBehaviour
 
     void Update()
     {
-        if (!IsBound || IsDead) return;
+        if (!IsBound || IsDead || NetPuppet) return;
         float dtDays = EcosystemManager.DeltaDays;
         if (dtDays > 0f)
         {
@@ -209,7 +248,7 @@ public class CreatureLife : MonoBehaviour
 
     public bool CanEat(CreatureLife prey)
     {
-        if (prey == null || !prey.IsBound || prey.Profile.invulnerable) return false;
+        if (prey == null || !prey.IsBound || prey.Profile.invulnerable || prey.Profile.domestic) return false;
         EcosystemDietEntry e = Profile.DietEntry(prey.Species);
         if (e == null || e.weight <= 0f) return false;
         return e.adultsVulnerable || prey.IsJuvenile || prey.IsOld || prey.Record.health < 0.5f;
@@ -435,19 +474,30 @@ public class CreatureLife : MonoBehaviour
     /// <summary>An animal killed by a human blow (player or NPC hunter): the victim and the blow (HamletThreats).</summary>
     public static event System.Action<CreatureLife, DamageInfo> KilledByHuman;
 
+    /// <summary>An animal wounded by a human blow and still alive (the hamlet beasts: <see cref="DomesticAnimal"/>).</summary>
+    public static event System.Action<CreatureLife, DamageInfo> HurtByHuman;
+
     bool ApplyDamage(DamageInfo hit, CreatureLife killer)
     {
-        if (!IsBound || IsDead || hit.amount <= 0f) return false;
+        if (!IsBound || IsDead || hit.amount <= 0f || NetPuppet) return false;
         if (Profile.invulnerable || (hit.ByHuman && WeaponCatalog.IsHumanProof(Species))) return false;
 
         Record.health -= hit.amount / EffectiveToughness;
         if (Record.health <= 0f)
         {
-            if (hit.ByHuman) { Die(EcosystemDeathCause.Hunted, CreatureSpeciesId.Unknown, null, true); KilledByHuman?.Invoke(this, hit); }
+            if (hit.ByHuman)
+            {
+                // A pack mate killed under their eyes: the others turn on the killer (before the raid hears of it).
+                RallyPack(hit.attacker, hit.origin);
+                Die(EcosystemDeathCause.Hunted, CreatureSpeciesId.Unknown, null, true);
+                KilledByHuman?.Invoke(this, hit);
+            }
             else Die(EcosystemDeathCause.Predation, killer != null ? killer.Species : CreatureSpeciesId.Unknown, killer);
             return true;
         }
         if (animator != null && HasParam(HitParam)) animator.SetTrigger(HitParam);
+        NetHits++;
+        if (hit.ByHuman) HurtByHuman?.Invoke(this, hit);
         if (Brain != null)
         {
             if (hit.ByHuman) Brain.OnAttacked(hit.attacker, hit.origin);
@@ -483,7 +533,7 @@ public class CreatureLife : MonoBehaviour
         for (int i = 0; i < active.Count; i++)
         {
             CreatureLife mate = active[i];
-            if (mate == this || mate.IsDead || mate.Territory != Territory || mate.Brain == null || mate.IsJuvenile) continue;
+            if (mate == this || mate.IsDead || mate.Territory != Territory || mate.Brain == null || mate.IsJuvenile || mate.IsBadlyHurt) continue;
             if ((mate.transform.position - transform.position).sqrMagnitude > PackRallyRadius * PackRallyRadius) continue;
             mate.Brain.Retaliate(attacker, origin);
         }
@@ -515,10 +565,12 @@ public class CreatureLife : MonoBehaviour
             if (HasParam(EatParam)) animator.SetBool(EatParam, false);
             if (HasParam(DisplayParam)) animator.SetBool(DisplayParam, false);
             animator.SetTrigger(DeadParam);
+            StartCoroutine(SettleOnGround(DeathClipLength()));
         }
         else
         {
             StartCoroutine(FallOver());
+            StartCoroutine(SettleOnGround(FallOverSeconds));
         }
 
         var carcass = gameObject.AddComponent<Carcass>();
@@ -526,7 +578,8 @@ public class CreatureLife : MonoBehaviour
                      Profile.carcassDays, killerSpecies, killer != null && killer.Territory != null ? killer.Territory.id : -1);
         carcass.SetOrigin(Profile.meat, killedByHuman);
 
-        EcosystemManager.NotifyLiveDeath(this, cause, killerSpecies);
+        // A hamlet beast has no record in the ecosystem model.
+        if (!Profile.domestic) EcosystemManager.NotifyLiveDeath(this, cause, killerSpecies);
     }
 
     /// <summary>No death animation (dinosaurs): the body rolls on its side and the pose freezes.</summary>
@@ -534,7 +587,7 @@ public class CreatureLife : MonoBehaviour
     {
         Quaternion start = transform.rotation;
         Quaternion end = Quaternion.AngleAxis(Random.value < 0.5f ? 85f : -85f, transform.forward) * start;
-        float duration = 0.8f;
+        float duration = FallOverSeconds;
         for (float t = 0f; t < duration; t += Time.deltaTime)
         {
             float k = t / duration;
@@ -543,5 +596,140 @@ public class CreatureLife : MonoBehaviour
         }
         transform.rotation = end;
         if (animator != null) animator.speed = 0f;
+    }
+
+    // ===== Body on the ground after death =====
+
+    const float FallOverSeconds = 0.8f;
+    /// <summary>Death clip length when the controller has none named Die / Dead / Death.</summary>
+    const float DefaultDeathSeconds = 2.5f;
+    /// <summary>How deep the lowest point of the body ends in the ground (m): resting, not hovering.</summary>
+    const float SettleSink = 0.03f;
+    const float SettleBakeInterval = 0.1f;
+    /// <summary>At most this many vertices are tested per bake (every n-th one).</summary>
+    const int SettleSampleCount = 600;
+
+    /// <summary>Length of the death clip of the controller (Die, Dead or Death), else <see cref="DefaultDeathSeconds"/>.</summary>
+    float DeathClipLength()
+    {
+        if (animator == null || animator.runtimeAnimatorController == null) return DefaultDeathSeconds;
+        foreach (AnimationClip clip in animator.runtimeAnimatorController.animationClips)
+        {
+            if (clip == null) continue;
+            string n = clip.name;
+            if (n.IndexOf("Die", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Dead", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Death", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return clip.length;
+        }
+        return DefaultDeathSeconds;
+    }
+
+    /// <summary>
+    /// The death clips of the dinosaurs do not end on the ground: the raptor's body lies on its
+    /// side ~0.8 m above its feet's level (it « flies »), the T-rex's sinks below. While the clip
+    /// (or the fall) plays and a moment after, the root follows the lowest point of the skinned body
+    /// down (or up) onto the ground under it: terrain height of the tile under each tested vertex,
+    /// or the floor / rock below the lowest one.
+    /// </summary>
+    IEnumerator SettleOnGround(float animationSeconds)
+    {
+        SkinnedMeshRenderer[] skins = GetComponentsInChildren<SkinnedMeshRenderer>();
+        if (skins.Length == 0) yield break;
+        // Off screen the bones would not move (CullUpdateTransforms): the bake must see the pose.
+        AnimatorCullingMode culling = animator != null ? animator.cullingMode : AnimatorCullingMode.AlwaysAnimate;
+        if (animator != null) animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        var baked = new Mesh();
+        var vertices = new List<Vector3>();
+        Terrain[] terrains = Terrain.activeTerrains;
+        float end = Time.time + animationSeconds + 0.4f;
+        float nextBake = 0f;
+        float pending = 0f;   // vertical correction still to apply (m, + = lower the body)
+        bool measured = false;
+        while (this != null && Time.time < end + 2f)
+        {
+            bool lastLook = Time.time >= end;
+            if (Time.time >= nextBake)
+            {
+                nextBake = Time.time + SettleBakeInterval;
+                if (TryMeasureGap(skins, baked, vertices, terrains, out float gap))
+                {
+                    pending = gap + SettleSink;
+                    measured = true;
+                }
+                if (lastLook && measured && Mathf.Abs(pending) < 0.01f) break;
+            }
+            // Quick but not a jump: the body drops with the clip.
+            float step = Mathf.Max(1.5f, Mathf.Abs(pending) * 5f) * Time.deltaTime;
+            float move = Mathf.Clamp(pending, -step, step);
+            if (Mathf.Abs(move) > 0.0001f)
+            {
+                transform.position -= Vector3.up * move;
+                pending -= move;
+            }
+            yield return null;
+        }
+        Destroy(baked);
+        if (animator != null) animator.cullingMode = culling;
+    }
+
+    /// <summary>
+    /// Height of the lowest point of the body above the ground under it (m; negative: sunk in).
+    /// False if no vertex lies over the ground (no terrain, nothing below).
+    /// </summary>
+    bool TryMeasureGap(SkinnedMeshRenderer[] skins, Mesh baked, List<Vector3> vertices, Terrain[] terrains, out float gap)
+    {
+        gap = float.MaxValue;
+        Vector3 lowest = Vector3.zero;
+        float lowestGround = 0f;
+        foreach (SkinnedMeshRenderer skin in skins)
+        {
+            if (skin == null || !skin.enabled || skin.sharedMesh == null) continue;
+            // useScale: the baked vertices carry the renderer's scale, only its position and rotation remain.
+            skin.BakeMesh(baked, true);
+            baked.GetVertices(vertices);
+            Transform t = skin.transform;
+            int stride = Mathf.Max(1, vertices.Count / SettleSampleCount);
+            for (int i = 0; i < vertices.Count; i += stride)
+            {
+                Vector3 w = t.position + t.rotation * vertices[i];
+                if (!TryTerrainHeight(terrains, w, out float ground)) continue;
+                float g = w.y - ground;
+                if (g < gap) { gap = g; lowest = w; lowestGround = ground; }
+            }
+        }
+        if (gap == float.MaxValue) return false;
+
+        // A floor, a rock or a deck above the terrain under the lowest point.
+        float floor = lowestGround;
+        RaycastHit[] hits = Physics.RaycastAll(lowest + Vector3.up * 1.5f, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit hit in hits)
+        {
+            Collider c = hit.collider;
+            if (c == null || c is TerrainCollider || c is CharacterController || c.transform.IsChildOf(transform)) continue;
+            if (c.attachedRigidbody != null) continue;               // arrows, NPCs, loose props
+            if (c.GetComponentInParent<CreatureLife>() != null) continue;
+            if (c.bounds.size.x < 0.5f && c.bounds.size.z < 0.5f) continue;   // stakes, small debris
+            if (hit.point.y > floor && hit.point.y <= lowest.y + 1.5f) floor = hit.point.y;
+        }
+        gap = lowest.y - floor;
+        return true;
+    }
+
+    /// <summary>Terrain height under <paramref name="p"/>: the tile that contains it, not just the active one.</summary>
+    static bool TryTerrainHeight(Terrain[] terrains, Vector3 p, out float height)
+    {
+        height = 0f;
+        foreach (Terrain terrain in terrains)
+        {
+            if (terrain == null || terrain.terrainData == null) continue;
+            Vector3 o = terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            if (p.x < o.x || p.z < o.z || p.x > o.x + size.x || p.z > o.z + size.z) continue;
+            height = terrain.SampleHeight(p) + o.y;
+            return true;
+        }
+        return false;
     }
 }

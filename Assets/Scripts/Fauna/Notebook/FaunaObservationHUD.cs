@@ -61,7 +61,7 @@ public class FaunaObservationHUD : MonoBehaviour
         switch (tracker.CurrentStatus)
         {
             case FaunaObservationTracker.Status.Spotted:
-                label.text = $"Quelque chose bouge…  [{key}] (maintenir) Observer";
+                label.text = $"Quelque chose bouge…  [{GameInput.Label(GameAction.Observe, key)}] (maintenir) Observer";
                 label.color = theme.textMuted;
                 break;
             case FaunaObservationTracker.Status.Unclear:
@@ -97,7 +97,7 @@ public class FaunaObservationHUD : MonoBehaviour
         int reward = FaunaNotebook.Instance.LastReward;
         string bonus = reward > 0 ? $"  +{reward} cr" : "";
         if (isNew)
-            NotificationManager.Instance.ShowSuccess($"Nouvelle esquisse : {name} — carnet de faune (K){bonus}");
+            NotificationManager.Instance.ShowSuccess($"Nouvelle esquisse : {name} — carnet de faune ({GameInput.Label(GameAction.FaunaNotebook, "K")}){bonus}");
         else if (tracker != null && tracker.LastNoveltySpecies == species && !string.IsNullOrEmpty(tracker.LastNovelty))
             NotificationManager.Instance.ShowInfo($"Carnet de faune : {name} — {tracker.LastNovelty}{bonus}");
         else

@@ -224,10 +224,10 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   enableDust: 1
-  particlesPerStep: 25
-  dustScale: 5
-  cameraShakeStrength: 0.9
-  cameraShakeRadius: 50
+  particlesPerStep: 12
+  dustScale: 3
+  cameraShakeStrength: 0.3
+  cameraShakeRadius: 25
 --- !u!114 &3989319855976011001
 MonoBehaviour:
   m_ObjectHideFlags: 0

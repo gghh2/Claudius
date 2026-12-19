@@ -15,6 +15,8 @@ using UnityEngine.SceneManagement;
 /// away), threats are checked (player, predators, <see cref="FaunaAlarm"/>),
 /// distant flocks are relocated around the player now and then, and each
 /// species is drawn (GPU instancing). No allocation per frame.
+/// Network (lot mp_ancres): the host decides for every player (the clients' avatars scare and gather the
+/// flocks too) and sends its flocks, scatters and relocations (<see cref="NetFlyerSync"/>); a client only flies them.
 /// </summary>
 public class FlyerManager : MonoBehaviour
 {
@@ -76,9 +78,18 @@ public class FlyerManager : MonoBehaviour
     [NonSerialized] DayNightCycle dayNight;
     [NonSerialized] Light sun;
     [NonSerialized] float nextThreatCheck, nextRelocate, nextLookup;
+    // Network host: the other players' avatars (threats, relocation); the anchors of a relocation.
+    [NonSerialized] readonly List<Transform> remoteAnchors = new List<Transform>();
+    [NonSerialized] readonly List<Vector3> anchorPos = new List<Vector3>();
+    [NonSerialized] readonly List<Vector3> anchorFwd = new List<Vector3>();
+    [NonSerialized] int[] nearCount = new int[4];
+    // Network client: the host's flock index -> this machine's flock (null: species unknown here).
+    [NonSerialized] readonly List<FlyerFlock> hostOrder = new List<FlyerFlock>();
 
     public IReadOnlyList<FlyerFlock> Flocks => flocks;
     public FlyerWorld World => world;
+    /// <summary>Built and flying (a network client may then ask the host for its flocks).</summary>
+    public bool IsReady => ready;
 
     static bool DebugOn => GlobalDebugManager.IsDebugEnabled(DebugSystem.Fauna);
     static void Log(string msg) { if (DebugOn) Debug.Log("[Fauna] " + msg); }
@@ -191,13 +202,18 @@ public class FlyerManager : MonoBehaviour
         ctx.CameraPosition = cam != null ? cam.transform.position : (player != null ? player.position : Vector3.zero);
         ctx.ListenerPosition = AmbienceDirector.Instance != null ? AmbienceDirector.Instance.ListenerPosition : ctx.CameraPosition;
         ctx.Daylight = Daylight();
+        ctx.StormGrounded = WeatherSystem.GroundsFlyers;
 
         float dt = Mathf.Min(Time.deltaTime, 0.1f);
         if (dt > 0f)
         {
             for (int i = 0; i < flocks.Count; i++) flocks[i].Step(dt, ctx);
-            if (Time.time >= nextThreatCheck) { nextThreatCheck = Time.time + ThreatInterval; CheckThreats(); }
-            if (Time.time >= nextRelocate) { nextRelocate = Time.time + RelocateInterval; RelocateFarFlocks(); }
+            // A network client's flocks follow the host's scatters and relocations (NetFlyerSync).
+            if (!NetFlyerSync.ClientFollowsHost)
+            {
+                if (Time.time >= nextThreatCheck) { nextThreatCheck = Time.time + ThreatInterval; CheckThreats(); }
+                if (Time.time >= nextRelocate) { nextRelocate = Time.time + RelocateInterval; RelocateFarFlocks(); }
+            }
         }
     }
 
@@ -217,7 +233,7 @@ public class FlyerManager : MonoBehaviour
     {
         if (player == null)
         {
-            var pc = FindFirstObjectByType<PlayerControllerCC>();
+            var pc = PlayerRegistry.Local;
             if (pc != null) player = pc.transform;
         }
         if (dayNight == null) dayNight = FindFirstObjectByType<DayNightCycle>();
@@ -234,15 +250,19 @@ public class FlyerManager : MonoBehaviour
 
     void CheckThreats()
     {
-        Vector3 playerPos = player != null ? player.position : new Vector3(float.MaxValue, 0f, float.MaxValue);
         IReadOnlyList<CreatureBrain> creatures = CreatureBrain.Active;
+        remoteAnchors.Clear();
+        PlayerAnchors.AddRemote(remoteAnchors);   // network host: the other players count (solo: none)
         for (int i = 0; i < flocks.Count; i++)
         {
             FlyerFlock flock = flocks[i];
             if (flock.State != FlockState.Perched && flock.State != FlockState.Landing) continue;
-            if (!flock.Near) continue;
             FlyingCreatureConfig c = flock.Config;
             Vector3 centre = flock.Centre;
+            if (!flock.Near && !NearRemote(centre, c.simulationRadius)) continue;
+            // World: the nearest player scares the flock (ADR 0003; solo: the only one).
+            Transform nearest = PlayerRegistry.NearestTransform(centre);
+            Vector3 playerPos = nearest != null ? nearest.position : new Vector3(float.MaxValue, 0f, float.MaxValue);
 
             if (SqrHorizontal(playerPos, centre) < c.playerScatterRadius * c.playerScatterRadius
                 && Mathf.Abs(playerPos.y - centre.y) < c.playerScatterRadius * 1.5f)
@@ -263,6 +283,14 @@ public class FlyerManager : MonoBehaviour
         }
     }
 
+    /// <summary>Network host: another player's avatar within <paramref name="radius"/> (flat) of <paramref name="p"/>.</summary>
+    bool NearRemote(Vector3 p, float radius)
+    {
+        for (int i = 0; i < remoteAnchors.Count; i++)
+            if (remoteAnchors[i] != null && SqrHorizontal(remoteAnchors[i].position, p) < radius * radius) return true;
+        return false;
+    }
+
     bool IsPredator(CreatureBrain brain)
     {
         int id = brain.GetInstanceID();
@@ -276,7 +304,7 @@ public class FlyerManager : MonoBehaviour
 
     void OnAlarm(Vector3 position, float radius)
     {
-        if (!ready) return;
+        if (!ready || NetFlyerSync.ClientFollowsHost) return;   // the host's scatter comes by the network
         for (int i = 0; i < flocks.Count; i++)
         {
             FlyerFlock flock = flocks[i];
@@ -287,6 +315,7 @@ public class FlyerManager : MonoBehaviour
 
     void Scatter(FlyerFlock flock, Vector3 from, string cause)
     {
+        NetFlyerSync.HostScatter(flocks.IndexOf(flock), from);   // network host: the clients' flock too
         if (flock.Scatter(from))
         {
             if (flock.Near) flock.PlayScatterSounds(ctx);
@@ -309,56 +338,142 @@ public class FlyerManager : MonoBehaviour
     /// <see cref="NearShare"/> of the render distance (player far from the
     /// start), a flock out of sight gets a home at 12-35 % of it, preferably
     /// behind the camera so nothing pops in view; otherwise just beyond it.
+    /// Network host: every player is an anchor (this machine's camera, the other players' avatars): the farthest
+    /// flock is the one farthest from all of them, and it goes to the player with the fewest flocks around.
     /// </summary>
     void RelocateFarFlocks()
     {
         Camera cam = Camera.main;
         Vector3 camForward = cam != null ? cam.transform.forward : Vector3.forward;
+        anchorPos.Clear();
+        anchorFwd.Clear();
+        anchorPos.Add(ctx.CameraPosition);
+        anchorFwd.Add(camForward);
+        remoteAnchors.Clear();
+        PlayerAnchors.AddRemote(remoteAnchors);
+        foreach (Transform t in remoteAnchors)
+        {
+            if (t == null) continue;
+            anchorPos.Add(t.position);
+            anchorFwd.Add(t.forward);
+        }
+        if (nearCount.Length < anchorPos.Count) nearCount = new int[anchorPos.Count];
+
         for (int ci = 0; ci < configs.Length; ci++)
         {
             FlyingCreatureConfig c = configs[ci];
             if (c == null || !c.spawnEnabled) continue;
             FlyerFlock farthest = null;
             float best = 0f;
-            int near = 0;
+            Array.Clear(nearCount, 0, anchorPos.Count);
             float near2 = c.renderDistance * NearShare * c.renderDistance * NearShare;
             for (int i = 0; i < flocks.Count; i++)
             {
                 if (flocks[i].Config != c) continue;
-                float d = SqrHorizontal(flocks[i].Centre, ctx.CameraPosition);
-                if (d < near2) near++;
+                float d = float.MaxValue;
+                for (int a = 0; a < anchorPos.Count; a++)
+                {
+                    float da = SqrHorizontal(flocks[i].Centre, anchorPos[a]);
+                    if (da < near2) nearCount[a]++;
+                    if (da < d) d = da;
+                }
                 if (d > best) { best = d; farthest = flocks[i]; }
             }
-            bool tooFew = near < Mathf.Min(MinNearFlocks, c.flockCount);
+            int target = 0;   // the anchor with the fewest flocks around (solo: the camera)
+            for (int a = 1; a < anchorPos.Count; a++)
+                if (nearCount[a] < nearCount[target]) target = a;
+            bool tooFew = nearCount[target] < Mathf.Min(MinNearFlocks, c.flockCount);
             float threshold = tooFew ? c.renderDistance + 50f : c.renderDistance + 700f;
             if (farthest == null || best < threshold * threshold) continue;
             Vector3 home;
             if (tooFew)
             {
-                if (!TryHomeOutOfView(c, camForward, out home)) continue;
+                if (!TryHomeOutOfView(c, anchorPos[target], anchorFwd[target], out home)) continue;
             }
-            else if (!world.TryPointInRing(c.habitats, ctx.CameraPosition, c.renderDistance + 50f, c.renderDistance + 400f, out home)) continue;
+            else if (!world.TryPointInRing(c.habitats, anchorPos[target], c.renderDistance + 50f, c.renderDistance + 400f, out home)) continue;
             farthest.Relocate(home, ctx.Daylight);
             ReportHomes(c);
+            NetFlyerSync.HostRelocate(flocks.IndexOf(farthest), home);
             Log($"{c.speciesId} flock relocated to {home:F0}");
         }
     }
 
-    /// <summary>A habitat point at 12-35 % of the render distance, preferably behind the camera.</summary>
-    bool TryHomeOutOfView(FlyingCreatureConfig c, Vector3 camForward, out Vector3 home)
+    /// <summary>A habitat point at 12-35 % of the render distance from <paramref name="centre"/>, preferably behind the view.</summary>
+    bool TryHomeOutOfView(FlyingCreatureConfig c, Vector3 centre, Vector3 camForward, out Vector3 home)
     {
         Vector3 fallback = Vector3.zero;
         bool hasFallback = false;
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            if (!world.TryPointInRing(c.habitats, ctx.CameraPosition, c.renderDistance * 0.12f, c.renderDistance * 0.35f, out home)) continue;
-            Vector3 dir = home - ctx.CameraPosition; dir.y = 0f;
+            if (!world.TryPointInRing(c.habitats, centre, c.renderDistance * 0.12f, c.renderDistance * 0.35f, out home)) continue;
+            Vector3 dir = home - centre; dir.y = 0f;
             Vector3 fwd = camForward; fwd.y = 0f;
             if (Vector3.Dot(dir.normalized, fwd.normalized) < 0f) return true;
             if (!hasFallback) { fallback = home; hasFallback = true; }
         }
         home = fallback;
         return hasFallback;
+    }
+
+    // ===== Network (NetFlyerSync)
+
+    /// <summary>One flock as the host sends it to a client.</summary>
+    public sealed class NetFlock
+    {
+        public string Species;
+        public int Size;
+        public Vector3 Home;
+        public bool Perched;
+    }
+
+    /// <summary>Host: the flocks, in their order (the index of the scatter and relocation messages).</summary>
+    public void NetCapture(List<NetFlock> into)
+    {
+        into.Clear();
+        for (int i = 0; i < flocks.Count; i++)
+            into.Add(new NetFlock
+            {
+                Species = flocks[i].Config.speciesId,
+                Size = flocks[i].Count,
+                Home = flocks[i].Home,
+                Perched = flocks[i].State == FlockState.Perched
+            });
+    }
+
+    /// <summary>Client: the host's flocks replace this machine's (once, on arrival in the game scene).</summary>
+    public void NetRebuild(List<NetFlock> from)
+    {
+        foreach (FlyerFlock f in flocks) FlyerRenderer.Release(f.RenderData);
+        flocks.Clear();
+        hostOrder.Clear();
+        var left = new Dictionary<FlyingCreatureConfig, int>();
+        foreach (NetFlock n in from)
+        {
+            FlyingCreatureConfig c = null;
+            foreach (FlyingCreatureConfig k in configs) if (k != null && k.spawnEnabled && k.speciesId == n.Species) { c = k; break; }
+            if (c != null && !left.ContainsKey(c)) left[c] = c.maxIndividuals;
+            int size = c != null ? Mathf.Min(n.Size, left[c]) : 0;
+            if (size <= 0) { hostOrder.Add(null); continue; }
+            left[c] -= size;
+            var flock = new FlyerFlock(c, size, n.Home, world, n.Perched, ctx.Daylight);
+            flocks.Add(flock);
+            hostOrder.Add(flock);
+        }
+        Log($"{flocks.Count} flocks received from the host");
+    }
+
+    /// <summary>Client: the host scattered its flock <paramref name="index"/> from <paramref name="from"/>.</summary>
+    public void NetScatter(int index, Vector3 from)
+    {
+        if (index < 0 || index >= hostOrder.Count || hostOrder[index] == null) return;
+        Scatter(hostOrder[index], from, "host");
+    }
+
+    /// <summary>Client: the host gave its flock <paramref name="index"/> a new home.</summary>
+    public void NetRelocate(int index, Vector3 home)
+    {
+        if (index < 0 || index >= hostOrder.Count || hostOrder[index] == null) return;
+        hostOrder[index].Relocate(home, ctx.Daylight);
     }
 
     // ===== Debug

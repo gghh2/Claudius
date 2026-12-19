@@ -120,6 +120,30 @@ public class FaunaNotebook : MonoBehaviour
 
     public bool Knows(CreatureSpeciesId species) => Find(species) != null;
 
+    /// <summary>Shown when K is pressed without the notebook.</summary>
+    public const string MissingNotebookMessage = "Il vous faut un carnet du naturaliste (chez un naturaliste, un chasseur, un explorateur...).";
+
+    /// <summary>
+    /// The player owns the « carnet du naturaliste » (EquipmentCatalog.NaturalistGuide): the notebook opens (K),
+    /// observations are noted. Outside the Game scene (no PlayerEquipment): true.
+    /// Saves from before the merge (2026-12-18): a notebook that already holds pages means the player had it, the
+    /// object is given back (equipment is never removed, so this only ever repairs an old save).
+    /// </summary>
+    public static bool PlayerHasNotebook
+    {
+        get
+        {
+            PlayerEquipment equipment = PlayerRegistry.LocalEquipment;
+            if (equipment == null || equipment.Has(EquipmentCatalog.NaturalistGuide)) return true;
+            if (Instance != null && Instance.entries.Count > 0)
+            {
+                equipment.Grant(EquipmentCatalog.NaturalistGuide);
+                return true;
+            }
+            return false;
+        }
+    }
+
     /// <summary>
     /// What an observation of <paramref name="species"/> showing <paramref name="behaviours"/>
     /// at <paramref name="position"/> would add to the notebook, as a short French phrase
@@ -194,7 +218,7 @@ public class FaunaNotebook : MonoBehaviour
     /// </summary>
     public void Record(FaunaObservation obs)
     {
-        if (obs.Species == CreatureSpeciesId.Unknown) return;
+        if (obs.Species == CreatureSpeciesId.Unknown || !PlayerHasNotebook) return;   // nothing to write in
         float now = GameClock.Instance != null ? GameClock.Instance.TotalMinutes : 0f;
 
         FaunaNotebookEntry entry = Find(obs.Species);
@@ -235,7 +259,7 @@ public class FaunaNotebook : MonoBehaviour
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Fauna))
             Debug.Log($"[FaunaNotebook] {obs.Species} : observation {entry.sightings} ({string.Join(", ", entry.behaviours)}), {DescribePlace(place)}");
         LastReward = DiscoveryReward(isNew, newBehaviours);
-        if (LastReward > 0 && PlayerWallet.Instance != null) PlayerWallet.Instance.AddCredits(LastReward, notify: false);
+        if (LastReward > 0 && PlayerRegistry.LocalWallet != null) PlayerRegistry.LocalWallet.AddCredits(LastReward, notify: false);
         EntryUpdated?.Invoke(obs.Species, isNew);
         LastReward = 0;
         Observed?.Invoke(obs);

@@ -61,7 +61,8 @@ namespace Claudius.EditorTools.Fauna
         static readonly VoiceDefaults SmallVoice = new VoiceDefaults
         {
             Idle = "velociraptor_idle", Alert = "velociraptor_alert", Attack = "velociraptor_attack",
-            Pitch = 0.8f, RoarShake = 0f, StepBank = "RaptorFootstepBank", StepPitch = 1.15f, StepVolume = 0.5f
+            // Higher than the raptor: a small animal (BUG-20261217-214219; volume, range: ProtoceratopsVoiceMenu).
+            Pitch = 1.35f, RoarShake = 0f, StepBank = "RaptorFootstepBank", StepPitch = 1.15f, StepVolume = 0.5f
         };
         static readonly VoiceDefaults TriceratopsVoice = new VoiceDefaults
         {
@@ -74,11 +75,21 @@ namespace Claudius.EditorTools.Fauna
             Pitch = 1.6f, RoarShake = 0.15f, StepBank = "HeavyFootstepBank", StepPitch = 1.15f, StepVolume = 0.8f
         };
 
+        /// <summary>
+        /// Brachiosaurus (Sounds/Dinosaurs/Brachiosaurus is empty, SOUND_REQUESTS « brachio »): the T-rex idle
+        /// calls an octave down, as distant low rumbles; no attack sound (it never attacks), steps kept.
+        /// </summary>
+        static readonly VoiceDefaults BrachiosaurusVoice = new VoiceDefaults
+        {
+            Idle = "trex_idle", Alert = "trex_idle", Attack = null,
+            Pitch = 0.5f, RoarShake = 0f, StepBank = null
+        };
+
         static readonly Spec[] Specs =
         {
             new Spec { Name = "Velociraptor", Walk = 0.73f, Run = 2.9f, Eat = null, Quadruped = false, PrintSize = 0.3f, StrideLength = 1.2f },
             new Spec { Name = "TRex", Walk = 2.65f, Run = 6.7f, Eat = null, Quadruped = false, PrintSize = 0.9f, StrideLength = 3f },
-            new Spec { Name = "Brachiosaurus", Walk = 2.2f, Run = 2.7f, Eat = "Idle2", Quadruped = true, PrintSize = 1.3f, StrideLength = 2.5f },
+            new Spec { Name = "Brachiosaurus", Walk = 2.2f, Run = 2.7f, Eat = "Idle2", Quadruped = true, PrintSize = 1.3f, StrideLength = 2.5f, Voice = BrachiosaurusVoice },
             new Spec { Name = "Protoceratops", Walk = 0.29f, Run = 0.64f, Eat = "Idle2", Quadruped = true, PrintSize = 0.16f, StrideLength = 0.45f, Voice = SmallVoice },
             new Spec { Name = "Triceratops", Walk = 0.75f, Run = 2f, Eat = "Idle2", Quadruped = true, PrintSize = 0.5f, StrideLength = 1.6f, Voice = TriceratopsVoice },
             // Attack2 is the tail swing (the club travels ~10 m in Blender); Attack1 / 3 are head butts.
@@ -101,6 +112,23 @@ namespace Claudius.EditorTools.Fauna
             foreach (GameObject prefab in built.Values)
                 AssetDatabase.ImportAsset(AssetDatabase.GetAssetPath(prefab), ImportAssetOptions.ForceUpdate);
             Debug.Log(report.ToString());
+        }
+
+        /// <summary>Only the brachiosaurus' provisional voice (no re-import, no re-wiring); nothing if it already has sounds.</summary>
+        [MenuItem("Tools/Claudius/Fauna/Brachiosaurus - Provisional Voice")]
+        public static void BrachiosaurusProvisionalVoice()
+        {
+            string path = PrefabRoot + "Brachiosaurus.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) { Debug.LogError("[Fauna] No " + path); return; }
+            var report = new StringBuilder("[Fauna] Brachiosaurus voice\n");
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                ApplyVoiceDefaults(root, BrachiosaurusVoice, report, "Brachiosaurus");
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+            Debug.Log(report.Length > 30 ? report.ToString() : report + "  nothing done (the voice already has sounds)");
         }
 
         static GameObject BuildSpecies(Spec spec, StringBuilder report)
@@ -213,13 +241,21 @@ namespace Claudius.EditorTools.Fauna
             m.SetFloat("_BumpScale", 1f);
             m.SetTexture("_MetallicGlossMap", metal);
             m.SetFloat("_Metallic", 0f);
-            m.SetFloat("_Smoothness", 1f);            // with the map: smoothness = map alpha x this
+            // Matte skin: the maps' smoothness (1 - glTF roughness, about 0.5) looked wet; URP Lit multiplies
+            // the map alpha by _Smoothness, so 0.4 leaves 0.15-0.2 on the skin, a slight sheen at most.
+            m.SetFloat("_Smoothness", SkinSmoothness);
             m.SetFloat("_SmoothnessTextureChannel", 0f);
+            // No sky cubemap on the skin (it tinted the highlights blue), like the fur materials.
+            m.SetFloat("_EnvironmentReflections", 0f);
+            m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             if (normal != null) m.EnableKeyword("_NORMALMAP"); else m.DisableKeyword("_NORMALMAP");
-            if (metal != null) m.EnableKeyword("_METALLICSPECGLOSSMAP"); else { m.DisableKeyword("_METALLICSPECGLOSSMAP"); m.SetFloat("_Smoothness", 0.35f); }
+            if (metal != null) m.EnableKeyword("_METALLICSPECGLOSSMAP"); else { m.DisableKeyword("_METALLICSPECGLOSSMAP"); m.SetFloat("_Smoothness", 0.15f); }
             EditorUtility.SetDirty(m);
             return m;
         }
+
+        /// <summary>Multiplier of the MetallicSmoothness map alpha (URP Lit): matte skin.</summary>
+        public const float SkinSmoothness = 0.4f;
 
         static Dictionary<string, AnimationClip> LoadClips(string path)
         {

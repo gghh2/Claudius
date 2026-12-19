@@ -62,8 +62,8 @@ AudioSource:
   SpatializePostEffects: 0
   Priority: 128
   DopplerLevel: 0
-  MinDistance: 15
-  MaxDistance: 80
+  MinDistance: 2
+  MaxDistance: 22
   Pan2D: 0
   rolloffMode: 1
   BypassEffects: 0
@@ -211,23 +211,23 @@ MonoBehaviour:
   - {fileID: 8947011767733470984}
   footContactFraction: 0.2
   minFootLift: 0.2
-  volume: 0.5
+  volume: 0.3
   volumeVariation: 0.08
   basePitch: 1.15
   pitchVariation: 0.06
   scaleWithSize: 1
-  minDistance: 15
-  maxDistance: 80
-  rayStartHeight: 3
-  rayLength: 6
+  minDistance: 1.5
+  maxDistance: 14
+  rayStartHeight: 1
+  rayLength: 2.5
   groundLayers:
     serializedVersion: 2
     m_Bits: 4294967295
   enableDust: 1
-  particlesPerStep: 25
-  dustScale: 5
-  cameraShakeStrength: 0.9
-  cameraShakeRadius: 50
+  particlesPerStep: 6
+  dustScale: 1.2
+  cameraShakeStrength: 0
+  cameraShakeRadius: 30
 --- !u!114 &8904092207869837818
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -302,14 +302,14 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 75ffc428056f90e438f424fa586091fe, type: 3}
   - {fileID: 8300000, guid: 9d4e51baa44cd4a408a0b0c7e3c225b0, type: 3}
   - {fileID: 8300000, guid: d9912d7385b59204a88a9dce6b9bd8c3, type: 3}
-  idleSoundInterval: {x: 25, y: 55}
-  idleSoundChance: 0.7
+  idleSoundInterval: {x: 60, y: 150}
+  idleSoundChance: 0.45
   globalCryGap: 8
-  volume: 1
-  pitch: 0.8
+  volume: 0.35
+  pitch: 1.35
   roarShakeStrength: 0
   roarShakeRadius: 40
-  faunaAlarmRadius: 35
+  faunaAlarmRadius: 15
   jawBone: {fileID: 3635324697144063256}
   headBone: {fileID: 8601365661880662278}
   roarJawAngle: 15
@@ -351,7 +351,7 @@ MonoBehaviour:
   lookAroundInterval: {x: 1, y: 2}
   biteReach: 1.5
   biteMoment: 0.42
-  biteShakeStrength: 0.7
+  biteShakeStrength: 0.2
   fleeSpeed: 0
   fleeDistance: 25
   fleeDuration: 5

@@ -16,15 +16,15 @@ public class PlayerHuntTarget : HuntTarget
     public override int Priority => priority;
     public override bool IsPlayer => true;
     public override bool IsHuntable => PlayerHuntability.CanBeHunted(transform)
-                                       && (PlayerVitals.Instance == null || !PlayerVitals.Instance.IsDead);
+                                       && (PlayerIdentity.VitalsOf(this) == null || !PlayerIdentity.VitalsOf(this).IsDead);
     public override Vector3 AimPoint => transform.position + Vector3.up * aimHeight;
-    public override float DetectionScale => StealthMode.DetectionScale;
+    public override float DetectionScale => PlayerIdentity.StealthOf(this)?.DetectionScale ?? 1f;
 
     public override bool OnBitten(CreatureBrain biter)
     {
-        PlayerVitals vitals = PlayerVitals.Instance;
+        PlayerVitals vitals = PlayerIdentity.VitalsOf(this);
         if (vitals != null) return vitals.TakeBite(biter);
         // No vitals (should not happen in Game): the old « caught = back to the start ».
-        return PlayerRespawn.TryCatchPlayer(biter != null ? biter.name : "creature");
+        return PlayerRespawn.TryCatchPlayer(this, biter != null ? biter.name : "creature");
     }
 }

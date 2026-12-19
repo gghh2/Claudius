@@ -109,7 +109,9 @@ namespace Claudius.EditorTools.Fauna
             m.SetTexture("_BumpMap", normal);
             m.SetTexture("_MetallicGlossMap", metal);
             m.SetFloat("_Metallic", 0f);
-            m.SetFloat("_Smoothness", 1f);
+            m.SetFloat("_Smoothness", DinosaurAssetsBuilder.SkinSmoothness);   // matte skin (map alpha x this)
+            m.SetFloat("_EnvironmentReflections", 0f);
+            m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             if (normal != null) m.EnableKeyword("_NORMALMAP");
             if (metal != null) m.EnableKeyword("_METALLICSPECGLOSSMAP");
             // Wing membranes: seen from below against the sky, both faces render.
@@ -183,7 +185,7 @@ namespace Claudius.EditorTools.Fauna
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
                 instance.name = "Model";
                 instance.transform.SetParent(root.transform, false);
-                instance.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                instance.transform.localRotation = Quaternion.identity;   // FBX already faces +Z (BUG-20261216-092859: 180 made them fly backwards)
                 var animator = instance.GetComponent<Animator>();
                 if (animator == null) animator = instance.AddComponent<Animator>();
                 animator.runtimeAnimatorController = controller;

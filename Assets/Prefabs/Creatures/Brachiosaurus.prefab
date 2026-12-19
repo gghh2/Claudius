@@ -288,15 +288,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 99c6b6ccb7a5d0746b1b4e74e0c677e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CreatureVoice
-  idleSounds: []
-  alertSounds: []
+  idleSounds:
+  - {fileID: 8300000, guid: 19aa292ede4df574ba623b7a86859ed6, type: 3}
+  - {fileID: 8300000, guid: fd2d48477d457dc49afbeb5207342a19, type: 3}
+  - {fileID: 8300000, guid: 60e6b20f0aff8ce438da765865148aa4, type: 3}
+  - {fileID: 8300000, guid: 6f956078cea3ee2429fb824b7d403a32, type: 3}
+  alertSounds:
+  - {fileID: 8300000, guid: 19aa292ede4df574ba623b7a86859ed6, type: 3}
+  - {fileID: 8300000, guid: fd2d48477d457dc49afbeb5207342a19, type: 3}
+  - {fileID: 8300000, guid: 60e6b20f0aff8ce438da765865148aa4, type: 3}
+  - {fileID: 8300000, guid: 6f956078cea3ee2429fb824b7d403a32, type: 3}
   attackSounds: []
   idleSoundInterval: {x: 25, y: 55}
   idleSoundChance: 0.7
   globalCryGap: 8
   volume: 1
-  pitch: 1
-  roarShakeStrength: 0.5
+  pitch: 0.5
+  roarShakeStrength: 0
   roarShakeRadius: 40
   faunaAlarmRadius: 35
   jawBone: {fileID: 1460272363945324160}

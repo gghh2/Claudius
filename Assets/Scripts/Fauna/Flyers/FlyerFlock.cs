@@ -34,6 +34,8 @@ public class FlyerContext
     public Vector3 CameraPosition;
     public Vector3 ListenerPosition;
     public float Daylight = 1f;
+    /// <summary>Storm, strong gusts or downpour: every flock lands and waits (SPEC_meteo §4.5).</summary>
+    public bool StormGrounded;
 }
 
 /// <summary>
@@ -142,7 +144,7 @@ public class FlyerFlock
         if (!activeNow && wasActive) nightFlyer = Random.value < Config.nightFlightChance;
         if (activeNow) nightFlyer = false;
         wasActive = activeNow;
-        bool active = activeNow || nightFlyer;
+        bool active = (activeNow || nightFlyer) && !ctx.StormGrounded;
 
         switch (State)
         {

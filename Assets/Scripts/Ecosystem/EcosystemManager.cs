@@ -54,6 +54,7 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (scene.name != SceneNames.Game || Instance != null) return;
+        if (NetCreatureSync.ClientReceivesFauna) return;   // network client: the host's animals arrive as puppets (lot mp_faune)
         EcosystemConfig config = EcosystemConfig.Load();
         if (config == null || !config.enabled) return;
         var go = new GameObject("EcosystemManager");
@@ -135,7 +136,7 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
         EcosystemManager m = Instance;
         if (m == null || m.config == null) return false;
         Vector3 p;
-        if (!m.TryGetPlayerPosition(out p)) return false;
+        if (!m.TryGetNearestPlayerPosition(position, out p)) return false;
         return FlatSqr(position, p) > m.config.despawnRadius * m.config.despawnRadius;
     }
 
@@ -337,7 +338,7 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
     {
         if (!initialized || model == null) { DeltaDays = 0f; return; }
 
-        float minutesPerSecond = GameClock.Instance != null ? GameClock.Instance.minutesPerRealSecond : 1f;
+        float minutesPerSecond = GameClock.Instance != null ? GameClock.Instance.MinutesPerRealSecond : 1f;
         // A time-lapse is visual only: the skipped time comes in one block (OnTimeSkipped).
         bool paused = GameClock.Instance != null && (GameClock.Instance.isPaused || GameClock.Instance.IsSkipping);
         DeltaDays = paused ? 0f : Time.deltaTime * minutesPerSecond / 1440f * SimulationSpeed;
@@ -373,7 +374,7 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
     {
         if (player == null)
         {
-            PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+            PlayerControllerCC pc = PlayerRegistry.Local;
             if (pc != null) player = pc.transform;
         }
         if (player != null && player.gameObject.activeInHierarchy) { position = player.position; return true; }
@@ -383,10 +384,24 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
         return false;
     }
 
+    /// <summary>
+    /// World question "is a player near this point?": the nearest player (ADR 0003, solo: the only one),
+    /// the camera when there is none. The LOD below still runs around a single anchor (étape 0.6).
+    /// </summary>
+    bool TryGetNearestPlayerPosition(Vector3 from, out Vector3 position)
+    {
+        PlayerControllerCC nearest = PlayerRegistry.Nearest(from);
+        bool found = nearest != null && nearest.gameObject.activeInHierarchy;
+        if (found) position = nearest.transform.position;
+        else found = TryGetPlayerPosition(out position);
+        // Network host: the other players' avatars count too (lot mp_faune); solo: nothing changes.
+        return NetCreatureSync.NearerRemotePlayer(from, ref position, found) || found;
+    }
+
     bool IsNearPlayer(Vector3 p, float radius)
     {
         Vector3 player;
-        return TryGetPlayerPosition(out player) && FlatSqr(p, player) < radius * radius;
+        return TryGetNearestPlayerPosition(p, out player) && FlatSqr(p, player) < radius * radius;
     }
 
     void UpdateLod() { UpdateLod(config.maxSpawnsPerUpdate); }
@@ -395,6 +410,10 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
     {
         Vector3 p;
         if (!TryGetPlayerPosition(out p)) return;
+        // Anchors of the live bubble: this player, plus the other players' avatars on a network host (lot mp_faune).
+        lodAnchors.Clear();
+        lodAnchors.Add(p);
+        NetCreatureSync.AddRemoteAnchors(lodAnchors);
 
         // Despawn far (or destroyed) live animals.
         float despawnSq = config.despawnRadius * config.despawnRadius;
@@ -402,15 +421,15 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
         {
             AnimalRecord r = liveRecords[i];
             if (r.live == null) { liveRecords.RemoveAt(i); continue; }
-            if (FlatSqr(r.live.transform.position, p) > despawnSq) Despawn(r);
+            if (AnchorSqr(r.live.transform.position) > despawnSq) Despawn(r);
         }
 
         // Spawn the animals of the closest territories, within the budget.
         float spawnSq = config.spawnRadius * config.spawnRadius;
         sortedTerritories.Clear();
         foreach (EcosystemTerritory t in model.Territories)
-            if (t.members.Count > 0 && FlatSqr(t.center, p) < spawnSq) sortedTerritories.Add(t);
-        sortedTerritories.Sort((a, b) => FlatSqr(a.center, p).CompareTo(FlatSqr(b.center, p)));
+            if (t.members.Count > 0 && AnchorSqr(t.center) < spawnSq) sortedTerritories.Add(t);
+        sortedTerritories.Sort((a, b) => AnchorSqr(a.center).CompareTo(AnchorSqr(b.center)));
 
         int spawned = 0;
         foreach (EcosystemTerritory t in sortedTerritories)
@@ -423,6 +442,16 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
                 if (Spawn(r, t) != null) spawned++;
             }
         }
+    }
+
+    readonly List<Vector3> lodAnchors = new List<Vector3>();
+
+    /// <summary>Flat squared distance to the nearest LOD anchor (solo: the player only, as before).</summary>
+    float AnchorSqr(Vector3 position)
+    {
+        float best = float.MaxValue;
+        for (int i = 0; i < lodAnchors.Count; i++) best = Mathf.Min(best, FlatSqr(position, lodAnchors[i]));
+        return best;
     }
 
     CreatureLife Spawn(AnimalRecord record, EcosystemTerritory territory)
@@ -669,8 +698,10 @@ public class EcosystemManager : MonoBehaviour, ITimeSkipListener
     {
         // The live animals (scene creatures included) are replaced by the saved population.
         for (int i = liveRecords.Count - 1; i >= 0; i--) Despawn(liveRecords[i]);
+        // The hamlet beasts (DomesticAnimal, outside the model: saved with their pen) stay: F7 BUG-20261218-111939,
+        // every load destroyed them and the next save wrote them dead.
         foreach (CreatureBrain brain in FindObjectsByType<CreatureBrain>(FindObjectsSortMode.None))
-            if (config.Profile(CreatureSpecies.Identify(brain)) != null) Destroy(brain.gameObject);
+            if (brain.GetComponent<DomesticAnimal>() == null && config.Profile(CreatureSpecies.Identify(brain)) != null) Destroy(brain.gameObject);
         for (int i = liveRoot.childCount - 1; i >= 0; i--) Destroy(liveRoot.GetChild(i).gameObject);
 
         model = NewModel(config.seed + Mathf.RoundToInt(data.day * 1000f));

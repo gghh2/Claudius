@@ -6,9 +6,11 @@ using UnityEngine;
 ///     of the firelight when the guard keeps it out);
 ///   - Search: it rummages in the stores (head down, or jaw snaps for the dinosaurs) while the raid
 ///     takes the food little by little, or it prowls at the edge, then it leaves;
-///   - Scared: a shot, a torch, a blow: it runs away from the threat, then goes home.
+///   - Scared: a shot, a torch: it runs away from the threat, then goes home.
 /// No hunt while raiding (it came for the stores, not for a fight); after the raid, it does not hunt
 /// for a while either, so a scared raptor does not turn on the player on its way home.
+/// A blow is different: the struck predator leaves the raid and fights back, its pack with it, unless
+/// it is badly hurt (then it runs like the others).
 /// </summary>
 public partial class CreatureBrain
 {
@@ -71,11 +73,28 @@ public partial class CreatureBrain
         else raid = null;
     }
 
-    /// <summary>Hit while raiding: the raid learns who did it, and the pack runs.</summary>
+    /// <summary>
+    /// Hit while raiding: the raid learns who did it (it is over: the pack is scared). A predator
+    /// fit to fight turns on the attacker and calls its pack (<see cref="Retaliate"/> takes them
+    /// out of the raid); a badly hurt one runs with the others.
+    /// </summary>
     void OnRaidAttacked(HuntTarget attacker, Vector3 origin)
     {
         if (raid != null) raid.NoteHit(this, attacker, origin);
-        ScareRaid(origin);
+        bool fight = Retaliates && attacker != null && attacker.IsHuntable && !life.IsBadlyHurt;
+        if (!fight) { ScareRaid(origin); return; }
+        Retaliate(attacker, origin);
+        life.RallyPack(attacker, origin);
+    }
+
+    /// <summary>Quits the raid at once to fight (no hunting pause, unlike <see cref="FinishRaid"/>).</summary>
+    void LeaveRaid()
+    {
+        LiveRaid order = raid;
+        raid = null;
+        if (state != State.Raid) return;
+        StopRaidSearch();
+        if (order != null) order.NoteLeft(this);
     }
 
     void UpdateRaid()

@@ -28,6 +28,15 @@ public class ObstacleFeelers
     /// slopes still block. Default off (NPCs, small creatures).
     /// </summary>
     public bool IgnoreTerrainTrees { get; set; }
+    /// <summary>
+    /// A character (CharacterController : the players) standing still is an obstacle, like a post: an NPC
+    /// steps around it or waits, instead of walking into it. A moving one stays see-through (it will move on).
+    /// Default off (creatures, threat response).
+    /// </summary>
+    public bool StillCharactersBlock { get; set; }
+    /// <summary>True when the last <see cref="FindClearDirection"/> / <see cref="IsDirectionClear"/> was blocked by a still character.</summary>
+    public bool BlockedByStillCharacter { get; private set; }
+    const float StillSpeed = 0.3f;   // m/s, horizontal
 
     public ObstacleFeelers(Transform self, LayerMask obstacleMask)
     {
@@ -42,7 +51,9 @@ public class ObstacleFeelers
     public Vector3 FindClearDirection(Vector3 origin, float radius, Vector3 desired, float distance,
         float angleStep, int steps)
     {
+        BlockedByStillCharacter = false;
         if (IsDirectionClear(origin, radius, desired, distance)) return desired;
+        bool byCharacter = BlockedByStillCharacter;
 
         for (int i = 1; i <= steps; i++)
         {
@@ -52,9 +63,11 @@ public class ObstacleFeelers
                 Vector3 candidate = Quaternion.AngleAxis(side * i * angleStep, Vector3.up) * desired;
                 if (!IsDirectionClear(origin, radius, candidate, distance)) continue;
                 preferredSide = side;
+                BlockedByStillCharacter = false;
                 return candidate;
             }
         }
+        BlockedByStillCharacter = byCharacter;
         return Vector3.zero;
     }
 
@@ -72,9 +85,18 @@ public class ObstacleFeelers
             if (t.IsChildOf(self)) continue;
             if (Ignored != null && t.IsChildOf(Ignored)) continue;
             if (hit.normal.y >= WalkableNormalY) continue;           // pente praticable
-            if (hit.collider is CharacterController) continue;       // le joueur n'est pas un mur
+            CharacterController character = hit.collider as CharacterController;
+            if (character == null && t.root.CompareTag("Player")) character = t.root.GetComponentInChildren<CharacterController>();
+            if (character != null || t.root.CompareTag("Player"))
+            {
+                // Le joueur n'est pas un mur... sauf, pour les PNJ, quand il est arrêté sur le chemin.
+                if (!StillCharactersBlock || character == null) continue;
+                Vector3 v = character.velocity;
+                if (v.x * v.x + v.z * v.z > StillSpeed * StillSpeed) continue;
+                BlockedByStillCharacter = true;
+                return false;
+            }
             if (IgnoreTerrainTrees && IsTerrainTree(hit)) continue;
-            if (t.root.CompareTag("Player")) continue;
             return false;
         }
         return true;

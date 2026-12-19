@@ -43,12 +43,19 @@ public static class FaunaNotebookStyle
         if (titleFont != null) MaterialReferenceManager.AddFontAsset(titleFont);
     }
 
+    /// <summary>
+    /// A number, with what reads as one unit with it: a time « 2 h 45 », a date and
+    /// time « 5, 2 h 45 », a count « 3 / 18 ». Never inside a rich-text tag.
+    /// </summary>
     static readonly System.Text.RegularExpressions.Regex Numbers =
-        new System.Text.RegularExpressions.Regex(@"\d+(?:[,.]\d+)?(?![^<>]*>)"); // not inside a rich-text tag
+        new System.Text.RegularExpressions.Regex(@"\d+(?:[,.]\d+)?(?:, \d+ h \d+| h \d+| / \d+)?(?![^<>]*>)");
 
     /// <summary>
     /// Aquiline Two has old-style figures (« 14 » reads « ıq ») : numbers in
-    /// body text are drawn with the title font's clearer digits instead.
+    /// body text are drawn with the title font's clearer digits instead. The
+    /// separators next to them go along (« h », « / », « , ») : Aquiline's « h »
+    /// swash runs far past its advance and hid under the next digit (« 2Ӏ45 »),
+    /// and its « / » reads as a bar.
     /// </summary>
     public static string LegibleDigits(string text)
     {

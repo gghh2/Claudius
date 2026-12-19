@@ -7,6 +7,8 @@ using UnityEngine;
 ///   - Setup Flyer Placeholders: importer settings of the placeholder FBX,
 ///     materials, prefabs and the two configs (Resources/Flyers). Idempotent:
 ///     an existing config only gets its empty references filled, tuning is kept.
+///     The pterosaurs use the Pterodactyl prefab (Pterodactyl - Build Animator, Prefab And Config):
+///     the old home-made Pterosaur mesh / material / prefab are no longer made.
 ///   - Preview Flyers (Play): frames the Scene view on the nearest flock and logs every flock.
 ///   - Scatter Flyers Near Player (Play): FaunaAlarm at the player.
 /// </summary>
@@ -16,6 +18,7 @@ public static class FlyerFaunaMenu
     const string MaterialDir = "Assets/Materials/Fauna/Flyers";
     const string PrefabDir = "Assets/Prefabs/Creatures/Flyers";
     const string ConfigDir = "Assets/Settings/Fauna/Resources/Flyers";
+    const string PterodactylPrefab = PrefabDir + "/Pterodactyl.prefab";
 
     [MenuItem("Tools/Claudius/Fauna/Setup Flyer Placeholders")]
     public static void SetupPlaceholders()
@@ -23,15 +26,14 @@ public static class FlyerFaunaMenu
         EnsureFolder(MaterialDir); EnsureFolder(PrefabDir); EnsureFolder(ConfigDir);
 
         Mesh birdMesh = ImportModel("SmallBird");
-        Mesh pteroMesh = ImportModel("Pterosaur");
 
         Material birdMat = FlapMaterial("SmallBird_Flap", 0.2f, 0.1f);
-        Material pteroMat = FlapMaterial("Pterosaur_Flap", 0.45f, 0.2f);
         Material blob = BlobMaterial();
         Material splash = SplashMaterial();
 
         GameObject birdPrefab = MeshPrefab("SmallBird", birdMesh, birdMat);
-        GameObject pteroPrefab = MeshPrefab("Pterosaur", pteroMesh, pteroMat);
+        var pteroPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PterodactylPrefab);
+        if (pteroPrefab == null) Debug.LogWarning("[Fauna] Missing " + PterodactylPrefab + ": run Tools/Claudius/Fauna/Pterodactyl - Build Animator, Prefab And Config.");
 
         FlyingCreatureConfig birds = LoadOrCreateConfig("SmallBirds", out bool newBirds);
         if (newBirds) TuneSmallBirds(birds);
@@ -39,7 +41,8 @@ public static class FlyerFaunaMenu
 
         FlyingCreatureConfig pteros = LoadOrCreateConfig("Pterosaurs", out bool newPteros);
         if (newPteros) TunePterosaurs(pteros);
-        FillRefs(pteros, pteroMesh, pteroMat, pteroPrefab, blob, splash);
+        FillRefs(pteros, null, null, pteroPrefab, blob, splash);
+        if (pteroPrefab != null && pteros.prefab == pteroPrefab) pteros.renderMode = FlyerRenderMode.Prefab;
 
         AssetDatabase.SaveAssets();
         Debug.Log($"[Fauna] Flyer placeholders ready (configs in {ConfigDir}; new: birds {newBirds}, pterosaurs {newPteros}).");

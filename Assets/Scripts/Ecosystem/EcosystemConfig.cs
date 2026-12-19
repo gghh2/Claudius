@@ -166,6 +166,29 @@ public class EcosystemSpeciesProfile
     public bool IsPredator => preys != null && preys.Count > 0;
 
     /// <summary>
+    /// Runtime copy of a profile for a hamlet beast (<see cref="DomesticAnimal"/>): never a prey, no fear,
+    /// no defence stance, never hunts, no ageing. Never saved in the asset.
+    /// </summary>
+    [NonSerialized] public bool domestic;
+
+    /// <summary>Copy of this profile for a domestic animal of the species (same body, tame behaviour).</summary>
+    public EcosystemSpeciesProfile CloneAsDomestic()
+    {
+        var p = (EcosystemSpeciesProfile)MemberwiseClone();
+        p.domestic = true;
+        p.preys = new List<EcosystemDietEntry>();
+        p.scavenger = false;
+        p.fleeRadius = 0f;
+        p.fleesFromPlayer = false;
+        p.defence = EcosystemDefence.None;
+        p.drinkChance = 0f;
+        p.generatedTerritories = 0;
+        p.lifespanJitter = 0f;
+        p.sizeVariation = Mathf.Min(sizeVariation, 0.05f);
+        return p;
+    }
+
+    /// <summary>
     /// Distance (m) from a quest zone within which this species still counts
     /// as living there: its territories keep minDistanceFromSettlements away
     /// from the villages, so wild species need a wider radius than rabbits.

@@ -11,8 +11,8 @@ public static class PlayerHuntability
     public static bool CanBeHunted(Transform player)
     {
         if (player == null || !player.gameObject.activeInHierarchy) return false;
-        if (Time.timeScale <= 0f) return false;
-        if (PlayerRespawn.IsProtected) return false;
+        if (GamePause.IsPaused) return false;
+        if (PlayerRespawn.IsProtectedFor(player)) return false;
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return false;
 
         UnifiedUIManager ui = UnifiedUIManager.Instance;

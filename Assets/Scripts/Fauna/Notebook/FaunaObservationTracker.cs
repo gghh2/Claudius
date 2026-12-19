@@ -117,7 +117,7 @@ public class FaunaObservationTracker : MonoBehaviour
             return;
         }
 
-        Holding = (Input.GetKey(ObserveKey) || SimulatedHold) && !UIInputUtils.IsTypingInInputField();
+        Holding = (GameInput.Held(GameAction.Observe, ObserveKey) || SimulatedHold) && !UIInputUtils.IsTypingInInputField();
 
         if (Time.time >= nextEvaluateTime)
         {
@@ -154,11 +154,12 @@ public class FaunaObservationTracker : MonoBehaviour
     bool CanObserveNow()
     {
         if (!SceneNames.IsGameActive || FaunaNotebook.Instance == null) return false;
+        if (!FaunaNotebook.PlayerHasNotebook) return false;   // no notebook, no notes (merge 2026-12-18)
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return false;
         if (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsShowingPanel) return false;
         if (player == null)
         {
-            PlayerControllerCC controller = FindFirstObjectByType<PlayerControllerCC>();
+            PlayerControllerCC controller = PlayerRegistry.Local;
             if (controller == null) return false;
             player = controller.transform;
         }
@@ -534,7 +535,7 @@ public class FaunaObservationTracker : MonoBehaviour
     {
         if (player == null)
         {
-            PlayerControllerCC controller = FindFirstObjectByType<PlayerControllerCC>();
+            PlayerControllerCC controller = PlayerRegistry.Local;
             if (controller != null) player = controller.transform;
         }
         if (player == null) return "Joueur introuvable";

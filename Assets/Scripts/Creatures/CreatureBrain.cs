@@ -171,7 +171,8 @@ public partial class CreatureBrain : MonoBehaviour
     public TripMotive CurrentMotive => trip.Motive;
 
     CreatureTrips Trips => trips ?? (trips = new CreatureTrips());
-    bool HasEcosystemLife => life != null && life.IsBound;
+    /// <summary>Bound to the ecosystem (a hamlet beast is bound but lives outside it: plain wander, CreatureBrain.Domestic.cs).</summary>
+    bool HasEcosystemLife => life != null && life.IsBound && !life.IsDomestic;
     public bool HuntsPlayer => huntsPlayer;
     /// <summary>Etat vital (ecosysteme). Null : creature decorative de l'ancien systeme.</summary>
     public CreatureLife Life => life;
@@ -242,16 +243,36 @@ public partial class CreatureBrain : MonoBehaviour
     bool Retaliates => life != null && life.IsBound && life.Profile.IsPredator && !life.IsJuvenile;
 
     /// <summary>
+    /// A fight lasts this long after the last blow taken (s). Meanwhile the chase is not held by the
+    /// leash around its home (a raider is far from it), only by <see cref="RetaliateLeash"/> around
+    /// where the fight began, and a bite does not end it.
+    /// </summary>
+    const float RetaliateSeconds = 20f;
+    const float RetaliateLeash = 60f;
+    /// <summary>A badly wounded animal leaves the fight and does not hunt for this long (s).</summary>
+    const float WoundedHuntPause = 90f;
+
+    HuntTarget retaliateTarget;
+    float retaliateUntil;
+    Vector3 retaliateAnchor;
+    bool woundedRetreat;
+
+    /// <summary>Fighting back against its current prey (hit by it, or called by the pack).</summary>
+    bool IsRetaliating => prey != null && prey == retaliateTarget && Time.time < retaliateUntil;
+
+    /// <summary>
     /// Blessee par un humain (tir, fleche, lame) sans en mourir : l'herbivore fuit et alerte
-    /// sa harde ; le raptor, l'ours et le T-rex chargent l'agresseur (toute la meute pour les raptors).
+    /// sa harde ; le raptor, l'ours et le T-rex chargent l'agresseur (toute la meute pour les raptors),
+    /// sauf s'ils sont trop blesses : ils rentrent alors chez eux en courant.
     /// </summary>
     public void OnAttacked(HuntTarget attacker, Vector3 origin)
     {
         if (!isActiveAndEnabled || life == null || !life.IsBound || life.IsDead) return;
-        // Hit while raiding a hamlet: the raid is over for the pack, they run (no retaliation).
+        // Hit while raiding a hamlet (CreatureBrain.Raid.cs): fights back, or runs if badly hurt.
         if (state == State.Raid) { OnRaidAttacked(attacker, origin); return; }
         if (Retaliates && attacker != null && attacker.IsHuntable)
         {
+            if (life.IsBadlyHurt) { RetreatWounded(origin); return; }
             Retaliate(attacker, origin);
             life.RallyPack(attacker, origin);
             return;
@@ -263,13 +284,38 @@ public partial class CreatureBrain : MonoBehaviour
     /// <summary>Charge <paramref name="attacker"/> (blessee, ou appelee par la meute).</summary>
     public void Retaliate(HuntTarget attacker, Vector3 origin)
     {
-        if (!isActiveAndEnabled || attacker == null || life == null || life.IsDead) return;
+        if (!isActiveAndEnabled || attacker == null || life == null || life.IsDead || life.IsBadlyHurt) return;
+        // A raider called by its pack leaves the raid (the hit one already left it).
+        if (state == State.Raid) LeaveRaid();
+        if (!IsRetaliating) retaliateAnchor = transform.position;
+        retaliateTarget = attacker;
+        retaliateUntil = Time.time + RetaliateSeconds;
+        woundedRetreat = false;
         perception.Provoke(attacker, ProvokeSeconds, ProvokeRange);
         nextHuntAllowedTime = 0f;
         chaseStartTime = Time.time; // la poursuite repart de zero : elle ne se lasse pas de son tireur
         if (prey == attacker && (state == State.Chase || state == State.Attack || (state == State.Alert && alertIsHunt))) return;
         StopMeal();
         EnterAlert(true, attacker);
+    }
+
+    /// <summary>Too badly hurt to fight: runs from the blow, then goes home, and leaves the hunting for a while.</summary>
+    void RetreatWounded(Vector3 origin)
+    {
+        retaliateUntil = 0f;
+        retaliateTarget = null;
+        nextHuntAllowedTime = Time.time + WoundedHuntPause;
+        woundedRetreat = true;
+        EnterFlee(origin, false);
+    }
+
+    /// <summary>Out of its range: around its home, or around where the fight began when it fights back.</summary>
+    bool BeyondLeash()
+    {
+        if (!IsRetaliating) return DistanceFromHome() > leashRadius;
+        Vector3 d = transform.position - retaliateAnchor;
+        d.y = 0f;
+        return d.magnitude > RetaliateLeash;
     }
 
     /// <summary>
@@ -299,6 +345,7 @@ public partial class CreatureBrain : MonoBehaviour
     {
         if (Time.deltaTime <= 0f) return;
         if (TimeSkipDirector.IsLapsing) return; // time-lapse: no decision, no hunt (locomotion frozen too)
+        if (UpdateLed()) return;                // hamlet beast following its keeper (CreatureBrain.Domestic.cs)
 
         switch (state)
         {
@@ -337,7 +384,7 @@ public partial class CreatureBrain : MonoBehaviour
         prey = null;
         SetState(State.Idle);
         // Hors de sa phase active (jour / nuit), la creature se repose plus longtemps.
-        stateTimer = duration * (HasEcosystemLife ? life.IdleDurationMultiplier : 1f);
+        stateTimer = duration * (HasEcosystemLife ? life.IdleDurationMultiplier : 1f) * WeatherSystem.FaunaIdleMultiplier; // rain, storm: they move less (SPEC_meteo §4.5)
         locomotion.Stop();
         // Broute / boit : tete baissee pendant la pause (si l'espece a une animation Eat).
         SetHeadDown(lowerHead);
@@ -389,7 +436,7 @@ public partial class CreatureBrain : MonoBehaviour
         destination = home + new Vector3(offset.x, 0f, offset.y);
         Vector3 drink, hunt;
         bool rested = life == null || !life.IsBound || life.IsActivePhase;
-        roamSpeed = rested && Random.value < runChance ? locomotion.RunSpeed : locomotion.WalkSpeed;
+        roamSpeed = rested && !IsDomestic && Random.value < runChance ? locomotion.RunSpeed : locomotion.WalkSpeed;
         if (life != null && life.TryPickHuntingDestination(out hunt))
         {
             // Affamee : part a pas de loup vers un terrain de chasse (garenne, harde...).
@@ -509,7 +556,7 @@ public partial class CreatureBrain : MonoBehaviour
             // Toujours un cri avant de charger : la proie est prevenue.
             voice.Roar();
         }
-        else if (Random.value < snapChance)
+        else if (!IsDomestic && Random.value < snapChance)   // a hamlet beast only looks
         {
             locomotion.PlayAttack();
             voice.PlayAttack();
@@ -553,9 +600,9 @@ public partial class CreatureBrain : MonoBehaviour
         if (TrySwitchPrey()) return;
         if (prey == null || !prey.IsHuntable) { GiveUp("proie hors d'atteinte"); return; }
         if (!PreyVisible) { OnPreyLost(); return; }
-        float maxDuration = prey.IsPlayer || prey.IsFood ? maxChaseDuration : npcChaseDuration;
+        float maxDuration = prey.IsPlayer || prey.IsFood || IsRetaliating ? maxChaseDuration : npcChaseDuration;
         if (Time.time - chaseStartTime > maxDuration) { GiveUp("lassitude"); return; }
-        if (DistanceFromHome() > leashRadius) { GiveUp("trop loin de chez elle"); return; }
+        if (BeyondLeash()) { GiveUp("trop loin de chez elle"); return; }
         if (locomotion.IsStuck) { GiveUp("bloquee"); return; }
 
         // Un peu plus court que la vraie portee : la proie aura bouge au moment de la morsure.
@@ -573,6 +620,8 @@ public partial class CreatureBrain : MonoBehaviour
 
     void GiveUp(string reason)
     {
+        retaliateUntil = 0f;
+        retaliateTarget = null;
         // Un PNJ deja poursuivi est laisse tranquille un moment (pas de poursuite en boucle).
         if (prey != null && !prey.IsPlayer) perception.IgnoreTarget(prey, npcChaseCooldown);
         nextHuntAllowedTime = Time.time + huntCooldown;
@@ -598,7 +647,7 @@ public partial class CreatureBrain : MonoBehaviour
         if (!searchLooking)
         {
             bool arrived = locomotion.MoveTo(perception.LastKnownPosition, searchSpeed, BodyScale);
-            if (arrived || locomotion.IsStuck || stateTimer <= 0f || DistanceFromHome() > leashRadius)
+            if (arrived || locomotion.IsStuck || stateTimer <= 0f || BeyondLeash())
                 StartLookingAround();
             return;
         }
@@ -660,6 +709,8 @@ public partial class CreatureBrain : MonoBehaviour
 
         if (prey == null) GiveUp("proie disparue");
         else if (caughtPrey && prey.IsFood) EatKill();
+        // Fighting back: a bite does not settle it, it presses on while the attacker is in sight.
+        else if (IsRetaliating && PreyVisible && prey.IsHuntable) EnterChase(false);
         else if (caughtPrey) GiveUp("proie attrapee");
         else if (prey.IsFood)
         {
@@ -820,6 +871,8 @@ public partial class CreatureBrain : MonoBehaviour
         }
         if (stateTimer <= 0f)
         {
+            // Badly wounded: back home, not where it was hit.
+            if (woundedRetreat) { woundedRetreat = false; EnterReturnHome("blessee"); return; }
             // Reprend son souffle, puis revient prudemment la ou elle etait.
             if (HasEcosystemLife) Trips.RequestReturn(preFleePosition);
             EnterIdle(Random.Range(idleDuration.x, idleDuration.y) * 0.5f);

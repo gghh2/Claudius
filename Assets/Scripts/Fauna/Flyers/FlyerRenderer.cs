@@ -271,6 +271,16 @@ public class FlyerRenderer : System.IDisposable
         DrawnLastFrame = drawn;
     }
 
+    /// <summary>
+    /// The pooled instances of a flock that is gone (a network client rebuilt its flocks from the host's,
+    /// <see cref="FlyerManager.NetRebuild"/>): destroyed. Instanced mode keeps nothing per flock.
+    /// </summary>
+    public static void Release(object renderData)
+    {
+        if (!(renderData is PrefabSet set)) return;
+        foreach (GameObject go in set.go) if (go != null) Object.Destroy(go);
+    }
+
     PrefabSet CreateSet(int count)
     {
         var set = new PrefabSet

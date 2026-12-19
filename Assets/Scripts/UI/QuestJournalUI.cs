@@ -22,8 +22,7 @@ public class QuestJournalUI : MonoBehaviour
     [Tooltip("Panel from the scene (also referenced by UnifiedUIManager). Its children are replaced at runtime.")]
     public GameObject journalPanel;
 
-    // Layout, in theme reference units.
-    static readonly Vector2 PanelSize = new Vector2(1040f, 680f);
+    // Layout, in theme reference units (the panel itself is GamePanelFrame.Size).
     const float Pad = 24f;
     const float HeaderHeight = 92f;
     const float FooterHeight = 52f;
@@ -145,6 +144,14 @@ public class QuestJournalUI : MonoBehaviour
         }
 
         summaryText.text = $"{active.Count} en cours   ·   {completed.Count} terminée{(completed.Count > 1 ? "s" : "")}";
+
+        // Gathering goal of a recipe (PlayerCraftGoal): personal, not a mission, on top.
+        PlayerCraftGoal craftGoal = PlayerCraftGoal.LocalActive;
+        if (craftGoal != null)
+        {
+            BuildSection("Objectif de récolte", 1);
+            BuildCraftGoalCard(craftGoal);
+        }
 
         BuildSection("En cours", active.Count);
         if (active.Count == 0)
@@ -284,6 +291,60 @@ public class QuestJournalUI : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Card of the craft goal (F7 BUG-20261217-221815, steps BUG-20261218-111135): the recipe, its steps in order, what is
+    /// looked for now and how far; « Carte » and « Abandonner ». No giver, no reward: never a journal quest.
+    /// </summary>
+    void BuildCraftGoalCard(PlayerCraftGoal goal)
+    {
+        var theme = UITheme.Current;
+        CraftRecipe recipe = goal.Recipe;
+        var card = new GameObject("CraftGoal", typeof(RectTransform));
+        card.transform.SetParent(listContent, false);
+        var bg = card.AddComponent<Image>();
+        UIThemeApplier.Card(bg);
+        UIThemeApplier.SetAccentColor(bg.rectTransform, theme.accentQuest, top: false);
+        AddHeight(card, ActiveCardHeight);
+
+        const float inset = 18f;
+        Sprite sprite = !string.IsNullOrEmpty(recipe.outputId) ? UIIcons.ForItem(recipe.outputId) : UIIcons.Get(UIIcons.Document);
+        Image icon = UIIcons.CreateImage(card.transform, sprite, UIIcons.ListSize);
+        UIThemeApplier.Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(inset, 0f), new Vector2(UIIcons.ListSize, UIIcons.ListSize));
+        float textLeft = inset + UIIcons.ListSize + 12f;
+        const float buttonsWidth = 2f * 104f + 6f;
+
+        var type = theme.CreateText(card.transform, "Type", UITextRole.Label);
+        type.color = theme.accentQuest;
+        type.text = "Objectif   " + $"<color=#{UIThemeApplier.Hex(theme.textPrimary)}>{recipe.displayName}</color>";
+        UIThemeApplier.Place(type.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, 1f),
+            new Vector2(textLeft, -10f), new Vector2(-(textLeft + buttonsWidth + inset), 20f));
+
+        var abandon = theme.CreateButton(card.transform, "Abandonner", UIButtonKind.Secondary);
+        UIThemeApplier.Place((RectTransform)abandon.transform, Vector2.one, Vector2.one, Vector2.one,
+            new Vector2(-inset, -6f), new Vector2(104f, 28f));
+        abandon.onClick.AddListener(() => { goal.Abandon(); Refresh(resetScroll: false); });
+
+        bool locatable = MapPointCollector.TryGetQuestTarget(PlayerCraftGoal.MapId, out _, out _);
+        var map = theme.CreateButton(card.transform, "Carte", locatable ? UIButtonKind.Secondary : UIButtonKind.Disabled);
+        UIThemeApplier.Place((RectTransform)map.transform, Vector2.one, Vector2.one, Vector2.one,
+            new Vector2(-(inset + 110f), -6f), new Vector2(104f, 28f));
+        if (locatable) map.onClick.AddListener(() => WorldMapUI.ShowQuest(PlayerCraftGoal.MapId));
+
+        var desc = theme.CreateText(card.transform, "Progress", UITextRole.Body);
+        desc.text = goal.ProgressLine;
+        desc.textWrappingMode = TextWrappingModes.Normal;
+        desc.alignment = TextAlignmentOptions.TopLeft;
+        desc.fontSize = theme.bodySize - 1f;
+        UIThemeApplier.Stretch(desc.rectTransform, new Vector2(textLeft, 32f), new Vector2(inset, 40f));
+
+        var meta = theme.CreateText(card.transform, "Next", UITextRole.Small);
+        meta.text = goal.NextLine + "   ·   objectif personnel, sans récompense";
+        meta.overflowMode = TextOverflowModes.Ellipsis;
+        UIThemeApplier.Place(meta.rectTransform, Vector2.zero, new Vector2(1f, 0f), Vector2.zero,
+            new Vector2(textLeft, 9f), new Vector2(-(textLeft + inset), 22f));
+    }
+
     void ShowDetails(JournalQuest quest, QuestJournal journal)
     {
         var theme = UITheme.Current;
@@ -368,6 +429,7 @@ public class QuestJournalUI : MonoBehaviour
             case QuestType.ESCORT:   return "Escorte";
             case QuestType.TREASURE: return "Trésor";
             case QuestType.OBSERVE:  return "Observation";
+            case QuestType.HUNT:     return "Chasse";
             default:                 return "Mission";
         }
     }
@@ -379,6 +441,27 @@ public class QuestJournalUI : MonoBehaviour
         string zone = string.IsNullOrEmpty(q.zoneName) ? null : TextFormatter.FormatName(q.zoneName);
         string giver = string.IsNullOrEmpty(q.giverNPCName) ? null : TextFormatter.FormatName(q.giverNPCName);
         int n = Mathf.Max(1, q.maxProgress);
+        // HUNT: kill the beast, then bring its proof (butchered from the carcass) to the giver.
+        if (q.questType == QuestType.HUNT)
+        {
+            string proof = HuntQuestRules.ProofPhrase(q.objectName);
+            string to = giver != null ? $" à {giver}" : "";
+            if (!q.AreObjectivesComplete)
+            {
+                string beast = FaunaSpeciesRegistry.TryParse(q.objectName, out CreatureSpeciesId species)
+                    ? HuntQuestRules.BeastPhrase(species) : "la bête qui rôde";
+                return $"Abattre {beast}" + (zone != null ? $" près de {zone}" : "") + $", puis rapporter {proof}{to}.";
+            }
+            return HuntQuestRules.HasProof(q)
+                ? $"Rapporter {proof}{to}."
+                : $"Bête abattue : la dépecer et rapporter {proof}{to}.";
+        }
+        // Done, only the hand-in is left (BUG-20261218-105415): the goal is now the giver.
+        if (q.AreObjectivesComplete && giver != null && q.questType != QuestType.FETCH
+            && q.questType != QuestType.DELIVERY && q.questType != QuestType.GUIDED)
+            return q.questType == QuestType.EXPLORE
+                ? $"Retourner voir {giver} pour lui rendre compte" + (zone != null ? $" ({zone})." : ".")
+                : $"Retourner voir {giver}.";
         switch (q.questType)
         {
             case QuestType.FETCH:
@@ -389,7 +472,9 @@ public class QuestJournalUI : MonoBehaviour
                 return $"Livrer : {obj}" + (zone != null ? $" ({zone})." : ".");
             case QuestType.EXPLORE:
                 if (zone == null) break;
-                return $"Explorer : {zone}.";
+                // By clues (ExploreQuestArea): the giver's description while the place is unknown.
+                string clue = ExploreQuestArea.ClueFor(q);
+                return clue.Length > 0 ? $"Explorer : {zone}. {clue}" : $"Explorer : {zone}.";
             case QuestType.TALK:
                 if (obj == null) break;
                 return $"Parler à {obj}.";
@@ -467,8 +552,7 @@ public class QuestJournalUI : MonoBehaviour
         foreach (Transform child in panel) child.gameObject.SetActive(false);
 
         UIThemeApplier.Panel(journalPanel.GetComponent<Image>(), UIAccent.Quest, alpha: 1f);
-        UIThemeApplier.Place(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, PanelSize);
-        UIScreenFit.Apply(panel, PanelSize, 0.9f, 0.92f, capAtReferenceScale: true);
+        GamePanelFrame.Apply(panel);   // same size and place as the other player panels
 
         var body = new GameObject("ThemedJournal", typeof(RectTransform));
         body.transform.SetParent(panel, false);
@@ -515,7 +599,7 @@ public class QuestJournalUI : MonoBehaviour
 
         // ---- Footer hint
         var hint = theme.CreateText(bodyRT, "Hint", UITextRole.Small);
-        hint.text = "J ou Échap : fermer";
+        InputHintText.Bind(hint, "J ou Échap : fermer", "LB / RB : onglets   ·   croix bas ou B : fermer");
         hint.color = theme.textDisabled;
         UIThemeApplier.Place(hint.rectTransform, Vector2.zero, new Vector2(1f, 0f), Vector2.zero,
             new Vector2(Pad, 14f), new Vector2(-2f * Pad, 24f));

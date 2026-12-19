@@ -72,7 +72,7 @@ public class MainMenuUI : MonoBehaviour
         }
         
         // Pause the game
-        Time.timeScale = 0f;
+        GamePause.Request(this, "main menu");
         
         // Le curseur est géré par SmartCursorManager (autorité unique).
 
@@ -94,7 +94,7 @@ public class MainMenuUI : MonoBehaviour
         // Handle ESC to show quit confirmation from main menu
         if (mainMenuPanel != null && mainMenuPanel.activeInHierarchy)
         {
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (Input.GetKeyDown(KeyCode.Escape) || GameInput.PadDown(GameAction.Pause))
             {
                 // Show quit confirmation
                 ShowQuitConfirmation();
@@ -330,7 +330,7 @@ public class MainMenuUI : MonoBehaviour
             mainMenuPanel.SetActive(false);
             
         // Resume game time
-        Time.timeScale = 1f;
+        GamePause.Release(this);
         
         // Enable player control
         EnablePlayerControl();
@@ -351,7 +351,7 @@ public class MainMenuUI : MonoBehaviour
     
     void DisablePlayerControl()
     {
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player != null)
         {
             player.EnableControls(false);
@@ -360,7 +360,7 @@ public class MainMenuUI : MonoBehaviour
     
     void EnablePlayerControl()
     {
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player != null)
         {
             player.EnableControls(true);
@@ -384,7 +384,7 @@ public class MainMenuUI : MonoBehaviour
         UpdateButtonVisibility();
         
         // Pause game
-        Time.timeScale = 0f;
+        GamePause.Request(this, "main menu");
         
         // Disable player
         DisablePlayerControl();

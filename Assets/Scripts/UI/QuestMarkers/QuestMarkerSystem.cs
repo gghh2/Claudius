@@ -44,6 +44,15 @@ public class QuestMarkerSystem : MonoBehaviour
     [Tooltip("Arrow pinned to the screen edge (with distance) when the target is off screen. " +
              "Off by default: the top compass bar (CompassBar) shows off-screen targets.")]
     [SerializeField] private bool showOffscreenArrow = false;
+    [Tooltip("The on-screen label (objective name + distance) only appears within this distance (m). " +
+             "Farther away, the compass bar and the map show the objective.")]
+    [SerializeField] private float labelShowDistance = 60f;
+    [Tooltip("Distance (m) under which the label is fully visible; it fades in between this and labelShowDistance.")]
+    [SerializeField] private float labelFullDistance = 40f;
+    [Range(0f, 1f)]
+    [SerializeField] private float labelMaxAlpha = 0.8f;
+    [Tooltip("Radius (pixels at 1080p) kept clear around the screen centre: the label never sits on the reticle.")]
+    [SerializeField] private float reticleClearRadius = 90f;
     [SerializeField] private bool enablePulse = true;
     [SerializeField] private float pulseSpeed = QuestSystemConfig.MarkerPulseSpeed;
     [SerializeField] private float pulseAmount = QuestSystemConfig.MarkerPulseAmount;
@@ -137,6 +146,11 @@ public class QuestMarkerSystem : MonoBehaviour
     private Dictionary<string, MarkerTarget> GetActiveQuestTargets()
     {
         var targets = new Dictionary<string, MarkerTarget>();
+
+        // Gathering goal of a recipe (PlayerCraftGoal, F7 BUG-20261217-221815): beside the tracked quest.
+        PlayerCraftGoal craftGoal = PlayerCraftGoal.LocalActive;
+        if (craftGoal != null && craftGoal.TryGetTarget(out Vector3 gatherAt, out string gatherLabel))
+            targets[PlayerCraftGoal.MapId] = new MarkerTarget { position = gatherAt, displayName = gatherLabel, questType = QuestType.FETCH };
         
         if (QuestManager.Instance == null || QuestJournal.Instance == null) return targets;
         
@@ -155,6 +169,26 @@ public class QuestMarkerSystem : MonoBehaviour
             return targets;
         }
         
+        // HUNT: the beast's territory, approximately (never the animal itself, never the hamlet in zoneName).
+        if (activeQuest.questData.questType == QuestType.HUNT)
+        {
+            if (HuntQuestRules.TryGetArea(activeQuest, out Vector3 huntAt, out string huntLabel))
+                targets["hunt_" + activeQuest.questId] = new MarkerTarget { position = huntAt, displayName = huntLabel, questType = QuestType.HUNT };
+            return targets;
+        }
+
+        // EXPLORE by clues: the approximate area while the place is unknown (ExploreQuestArea), never the place.
+        if (ExploreQuestArea.TryGet(activeQuest, player.position, out Vector3 exploreAt, out _, out QuestZone exploreZone))
+        {
+            targets["explore_" + activeQuest.questId] = new MarkerTarget
+            {
+                position = exploreAt,
+                displayName = $"Explorer : {exploreZone.DisplayName} (secteur approximatif)",
+                questType = QuestType.EXPLORE
+            };
+            return targets;
+        }
+
         // Trouver la zone de la quête
         QuestZone zone = FindQuestZone(activeQuest);
         
@@ -312,7 +346,9 @@ public class QuestMarkerSystem : MonoBehaviour
                 targets[key] = new MarkerTarget
                 {
                     position = npc.transform.position,
-                    displayName = $"Retourner voir {quest.giverNPCName}",
+                    displayName = quest.questData.questType == QuestType.EXPLORE
+                        ? $"Rendre compte à {TextFormatter.FormatName(quest.giverNPCName)}"   // BUG-20261218-105415
+                        : $"Retourner voir {TextFormatter.FormatName(quest.giverNPCName)}",
                     questType = quest.questData.questType
                 };
                 break;
@@ -348,7 +384,8 @@ public class QuestMarkerSystem : MonoBehaviour
                 gameObject = markerObj,
                 image = markerObj.GetComponent<Image>(),
                 distanceText = markerObj.GetComponentInChildren<TextMeshProUGUI>(),
-                rectTransform = markerObj.GetComponent<RectTransform>()
+                rectTransform = markerObj.GetComponent<RectTransform>(),
+                canvasGroup = markerObj.GetComponent<CanvasGroup>()
             };
             activeMarkers[markerId] = marker;
         }
@@ -365,6 +402,9 @@ public class QuestMarkerSystem : MonoBehaviour
         
         Image img = marker.AddComponent<Image>();
         img.raycastTarget = false;
+        CanvasGroup group = marker.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
+        group.interactable = false;
         
         // Utiliser le sprite custom si disponible
         if (useCustomSprite && customMarkerSprite != null)
@@ -395,11 +435,11 @@ public class QuestMarkerSystem : MonoBehaviour
             
             RectTransform textRect = textObj.AddComponent<RectTransform>();
             textRect.anchoredPosition = new Vector2(0, -markerSize * 0.6f);
-            textRect.sizeDelta = new Vector2(100, 30);
+            textRect.sizeDelta = new Vector2(320, 60);   // wide enough: zone names on one line
             
             TextMeshProUGUI text = textObj.AddComponent<TextMeshProUGUI>();
             text.text = "0m";
-            text.fontSize = 14;
+            text.fontSize = 13;
             text.alignment = TextAlignmentOptions.Center;
             text.color = Color.white;
             text.outlineWidth = 0.2f;
@@ -473,14 +513,29 @@ public class QuestMarkerSystem : MonoBehaviour
 
         if (isVisible)
         {
+            // Far away, a distant target projects near the horizon in the view
+            // direction, i.e. close to the reticle (F7 BUG-20261217-215655):
+            // the compass bar and the map already show it, no label then.
+            if (distance > labelShowDistance)
+            {
+                marker.gameObject.SetActive(false);
+                return;
+            }
+
             // Cible a l'ecran : on place le label au-dessus de la cible
             // (projection 3D -> ecran + offset vertical). On masque la
             // fleche (inutile quand la cible est visible) et on affiche
             // juste le nom de la quete + la distance. Sans rotation.
             Vector3 worldAbove = target.position + Vector3.up * 2.5f;
             Vector3 abovePixel = mainCamera.WorldToScreenPoint(worldAbove);
-            marker.gameObject.transform.position = abovePixel;
+            marker.gameObject.transform.position = KeepOffReticle(abovePixel);
             marker.gameObject.transform.rotation = Quaternion.identity;
+            if (marker.canvasGroup != null)
+            {
+                // Fades in between labelShowDistance and labelFullDistance.
+                float fade = Mathf.InverseLerp(labelShowDistance, Mathf.Min(labelFullDistance, labelShowDistance - 0.01f), distance);
+                marker.canvasGroup.alpha = labelMaxAlpha * Mathf.SmoothStep(0f, 1f, fade);
+            }
             if (marker.image != null) marker.image.enabled = false;
             if (marker.distanceText != null)
                 marker.distanceText.text = $"{target.displayName}\n{Mathf.RoundToInt(distance)}m";
@@ -498,6 +553,7 @@ public class QuestMarkerSystem : MonoBehaviour
         // Cible hors-ecran : on reactive la fleche au cas ou elle aurait
         // ete masquee a la frame precedente.
         if (marker.image != null) marker.image.enabled = true;
+        if (marker.canvasGroup != null) marker.canvasGroup.alpha = 1f;
         
         Vector2 screenCenter = new Vector2(0.5f, 0.5f);
         Vector2 direction = new Vector2(screenPos.x - 0.5f, screenPos.y - 0.5f).normalized;
@@ -521,6 +577,22 @@ public class QuestMarkerSystem : MonoBehaviour
             marker.distanceText.text = $"{Mathf.RoundToInt(distance)}m";
     }
     
+    /// <summary>
+    /// Pushes a screen point out of the circle kept clear around the screen
+    /// centre (reticle), upward: the label never covers what the player aims at.
+    /// </summary>
+    private Vector3 KeepOffReticle(Vector3 pixel)
+    {
+        float radius = reticleClearRadius * Screen.height / 1080f;
+        if (radius <= 0f) return pixel;
+        Vector2 centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+        float dx = pixel.x - centre.x;
+        float dy = pixel.y - centre.y;
+        if (dx * dx + dy * dy >= radius * radius) return pixel;
+        pixel.y = centre.y + Mathf.Sqrt(Mathf.Max(0f, radius * radius - dx * dx));
+        return pixel;
+    }
+
     private void AnimateMarkers()
     {
         float scale = 1f + Mathf.Sin(Time.time * pulseSpeed) * pulseAmount;
@@ -529,7 +601,9 @@ public class QuestMarkerSystem : MonoBehaviour
         {
             if (marker.gameObject.activeSelf)
             {
-                marker.rectTransform.localScale = Vector3.one * scale;
+                // The text label (arrow image hidden) stays still: discreet.
+                bool labelOnly = marker.image != null && !marker.image.enabled;
+                marker.rectTransform.localScale = labelOnly ? Vector3.one : Vector3.one * scale;
             }
         }
     }
@@ -582,5 +656,6 @@ public class QuestMarkerSystem : MonoBehaviour
         public Image image;
         public TextMeshProUGUI distanceText;
         public RectTransform rectTransform;
+        public CanvasGroup canvasGroup;
     }
 }

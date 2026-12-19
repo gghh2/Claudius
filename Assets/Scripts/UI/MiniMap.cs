@@ -48,6 +48,7 @@ public class MiniMap : MonoBehaviour
     const float IconSize = 9f;
     const float EdgeMargin = 7f;
     const float RefreshInterval = 0.25f;
+    const float OtherPlayerSize = 14f;
 
     Camera mapCam;
     RenderTexture rt;
@@ -66,6 +67,11 @@ public class MiniMap : MonoBehaviour
     CanvasGroup hudGroup; // hidden under full-screen panels (journal, inventory, options...)
     RawImage fogImage;
     RawImage pathImage;
+    RawImage waterImage; // lakes and rivers (MapWaterLayer): the water shader is invisible from above
+
+    // Other players of a network session (F7 BUG-20261218-205051), built on first need: nothing in solo.
+    readonly List<OtherPlayerMark> others = new List<OtherPlayerMark>();
+    MapPlayerArrows otherArrows;
 
     void Awake()
     {
@@ -83,7 +89,7 @@ public class MiniMap : MonoBehaviour
     {
         if (target == null)
         {
-            var p = GameObject.FindGameObjectWithTag("Player");
+            var p = PlayerRegistry.LocalObject;
             if (p != null) target = p.transform;
         }
 
@@ -104,7 +110,7 @@ public class MiniMap : MonoBehaviour
 
         if (target == null)
         {
-            var p = GameObject.FindGameObjectWithTag("Player");
+            var p = PlayerRegistry.LocalObject;
             if (p != null) target = p.transform;
             else return;
         }
@@ -169,6 +175,11 @@ public class MiniMap : MonoBehaviour
         if (target != null) MapPointCollector.CollectNearby(target.position, points);
         MapPointCollector.CollectQuests(points); // en dernier : dessinés par-dessus
         if (fogImage != null) fogImage.texture = MapExploration.FogTexture; // reconstruite seulement si le masque a changé
+        if (waterImage != null)
+        {
+            waterImage.texture = MapWaterLayer.Texture;
+            waterImage.enabled = waterImage.texture != null;
+        }
         if (pathImage != null)
         {
             pathImage.texture = MapPathLayer.Texture;
@@ -225,6 +236,33 @@ public class MiniMap : MonoBehaviour
             icon.gameObject.SetActive(true);
         }
         for (int i = used; i < icons.Count; i++) icons[i].gameObject.SetActive(false);
+        UpdateOtherPlayers(center, worldSpan, half, limit);
+    }
+
+    /// <summary>
+    /// The other players (network session): an arrow of their colour along their heading; out of view, a smaller
+    /// arrow on the edge pointing toward them. Above the other markers.
+    /// </summary>
+    void UpdateOtherPlayers(Vector3 center, float worldSpan, Vector2 half, Vector2 limit)
+    {
+        MapOtherPlayers.Collect(others);
+        if (otherArrows == null)
+        {
+            if (others.Count == 0) return;
+            otherArrows = new MapPlayerArrows(markerLayer, OtherPlayerSize, false);
+        }
+        for (int i = 0; i < others.Count; i++)
+        {
+            OtherPlayerMark o = others[i];
+            var p = new Vector2((o.position.x - center.x) / worldSpan * half.x * 2f,
+                                (o.position.z - center.z) / worldSpan * half.y * 2f);
+            float outside = Mathf.Max(Mathf.Abs(p.x) / limit.x, Mathf.Abs(p.y) / limit.y);
+            if (outside > 1f)
+                otherArrows.Show(i, p / outside, -Mathf.Atan2(p.x, p.y) * Mathf.Rad2Deg, o.color, null, 1f, 0.75f, 0.75f);
+            else
+                otherArrows.Show(i, p, MapIcons.HeadingToUiAngle(o.forward), o.color, null, 1f, 1f, 1f);
+        }
+        otherArrows.HideFrom(others.Count);
     }
 
     /// <summary>Cadre la portion du masque d'exploration vue par la caméra de la mini-map.</summary>
@@ -238,6 +276,7 @@ public class MiniMap : MonoBehaviour
                                    (c.z - span * 0.5f - area.yMin) / area.height,
                                    span / area.width, span / area.height);
         if (pathImage != null) pathImage.uvRect = fogImage.uvRect;
+        if (waterImage != null) waterImage.uvRect = fogImage.uvRect;
     }
 
     Image IconAt(int index)
@@ -316,6 +355,18 @@ public class MiniMap : MonoBehaviour
         hudImage.texture = rt;
         hudImage.raycastTarget = false;
 
+        // Eau (lacs, rivières) : même rectangle monde que le brouillard, sous les sentiers.
+        var waterGo = new GameObject("Water");
+        waterGo.transform.SetParent(imgGo.transform, false);
+        waterImage = waterGo.AddComponent<RawImage>();
+        waterImage.raycastTarget = false;
+        waterImage.enabled = false;
+        var waterRt = waterImage.rectTransform;
+        waterRt.anchorMin = Vector2.zero;
+        waterRt.anchorMax = Vector2.one;
+        waterRt.offsetMin = Vector2.zero;
+        waterRt.offsetMax = Vector2.zero;
+
         // Sentiers (même rectangle monde que le brouillard), sous le brouillard.
         var pathGo = new GameObject("Paths");
         pathGo.transform.SetParent(imgGo.transform, false);
@@ -367,7 +418,7 @@ public class MiniMap : MonoBehaviour
 
         // Rappel de la grande carte, en bas à gauche du cadre.
         var hint = UITheme.Current.CreateText(root.transform, "MapHint", UITextRole.Small);
-        hint.text = "M : carte";
+        InputHintText.Bind(hint, () => GameInput.Label(GameAction.Map, "M") + " : carte");
         hint.fontSize = 12;
         hint.color = UITheme.Current.textPrimary;
         hint.outlineWidth = 0.25f;

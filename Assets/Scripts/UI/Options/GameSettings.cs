@@ -93,6 +93,15 @@ public static class GameSettings
         set { PlayerPrefs.SetInt(ShowCompassKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
+    public const string ShowCenterDotKey = "Hud.ShowCenterDot";
+
+    /// <summary>Small white dot at the screen centre (<see cref="CenterDotHUD"/>), on by default. Machine setting.</summary>
+    public static bool ShowCenterDot
+    {
+        get => PlayerPrefs.GetInt(ShowCenterDotKey, 1) == 1;
+        set { PlayerPrefs.SetInt(ShowCenterDotKey, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
     // ---- NPC chatter
 
     /// <summary>

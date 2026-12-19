@@ -7,15 +7,15 @@ using UnityEngine.UI;
 /// canvas, registered at runtime in <see cref="UnifiedUIManager"/> as <see cref="UnifiedUIPanelNames.Craft"/>
 /// (Échap closes it, the game is paused while it is open; the timed craft runs on real time).
 /// Header (title, how many recipes can be made here), then the shared <see cref="CraftView"/>
-/// (recipes by station on the left, the selected recipe on the right). The inventory has the same
-/// view in its « Fabriquer » tab. Created once per session, lives across scenes; only opens in Game.
+/// (recipes by station on the left, the selected recipe on the right). Also reached from the panel tab bar
+/// (« Fabriquer », <see cref="PanelTabBar"/>). Created once per session, lives across scenes; only opens in Game.
 /// </summary>
 public class CraftPanel : MonoBehaviour
 {
     public const KeyCode ToggleKey = KeyCode.P;
     const int SortingOrder = 150;
 
-    static readonly Vector2 PanelSize = new Vector2(980f, 640f);
+    // Layout, in theme reference units (the card itself is GamePanelFrame.Size).
     const float Pad = 24f;
     const float HeaderHeight = 92f;
     const float FooterHeight = 52f;
@@ -55,7 +55,7 @@ public class CraftPanel : MonoBehaviour
         if (IsOpen) view.Tick();
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
         if (UIInputUtils.IsTypingInInputField()) return;
-        if (!Input.GetKeyDown(ToggleKey)) return;
+        if (!GameInput.Down(GameAction.Craft, ToggleKey)) return;
         if (IsOpen) Close();
         else Open();
     }
@@ -74,7 +74,7 @@ public class CraftPanel : MonoBehaviour
         UnifiedUIManager ui = UnifiedUIManager.Instance;
         if (ui != null && ui.IsShowingPanel) return;
         if (ShopUI.Instance != null && ShopUI.Instance.IsOpen) return;
-        if (PlayerVitals.Instance != null && PlayerVitals.Instance.IsDead) return;
+        if (PlayerRegistry.LocalVitals != null && PlayerRegistry.LocalVitals.IsDead) return;
 
         EnsureBuilt();
         if (ui != null)
@@ -135,8 +135,7 @@ public class CraftPanel : MonoBehaviour
         theme.StylePanel(cardImg, UIAccent.Success);
         cardImg.color = new Color(cardImg.color.r, cardImg.color.g, cardImg.color.b, 1f);
         var cardRT = (RectTransform)card.transform;
-        UIThemeApplier.Place(cardRT, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, PanelSize);
-        UIScreenFit.Apply(cardRT, PanelSize, 0.9f, 0.92f, capAtReferenceScale: true);
+        GamePanelFrame.Apply(cardRT);   // same size and place as the other player panels
 
         // ---- Header
         var title = theme.CreateText(cardRT, "Title", UITextRole.Title);
@@ -164,7 +163,8 @@ public class CraftPanel : MonoBehaviour
 
         // ---- Footer hint
         var hint = theme.CreateText(cardRT, "Hint", UITextRole.Small);
-        hint.text = "Survol : détails rapides   ·   Clic : choisir une recette   ·   P ou Échap : fermer";
+        InputHintText.Bind(hint, "Survol : détails rapides   ·   Clic : choisir une recette   ·   P ou Échap : fermer",
+            "A : choisir une recette   ·   LB / RB : onglets   ·   croix droite ou B : fermer");
         hint.color = theme.textDisabled;
         UIThemeApplier.Place(hint.rectTransform, Vector2.zero, new Vector2(1f, 0f), Vector2.zero,
             new Vector2(Pad, 14f), new Vector2(-2f * Pad, 24f));

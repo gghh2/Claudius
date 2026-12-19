@@ -39,6 +39,9 @@ public class StaminaUI : MonoBehaviour
     const float TrackHeight = 7f;
     const float LowThreshold = 0.25f;
     RectTransform fillRect;
+    // Own sorting over a panel that keeps the status HUD (StatusHudOverPanel): the bar's canvas is the shared one.
+    Canvas liftCanvas;
+    static readonly Vector3[] Corners = new Vector3[4];
     
     void Start()
     {
@@ -218,7 +221,7 @@ public class StaminaUI : MonoBehaviour
     
     void FindPlayerController()
     {
-        playerController = FindFirstObjectByType<PlayerControllerCC>();
+        playerController = PlayerRegistry.Local;
         
         if (playerController == null)
         {
@@ -265,7 +268,17 @@ public class StaminaUI : MonoBehaviour
     
     void UpdateVisibility(float percentage)
     {
-        // Like the other HUD elements: hidden under full-screen panels and the dialogue.
+        // Like the other HUD elements: hidden under full-screen panels and the dialogue, but shown in full with the
+        // survival gauges over the panels that keep the status HUD: inventory, craft (BUG-20261217-213225,
+        // BUG-20261218-114946), above their veil; hidden if it would overlap their frame.
+        bool overPanel = StatusHudOverPanel.Active && playerController.useStamina;
+        LiftOverPanel(overPanel);
+        if (overPanel)
+        {
+            canvasGroup.alpha = ClearOfPanel() ? 1f : 0f;
+            hideTimer = 0f;
+            return;
+        }
         if (UnifiedUIManager.HudShouldHide(keepDuringDialogue: false))
         {
             canvasGroup.alpha = 0f;
@@ -296,5 +309,27 @@ public class StaminaUI : MonoBehaviour
                 canvasGroup.alpha = Mathf.Lerp(canvasGroup.alpha, 0f, Time.unscaledDeltaTime * fadeSpeed);
             }
         }
+    }
+
+    /// <summary>Over a panel that keeps the HUD, the bar draws above it (a nested canvas with its own order); otherwise as before.</summary>
+    void LiftOverPanel(bool over)
+    {
+        if (!over && liftCanvas == null) return;
+        if (liftCanvas == null)
+        {
+            liftCanvas = staminaBarContainer.GetComponent<Canvas>();
+            if (liftCanvas == null) liftCanvas = staminaBarContainer.AddComponent<Canvas>();
+        }
+        if (liftCanvas.overrideSorting != over) liftCanvas.overrideSorting = over;
+        if (over) liftCanvas.sortingOrder = StatusHudOverPanel.SortingOrder(SurvivalHUD.HudSortingOrder);
+    }
+
+    /// <summary>The bar (screen pixels, overlay canvas) does not overlap the panel's frame.</summary>
+    bool ClearOfPanel()
+    {
+        if (containerRect == null) return true;
+        containerRect.GetWorldCorners(Corners);
+        Vector2 min = Corners[0], max = Corners[2];
+        return StatusHudOverPanel.FitScale(min, max - min) >= 1f;
     }
 }

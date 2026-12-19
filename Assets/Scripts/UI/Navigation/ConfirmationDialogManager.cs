@@ -36,6 +36,19 @@ public class ConfirmationDialogManager : MonoBehaviour
     // Current dialog state
     private Action onConfirmAction;
     private Action onCancelAction;
+    private int closedFrame = -1;
+
+    /// <summary>The dialog is up: Échap / pad B cancel it, nothing behind reacts (still true on the closing frame).</summary>
+    public static bool OwnsEscape =>
+        instance != null && (instance.IsOpen || instance.closedFrame == Time.frameCount);
+
+    bool IsOpen => dialogPanel != null && dialogPanel.activeInHierarchy;
+
+    void Update()
+    {
+        // Échap or pad B / Back: « Annuler » (the pause behind used to close instead).
+        if (IsOpen && closedFrame != Time.frameCount && GameInput.MenuBackDown()) OnCancelClicked();
+    }
     
     void Awake()
     {
@@ -113,6 +126,10 @@ public class ConfirmationDialogManager : MonoBehaviour
             }
             canvas.overrideSorting = true;
             canvas.sortingOrder = 100; // High value to be on top
+
+            // Pad: « Annuler » selected first (quit / main menu lose the progress).
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (GameInput.UsingPad && es != null && cancelButton != null) es.SetSelectedGameObject(cancelButton.gameObject);
         }
     }
     
@@ -185,6 +202,7 @@ public class ConfirmationDialogManager : MonoBehaviour
         {
             Debug.Log("[ConfirmationDialog] Closing dialog panel");
             dialogPanel.SetActive(false);
+            closedFrame = Time.frameCount;
         }
     }
     

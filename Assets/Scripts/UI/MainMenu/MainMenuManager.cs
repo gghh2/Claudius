@@ -34,6 +34,9 @@ public class MainMenuManager : MonoBehaviour
     
     // Audio
     private AudioSource audioSource;
+
+    // Layout, look and navigation of the menu (lot menu_principal).
+    private MainMenuColumn column;
     
     void Start()
     {
@@ -49,12 +52,21 @@ public class MainMenuManager : MonoBehaviour
 
         // Themed options page (same screen as the pause menu options); « Retour » / Échap.
         OptionsScreen.Attach(optionsPanel, ShowMainMenu, handleEscape: true);
+        // Themed credits page (third-party assets, CC-BY); « Retour » / Échap.
+        CreditsScreen.Attach(creditsPanel, ShowMainMenu);
+        // « Multijoueur » button + lobby screen (lot mp_session).
+        MultiplayerMenu.Attach(mainMenuPanel, newGameButton, loadGameButton, ShowMainMenu);
+        // Left column over the title artwork, logo top left, version bottom right (lot menu_principal; it also
+        // applies the artwork and the veils of MenuBackdrop).
+        column = MainMenuColumn.Attach(mainMenuPanel, continueButton, newGameButton, loadGameButton, null,
+                                       optionsButton, creditsButton, quitButton);
         
-        // Check if continue is available - with delay to ensure SaveGameManager is ready
+        // « Continuer » only with a save: checked now, then again while SaveGameManager starts up.
+        UpdateContinueButton();
         StartCoroutine(UpdateContinueButtonDelayed());
         
         // Ensure we're at normal time scale
-        Time.timeScale = 1f;
+        GamePause.ResetAll("main menu");
         
         // Hide loading screen
         if (loadingScreen != null)
@@ -81,7 +93,7 @@ public class MainMenuManager : MonoBehaviour
             UpdateContinueButton();
             
             // If we found saves, stop trying
-            if (continueButton != null && continueButton.interactable)
+            if (continueButton != null && continueButton.gameObject.activeSelf)
                 break;
                 
             yield return new WaitForSeconds(0.1f);
@@ -127,14 +139,12 @@ public class MainMenuManager : MonoBehaviour
             hasSave = saves != null && saves.Length > 0;
         }
         
+        // Shown only when there is a save to continue (the column closes up, the focus follows).
         continueButton.interactable = hasSave;
-        
-        // Optional: Change text color to indicate disabled state
-        TextMeshProUGUI buttonText = continueButton.GetComponentInChildren<TextMeshProUGUI>();
-        if (buttonText != null)
+        if (continueButton.gameObject.activeSelf != hasSave)
         {
-            // Use custom colors: #323232 when active, #C3C3C3 when disabled
-            buttonText.color = hasSave ? new Color32(0x32, 0x32, 0x32, 0xFF) : new Color32(0xC3, 0xC3, 0xC3, 0xFF);
+            continueButton.gameObject.SetActive(hasSave);
+            if (column != null) column.RefreshNavigation();
         }
     }
     
@@ -153,6 +163,9 @@ public class MainMenuManager : MonoBehaviour
         // It will only be updated when the player actually saves or loads a game
         // This way, if they quit without saving, Continue still works with their last save
         
+        // Character creator first, the last character pre-filled (lot mp_perso); the game starts on « Valider ».
+        if (CharacterCreatorScreen.Open(mainMenuPanel, () => StartCoroutine(LoadGameScene(true)), ShowMainMenu)) return;
+
         // Use SceneLoader for reliable loading
         StartCoroutine(LoadGameScene(true));
     }
@@ -440,9 +453,7 @@ public class MainMenuManager : MonoBehaviour
     
     void PlayClickSound()
     {
-        if (SoundEffectsManager.Instance != null)
-        {
-            SoundEffectsManager.Instance.PlaySound("UI_Click");
-        }
+        // Only when the sound is configured (none today): no « Sound not found » warning on every click.
+        MenuSound.Play(AudioConstants.UI.CLICK);
     }
 }

@@ -1,0 +1,84 @@
+# Généré depuis .claude-docs/reference/CREDITS.md : ne pas éditer à la main.
+
+## Claudius
+> Un jeu d'aventure et de survie réalisé avec Unity.
+Conception et développement	WarpZone	—	—	—
+Dialogues des personnages	OpenAI (gpt-4o-mini) ou modèle local (Ollama)	—	—	personnages et quêtes
+Moteur	Unity Technologies (Unity 6)	—	unity.com	—
+
+## Modèles 3D sous licence Creative Commons Attribution
+> Licence : CC-BY 4.0 (creativecommons.org/licenses/by/4.0). Modèles adaptés pour le jeu (maillage, matériaux, animations).
+protoceratops	Made_Rex	CC-BY 4.0	https://skfb.ly/pKK7Q	protocératops, bête de bât et troupeaux
+Brachiosaurus	Made_Rex	CC-BY 4.0	Sketchfab	brachiosaure
+T-Rex	Made_Rex	CC-BY 4.0	Sketchfab	tyrannosaure
+Triceratops	Made_Rex	CC-BY 4.0	Sketchfab	tricératops
+Ankylosaurus	Made_Rex	CC-BY 4.0	Sketchfab	ankylosaure
+Velociraptor	Made_Rex	CC-BY 4.0	Sketchfab	vélociraptor
+Flying Pterodactyl	seth the yutyrannus	CC-BY 4.0	https://skfb.ly/pGLxy	ptérodactyle
+Leather Saddle	jjmsmith01	CC-BY 4.0	https://skfb.ly/oOz6U	selle de bât
+Wooden archery recurve bow - Low Poly	Harry McNeill	CC-BY 4.0	https://skfb.ly/6yVYP	arc
+Arrow	Teslov	CC-BY 4.0	https://skfb.ly/6AZWH	flèches
+
+## Modèle 3D sous licence non commerciale
+> Licence : CC-BY-NC 4.0 (creativecommons.org/licenses/by-nc/4.0). Usage non commercial uniquement.
+Stylized fishing rod | Sea Land	Vladislav Horiainov	CC-BY-NC 4.0	https://skfb.ly/6RACF	canne à pêche
+
+## Musiques
+Ultranova	Piotr Hummel	CC-BY 4.0	freemusicarchive.org/music/piotr-hummel	musique
+Echoes	Piotr Hummel	CC-BY 4.0	freemusicarchive.org/music/piotr-hummel	musique
+Quietness not sustained	Piotr Hummel	CC-BY 4.0	freemusicarchive.org/music/piotr-hummel	musique
+Floating Time	Audioinsmusic	—	—	musique
+Future Horizons	Universfield	Licence Pixabay	pixabay.com	musique
+Burning Planet	—	Licence Pixabay	pixabay.com	musique
+Church Choir	—	Licence Pixabay	pixabay.com	musique
+Eona – Emotional Ambient Pop	—	Licence Pixabay	pixabay.com	musique
+Parallel Universe	Andrewkn	CC0	https://freesound.org/s/404458/	musique
+Ambient Dark Groove Building Electronic Music (Moth Lament)	SG80_MED1A	CC0	https://freesound.org/s/789401/	musique
+
+## Sons
+AMBForst_Late Spring.Forest Edge.Morning.Byrds.A Light Wind In The Trees 1_EM	newlocknew	CC-BY 4.0	https://freesound.org/s/811685/	ambiance de forêt
+Jungle Night Ambience Southern Thailand	Skjor1	CC0	https://freesound.org/s/386474/	ambiance de jungle la nuit
+Wind strong	Nox_Sound	CC0	https://freesound.org/s/591664/	vent fort
+Wind blowing	—	Licence Pixabay	pixabay.com	vent modéré
+Sons générés	ElevenLabs	—	elevenlabs.io	pas, cris des animaux, ambiances
+
+## Domaine public (CC0)
+> Aucune attribution requise : merci à leurs auteurs.
+Universal Animation Library	Quaternius	CC0	quaternius.com	animations des personnages
+Creel Basket	—	CC0	Sketchfab	hotte
+Prehistoric spear - artifacts low poly	—	CC0	Sketchfab	lance
+tree_bark_03	Poly Haven	CC0	polyhaven.com	écorces des arbres
+
+## Modèles libres de droits (CGTrader)
+> Licence libre de droits de CGTrader.
+Arbres	cgressource	—	cgtrader.com	arbres
+RealStones	—	—	cgtrader.com	pierres
+Pyrrosia lingua	—	—	cgtrader.com	fougères
+Sticks	—	—	cgtrader.com	branches au sol
+
+## Packs de ressources
+> Packs gratuits (Unity Asset Store et autres boutiques), sous la licence de leur boutique.
+Blacksmith's Tools	KristianDeLeon	—	—	forge
+RPG Medieval Props	—	—	—	tonneaux, caisses, outils, clôtures
+Modular Sewer Props	Ata Khani	—	—	tonneaux, échelles, planches
+Stylized Farm Asset Pack - Small	Easy3D	—	—	clôtures, outils de ferme
+RainFall Bench Asset	—	—	—	bancs et rondins
+Raw Wooden Furniture Free	—	—	—	mobilier
+Medieval Tavern Pack	—	—	—	taverne
+3D model Pack Baskets	—	—	—	paniers
+Crates And Barrels Pack Volume 1	—	—	—	tonneaux et caisses
+3D Game Kit Clay Pot	—	—	—	poteries
+Bottles	APOO	—	—	bouteilles
+Gardening Tools Pack	—	—	—	outils de jardin
+Columns ancient ruins	—	—	—	ruines
+Rocks and Boulders 2	—	—	—	rochers
+Stylized Rocks Lite	—	—	—	rochers
+Free Modular Character	GanzSe	—	—	personnages
+Sci-Fi ET plants	—	—	—	plantes extraterrestres
+Blink, Rabbits	—	—	—	animaux
+Simple Water Shader	IgniteCoders	—	—	eau
+
+## Polices
+Adelia	Carroline Herrera	—	—	carnet de faune, titres
+Aquiline Two	Manfred Klein, CybaPee	—	—	carnet de faune, texte
+Liberation Sans	Red Hat	SIL Open Font License	—	interface

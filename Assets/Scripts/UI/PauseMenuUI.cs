@@ -6,6 +6,8 @@ using System.Collections;
 /// <summary>
 /// Pause menu UI controller
 /// Handles in-game pause functionality
+/// Look and layout: <see cref="PauseMenuColumn"/> (same style as the main menu, lot menu_pause); the keyboard
+/// shortcuts shown on its buttons are read here (<see cref="Update"/>).
 /// </summary>
 public class PauseMenuUI : MonoBehaviour
 {
@@ -39,13 +41,16 @@ public class PauseMenuUI : MonoBehaviour
     void Start()
     {
         // Find player
-        player = GameObject.FindGameObjectWithTag("Player");
+        player = PlayerRegistry.LocalObject;
         if (player != null)
         {
             playerController = player.GetComponent<PlayerControllerCC>();
         }
         
         SetupUI();
+        // Labels (« Reprendre »...), order, style and the shortcut letters shown at the right with the keyboard.
+        PauseMenuColumn.Attach(pauseMenuPanel, resumeButton, saveLoadButton, optionsButton, unstuckButton,
+            respawnButton, mainMenuButton, quitButton);
         
         // Hide panels at start
         if (pauseMenuPanel != null)
@@ -125,7 +130,7 @@ public class PauseMenuUI : MonoBehaviour
     }
     
     // Player input while the pause menu is open: owned by UnifiedUIManager alone
-    // (PauseMenu panel has blocksGameplay = true -> EnableControls(false) / timeScale 0,
+    // (PauseMenu panel has blocksGameplay = true -> EnableControls(false) / GamePause request,
     // restored when returning to the game).
     //
     // This component used to toggle PlayerControllerCC.enabled from its own
@@ -208,7 +213,7 @@ public class PauseMenuUI : MonoBehaviour
 
     void Unstick()
     {
-        string refused = PlayerUnstuck.TryUnstick();
+        string refused = PlayerUnstuck.TryUnstick(PlayerRegistry.LocalIdentity);
         if (refused == null)
         {
             Resume();
@@ -318,7 +323,7 @@ public class PauseMenuUI : MonoBehaviour
     
     void OnDestroy()
     {
-        Time.timeScale = 1f;
+        GamePause.ResetAll("pause menu destroyed");
         
         if (resumeButton != null)
             resumeButton.onClick.RemoveListener(Resume);

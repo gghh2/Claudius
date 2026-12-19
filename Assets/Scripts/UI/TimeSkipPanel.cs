@@ -42,11 +42,15 @@ public class TimeSkipPanel : MonoBehaviour
     float hours = 8f;
     bool canSkip;
     string refusal;
+    // E on a berth of a passers' tent (PlayerTentBerth): the sleep is on that berth. Cleared by H.
+    PassersTent chosenTent;
+    int chosenBerth = -1;
 
     public bool IsChooserOpen { get { return chooserRoot != null && chooserRoot.activeSelf; } }
 
     // Seated at a fire (PlayerFireSeat.IsSeated): « [H] Passer le temps » hint.
-    const string SeatHint = "[H] Passer le temps";
+    static string SeatHint => GameInput.Bracket(GameAction.TimeSkip) + " Passer le temps";
+    bool seatHintPad;
     Transform hintPlayer;
     bool seatHintShown;
 
@@ -79,7 +83,8 @@ public class TimeSkipPanel : MonoBehaviour
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
         if (UIInputUtils.IsTypingInInputField()) return;
 
-        if (Input.GetKeyDown(ToggleKey))
+        if (NetTimeSkip.BlocksSkipKey) return; // network vote (mp_temps): H answers the invitation
+        if (GameInput.Down(GameAction.TimeSkip, ToggleKey))
         {
             if (IsChooserOpen) Close();
             else Open();
@@ -88,8 +93,8 @@ public class TimeSkipPanel : MonoBehaviour
         if (!IsChooserOpen) return;
 
         if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) { Confirm(); return; }
-        if (Input.GetKeyDown(KeyCode.LeftArrow)) StepHours(-1f);
-        if (Input.GetKeyDown(KeyCode.RightArrow)) StepHours(1f);
+        if (GameInput.Down(GameAction.PagePrevious, KeyCode.LeftArrow)) StepHours(-1f);
+        if (GameInput.Down(GameAction.PageNext, KeyCode.RightArrow)) StepHours(1f);
         float wheel = Input.mouseScrollDelta.y;
         if (wheel > 0.01f) StepHours(1f);
         else if (wheel < -0.01f) StepHours(-1f);
@@ -107,11 +112,22 @@ public class TimeSkipPanel : MonoBehaviour
 
     // ===== Chooser =====
 
-    public void Open()
+    public void Open() => OpenWith(null, -1, kind);
+
+    /// <summary>
+    /// Opens on « Dormir », the sleep on berth <paramref name="berth"/> of <paramref name="tent"/> (E on it,
+    /// BUG-20261217-224553): the place line and the request at the start are for that berth.
+    /// </summary>
+    public void OpenToSleep(PassersTent tent, int berth) => OpenWith(tent, berth, TimeSkipKind.Sleep);
+
+    void OpenWith(PassersTent tent, int berth, TimeSkipKind startKind)
     {
         if (!SceneNames.IsGameActive || chooserRoot == null || TimeSkipDirector.IsBusy) return;
         UnifiedUIManager ui = UnifiedUIManager.Instance;
         if (ui != null && ui.IsShowingPanel) return;
+        chosenTent = tent;
+        chosenBerth = tent != null ? berth : -1;
+        kind = startKind;
 
         canSkip = director != null && director.CanSkip(out refusal);
         hours = Mathf.Clamp(Mathf.Round(hours), TimeSkipDirector.MinHours, TimeSkipDirector.MaxHours);
@@ -138,8 +154,10 @@ public class TimeSkipPanel : MonoBehaviour
         if (!canSkip || director == null) return;
         TimeSkipKind k = kind;
         float h = hours;
+        PassersTent tent = chosenTent;
+        int berth = chosenBerth;
         Close();
-        director.Begin(k, h);
+        director.Begin(k, h, tent, berth);
     }
 
     void SetKind(TimeSkipKind value)
@@ -184,10 +202,10 @@ public class TimeSkipPanel : MonoBehaviour
             SleepQuality q = SleepQuality.None;
             if (kind == TimeSkipKind.Sleep)
             {
-                PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+                PlayerControllerCC pc = PlayerRegistry.Local;
                 if (pc != null)
                 {
-                    RestSpotInfo spot = RestSpot.Evaluate(pc.transform.position);
+                    RestSpotInfo spot = RestSpot.Evaluate(pc.transform.position, pc.gameObject, chosenTent, chosenBerth);
                     q = spot.quality;
                     survival = RestSpot.Describe(spot);
                 }
@@ -217,7 +235,8 @@ public class TimeSkipPanel : MonoBehaviour
     {
         if (lapseRoot == null) return;
         lapseVeil.color = new Color(0f, 0f, 0f, skipKind == TimeSkipKind.Sleep ? SleepVeilAlpha : 0f);
-        lapseHint.text = (skipKind == TimeSkipKind.Sleep ? "Vous dormez…" : "Le temps passe…") + "   Échap : s'arrêter";
+        lapseHint.text = (skipKind == TimeSkipKind.Sleep ? "Vous dormez…" : "Le temps passe…")
+                         + "   " + GameInput.Label(GameAction.MenuBack, "Échap") + " : s'arrêter";
         UpdateLapse();
 
         UnifiedUIManager ui = UnifiedUIManager.Instance;
@@ -242,15 +261,16 @@ public class TimeSkipPanel : MonoBehaviour
     /// <summary>Shows « [H] Passer le temps » while the player sits at a fire and the chooser is closed.</summary>
     void UpdateSeatHint()
     {
-        bool want = !lapseShown && !IsChooserOpen && PlayerFireSeat.IsSeated;
-        if (want == seatHintShown) return;
+        bool want = !lapseShown && !IsChooserOpen && PlayerRegistry.LocalFireSeat?.IsSeated == true;
+        if (want == seatHintShown && (!want || seatHintPad == GameInput.UsingPad)) return;
         if (hintPlayer == null)
         {
-            PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+            PlayerControllerCC pc = PlayerRegistry.Local;
             if (pc == null) return;
             hintPlayer = pc.transform;
         }
         seatHintShown = want;
+        seatHintPad = GameInput.UsingPad;
         if (want) InteractionPrompt.Show(SeatHint, hintPlayer);
         else InteractionPrompt.HideIfCaller(hintPlayer);
     }
@@ -357,6 +377,8 @@ public class TimeSkipPanel : MonoBehaviour
         Row(restText.rectTransform, -308f, 44f);
 
         Button cancel = NewButton(c, "Cancel", "Annuler (Échap)", -394f, -110f, 200f);
+        TMP_Text cancelLabel = cancel.GetComponentInChildren<TMP_Text>(true);
+        if (cancelLabel != null) InputHintText.Bind(cancelLabel, "Annuler (Échap)", "Annuler (B)");
         UIThemeApplier.Button(cancel, UIButtonKind.Secondary);
         cancel.onClick.AddListener(Close);
         confirmButton = NewButton(c, "Confirm", "Attendre", -394f, 110f, 200f);

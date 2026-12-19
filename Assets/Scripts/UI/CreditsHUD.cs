@@ -78,10 +78,10 @@ public class CreditsHUD : MonoBehaviour
     void Update()
     {
         // Late subscription: the wallet may wake after us, or be replaced.
-        if (wallet != PlayerWallet.Instance)
+        if (wallet != PlayerRegistry.LocalWallet)
         {
             if (wallet != null) wallet.OnCreditsChanged -= OnCreditsChanged;
-            wallet = PlayerWallet.Instance;
+            wallet = PlayerRegistry.LocalWallet;
             if (wallet != null)
             {
                 wallet.OnCreditsChanged += OnCreditsChanged;

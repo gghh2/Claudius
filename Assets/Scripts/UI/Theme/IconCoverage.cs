@@ -116,14 +116,14 @@ public static class IconCoverage
         SortedDictionary<string, string> ids = KnownIds();
         if (args != null && args.Length > 0 && args[0].StartsWith("rempl", StringComparison.OrdinalIgnoreCase))
         {
-            if (PlayerInventory.Instance == null) return "PlayerInventory absent";
+            if (PlayerRegistry.LocalInventory == null) return "PlayerInventory absent";
             int added = 0;
             foreach (KeyValuePair<string, string> kv in ids)
             {
                 string id = kv.Key;
                 if (kv.Value == FishingSource) continue;
                 if (EquipmentCatalog.IsEquipment(id) || WeaponCatalog.Get(id) != null) continue;
-                PlayerInventory.Instance.AddItem(id, 1, "");
+                PlayerRegistry.LocalInventory.AddItem(id, 1, "");
                 added++;
             }
             return $"{added} objet(s) ajoutés au sac (1 de chaque id connu, sauf l'équipement).";

@@ -2,6 +2,15 @@ using UnityEngine;
 using TMPro;
 
 /// <summary>
+/// A prompt target that says itself where its prompt goes (above its own position), instead of the shared
+/// <see cref="InteractionPrompt.offset"/>: e.g. the lianas of a trunk, prompt at hand height (BUG-20261218-104841).
+/// </summary>
+public interface IPromptOffset
+{
+    bool TryGetPromptOffset(out Vector3 offset);
+}
+
+/// <summary>
 /// Displays interaction prompts above interactable objects
 /// </summary>
 public class InteractionPrompt : MonoBehaviour
@@ -19,6 +28,7 @@ public class InteractionPrompt : MonoBehaviour
     private Transform target;
     private Transform lastCaller; // Track who called Show last
     private bool screenFixed;     // prompt about the player himself: fixed on screen, no world anchor
+    private IPromptOffset targetOffset; // the target places its own prompt (IPromptOffset), else offset
 
     // Screen point (fraction of the screen) of the prompts anchored on the player.
     static readonly Vector2 PlayerPromptViewport = new Vector2(0.5f, 0.3f);
@@ -80,7 +90,7 @@ public class InteractionPrompt : MonoBehaviour
         GameObject textGO = new GameObject("Text");
         textGO.transform.SetParent(currentPrompt.transform, false);
         promptText = textGO.AddComponent<TextMeshProUGUI>();
-        promptText.text = "Appuyez sur E pour interagir";
+        promptText.text = $"Appuyez sur {GameInput.Label(GameAction.Interact, "E")} pour interagir";
         promptText.fontSize = 18;
         promptText.color = Color.white;
         promptText.alignment = TextAlignmentOptions.Center;
@@ -119,6 +129,7 @@ public class InteractionPrompt : MonoBehaviour
         // Projecting the player (or the camera that follows him) made the prompt sway
         // with the head bob: prompts about the player are pinned to the screen.
         screenFixed = targetTransform != null && targetTransform.GetComponentInParent<PlayerControllerCC>() != null;
+        targetOffset = targetTransform != null ? targetTransform.GetComponent<IPromptOffset>() : null;
         promptText.text = text;
         // Wide enough for the line (« Parler à ... (E)   ·   Boutique (B) » would wrap at 250).
         RectTransform rt = currentPrompt.GetComponent<RectTransform>();
@@ -129,6 +140,11 @@ public class InteractionPrompt : MonoBehaviour
             offset = customOffset;
     }
     
+    Vector3 CurrentOffset()
+    {
+        return targetOffset is Object o && o != null && targetOffset.TryGetPromptOffset(out Vector3 own) ? own : offset;
+    }
+
     void HidePrompt()
     {
         target = null;
@@ -173,7 +189,7 @@ public class InteractionPrompt : MonoBehaviour
                         ? new Vector3(Screen.width * FirstPersonPromptViewport.x, Screen.height * FirstPersonPromptViewport.y, 0f)
                         : screenFixed
                         ? new Vector3(Screen.width * PlayerPromptViewport.x, Screen.height * PlayerPromptViewport.y, 0f)
-                        : Camera.main.WorldToScreenPoint(target.position + offset);
+                        : Camera.main.WorldToScreenPoint(target.position + CurrentOffset());
                     currentPrompt.transform.position = screenPos;
                 }
                 catch (MissingReferenceException)

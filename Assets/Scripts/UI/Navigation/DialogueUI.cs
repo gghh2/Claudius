@@ -88,6 +88,8 @@ public class DialogueUI : MonoBehaviour
     // Quest confirmation system
     private List<QuestToken> pendingQuests = new List<QuestToken>();
     private string questGiverName = "";
+    /// <summary>A mission proposal waits for Accept / Decline (an automatic close must not drop it).</summary>
+    public bool HasPendingQuests => pendingQuests.Count > 0;
     
     // Delivery system
     private string pendingDeliveryQuestId = "";
@@ -97,7 +99,12 @@ public class DialogueUI : MonoBehaviour
     private string pendingFetchQuestId = "";
     private string pendingFetchObjectName = "";
     private int pendingFetchQuantity = 0;
-    
+
+    // Hand-in of a quest with nothing to take (GUIDED, EXPLORE, TALK...): NPCQuestTurnIn.CompleteInDialogue
+    private string pendingTurnInQuestId = "";
+    private NPC pendingTurnInNpc;
+    private string handInLine;   // giver's line of a hand-in made before the welcome came back
+
     public static DialogueUI Instance { get; private set; }
     
     void Awake()
@@ -206,6 +213,10 @@ public class DialogueUI : MonoBehaviour
     
     void Update()
     {
+        HealStalePanel();
+        WatchDialogueEnd();
+        WatchTalkDistance();
+
         // Gestion ENTER pour envoyer les messages
         if (!isSendingMessage && dialoguePanel.activeInHierarchy)
         {
@@ -224,26 +235,97 @@ public class DialogueUI : MonoBehaviour
         
         // Gestion des raccourcis pour les quêtes
         // Not while typing: a reply containing « a » or « r » must not accept / refuse.
+        // The pad's Y / X are never typed: they work with the field focused too.
         bool typing = UIInputUtils.IsTypingInInputField()
                       || (playerInputField != null && playerInputField.isFocused);
-        if (!typing && pendingQuests.Count > 0 && acceptQuestButton != null && acceptQuestButton.gameObject.activeInHierarchy)
+        bool panelUp = dialoguePanel != null && dialoguePanel.activeInHierarchy;
+        bool acceptKey = (!typing && Input.GetKeyDown(KeyCode.A)) || (panelUp && GameInput.PadDown(GameAction.MenuY));
+        bool refuseKey = (!typing && Input.GetKeyDown(KeyCode.R)) || (panelUp && GameInput.PadDown(GameAction.MenuX));
+        // Used here: the release of Y / X is not also the torch / the flask.
+        if (acceptKey) GameInput.Consume(PadButton.Y);
+        if (refuseKey) GameInput.Consume(PadButton.X);
+        if (pendingQuests.Count > 0 && acceptQuestButton != null && acceptQuestButton.gameObject.activeInHierarchy)
         {
             // A pour Accepter
-            if (Input.GetKeyDown(KeyCode.A))
+            if (acceptKey)
             {
                 if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log("[UI] Touche A pressée - Acceptation des quêtes");
                 StartCoroutine(AnimateButtonPress(acceptQuestButton));
                 AcceptQuests();
             }
             // R pour Refuser
-            else if (Input.GetKeyDown(KeyCode.R))
+            else if (refuseKey)
             {
                 if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log("[UI] Touche R pressée - Refus des quêtes");
                 StartCoroutine(AnimateButtonPress(declineQuestButton));
                 DeclineQuests();
             }
         }
+        // A also hands in (the same key as accepting a mission): items, parcel or finished mission.
+        else if (deliverButton != null && deliverButton.gameObject.activeInHierarchy && HasPendingHandIn() && acceptKey)
+        {
+            StartCoroutine(AnimateButtonPress(deliverButton));
+            DeliverPackage();
+        }
+
+        if (panelUp && !isSendingMessage) HandlePad();
     }
+
+    // ===== Manette =====
+    // The reply is free text (AI): with the pad, the d-pad (up / down) puts a ready-made reply in the
+    // field, A sends it, the right stick scrolls the text, Y / X accept / refuse (or hand in), B closes.
+    // A virtual keyboard is not there yet (BACKLOG « manette », partie 2).
+    static readonly string[] QuickReplies =
+    {
+        "Bonjour.",
+        "Qui êtes-vous ?",
+        "Que faites-vous ici ?",
+        "Avez-vous du travail pour moi ?",
+        "Parlez-moi de cet endroit.",
+        "Quelles sont les nouvelles ?",
+        "Où puis-je trouver à manger ?",
+        "Que vendez-vous ?",
+        "Pouvez-vous m'aider ?",
+        "Merci. Au revoir.",
+    };
+    const float PadTextScrollSpeed = 1.5f;   // viewport heights per second, stick at full tilt
+    int quickReplyIndex = -1;
+
+    void HandlePad()
+    {
+        if (playerInputField != null && playerInputField.gameObject.activeInHierarchy && playerInputField.interactable)
+        {
+            int step = GameInput.PadDown(GameAction.ListDown) ? 1 : GameInput.PadDown(GameAction.ListUp) ? -1 : 0;
+            if (step != 0)
+            {
+                quickReplyIndex = quickReplyIndex < 0
+                    ? (step > 0 ? 0 : QuickReplies.Length - 1)
+                    : (quickReplyIndex + step + QuickReplies.Length) % QuickReplies.Length;
+                playerInputField.text = QuickReplies[quickReplyIndex];
+                playerInputField.caretPosition = playerInputField.text.Length;
+            }
+            if (GameInput.PadDown(GameAction.Submit) && !string.IsNullOrEmpty(playerInputField.text.Trim()))
+            {
+                GameInput.Consume(PadButton.A);
+                SendPlayerMessage();
+            }
+        }
+
+        float scroll = GameInput.Look().y;
+        if (scroll != 0f && dialogueScroll != null && dialogueScroll.content != null && dialogueScroll.viewport != null)
+        {
+            float overflow = dialogueScroll.content.rect.height - dialogueScroll.viewport.rect.height;
+            if (overflow > 1f)
+            {
+                float delta = scroll * PadTextScrollSpeed * Time.unscaledDeltaTime * dialogueScroll.viewport.rect.height / overflow;
+                dialogueScroll.verticalNormalizedPosition = Mathf.Clamp01(dialogueScroll.verticalNormalizedPosition + delta);
+            }
+        }
+    }
+
+    bool HasPendingHandIn() =>
+        !string.IsNullOrEmpty(pendingDeliveryQuestId) || !string.IsNullOrEmpty(pendingFetchQuestId)
+        || !string.IsNullOrEmpty(pendingTurnInQuestId);
 
     void LateUpdate()
     {
@@ -252,19 +334,92 @@ public class DialogueUI : MonoBehaviour
 
         bool boundsChanged = UpdateTextViewportBounds();
 
-        // Nouveau texte (ShowText, ShowAPIError...) : on recalcule la hauteur
-        // du contenu et on revient EN HAUT, pour lire la réplique depuis son
-        // début. La molette / la barre permettent ensuite de descendre vers le
-        // bloc mission (on ne force pas la position chaque frame).
+        // Nouveau texte (ShowText, ShowAPIError...) : on recalcule la hauteur du contenu et on DESCEND
+        // tout seul (F7 BUG-20261218-205230) : le plus bas possible, sans jamais cacher le début de la
+        // réplique la plus récente (une longue réponse se lit depuis son début, une réplique ajoutée sous
+        // les autres — écoute, bloc mission — amène le texte vers le bas). Si le joueur a remonté le texte
+        // lui-même, un ajout ne le déplace pas ; une réplique qui remplace tout repart de zéro.
         string current = dialogueText.text;
         bool textChanged = !string.Equals(current, lastLaidOutText, System.StringComparison.Ordinal);
         if (textChanged || boundsChanged)
         {
+            RectTransform content = dialogueScroll.content;
+            string previous = lastLaidOutText;
+            bool playerScrolled = content != null && PlayerScrolledAway(content);
             lastLaidOutText = current;
             LayoutRebuilder.ForceRebuildLayoutImmediate(dialogueText.rectTransform);
             dialogueScroll.StopMovement();
-            dialogueScroll.verticalNormalizedPosition = 1f;
+            if (content == null) { dialogueScroll.verticalNormalizedPosition = 1f; return; }
+            if (textChanged)
+            {
+                int newStart = NewTextStart(previous, current, out bool appended);
+                if (appended && playerScrolled) return;   // the player reads higher up: the view stays
+                newestLineTop = NewestLineTop(newStart);
+            }
+            else if (playerScrolled) return;
+            ScrollToNewest(content);
         }
+    }
+
+    // ----- Auto-scroll (F7 BUG-20261218-205230, lot mp_dialogue3) -----
+    float autoScrollY;     // content offset (px from the top) the panel set itself
+    float newestLineTop;   // offset of the newest text's first line (px from the top)
+
+    /// <summary>The content is no longer where the panel put it, and not at the bottom either: the player scrolled.</summary>
+    bool PlayerScrolledAway(RectTransform content)
+    {
+        float y = content.anchoredPosition.y;
+        if (Mathf.Abs(y - autoScrollY) <= 2f) return false;
+        float max = dialogueViewport != null ? Mathf.Max(0f, content.rect.height - dialogueViewport.rect.height) : 0f;
+        return y < max - 2f;
+    }
+
+    void ScrollToNewest(RectTransform content)
+    {
+        float max = dialogueViewport != null ? Mathf.Max(0f, content.rect.height - dialogueViewport.rect.height) : 0f;
+        autoScrollY = Mathf.Clamp(newestLineTop - TextFadePx, 0f, max);
+        content.anchoredPosition = new Vector2(content.anchoredPosition.x, autoScrollY);
+    }
+
+    /// <summary>
+    /// Where the new part of <paramref name="current"/> starts: after the whole previous text when lines were added
+    /// under it (<paramref name="appended"/>), else after the part both share (a reply that replaces the text: 0).
+    /// The previous ending found again further on also counts as « added under » (oldest lines dropped at the top).
+    /// </summary>
+    static int NewTextStart(string previous, string current, out bool appended)
+    {
+        appended = false;
+        if (string.IsNullOrEmpty(previous) || current == null) return 0;
+        int n = Mathf.Min(previous.Length, current.Length), shared = 0;
+        while (shared < n && previous[shared] == current[shared]) shared++;
+        if (shared >= previous.Length) { appended = true; return shared; }
+        const int TailChars = 160, MinTail = 40;
+        int tail = Mathf.Min(previous.Length, TailChars);
+        if (tail >= MinTail)
+        {
+            int at = current.LastIndexOf(previous.Substring(previous.Length - tail), System.StringComparison.Ordinal);
+            if (at >= 0 && at + tail < current.Length) { appended = true; return at + tail; }
+        }
+        return shared;
+    }
+
+    /// <summary>Offset from the top of the line holding the first visible character at or after <paramref name="sourceIndex"/>.</summary>
+    float NewestLineTop(int sourceIndex)
+    {
+        if (sourceIndex <= 0) return 0f;
+        dialogueText.ForceMeshUpdate();
+        TMP_TextInfo info = dialogueText.textInfo;
+        if (info == null || info.characterCount == 0 || info.lineCount == 0) return 0f;
+        int line = info.lineCount - 1;   // nothing visible added: the last line
+        for (int i = 0; i < info.characterCount; i++)
+        {
+            TMP_CharacterInfo c = info.characterInfo[i];
+            if (c.index < sourceIndex || char.IsWhiteSpace(c.character)) continue;
+            line = c.lineNumber;
+            break;
+        }
+        if (line <= 0) return 0f;
+        return Mathf.Max(0f, dialogueText.rectTransform.rect.yMax - info.lineInfo[line].ascender);
     }
 
     // ===== THÈME / MISE EN PAGE =====
@@ -354,8 +509,8 @@ public class DialogueUI : MonoBehaviour
                 new Vector2((ThemePadding - right) * 0.5f, InputRowY), new Vector2(-(ThemePadding + right), InputRowHeight));
         }
         PlaceRowButton(sendButton, UIButtonKind.Primary, "Envoyer", 0f, SendButtonWidth);
-        PlaceRowButton(acceptQuestButton, UIButtonKind.Primary, "Accepter  [A]", 0f, 180f);
-        PlaceRowButton(declineQuestButton, UIButtonKind.Secondary, "Refuser  [R]", 190f, 160f);
+        PlaceRowButton(acceptQuestButton, UIButtonKind.Primary, AcceptLabel, 0f, 180f);
+        PlaceRowButton(declineQuestButton, UIButtonKind.Secondary, DeclineLabel, 190f, 160f);
         PlaceRowButton(deliverButton, UIButtonKind.Primary, null, 0f, 240f);
 
         // Legacy buttons still in the scene (hidden): themed so they never stand out if re-enabled.
@@ -561,8 +716,9 @@ public class DialogueUI : MonoBehaviour
     {
         currentNPC = npcData;
 
-        // Vérifie que l'IA est configurée
-        if (AIDialogueManager.Instance == null || !AIDialogueManager.Instance.IsConfigured())
+        // Sans IA configurée (pas de clé), le dialogue s'ouvre quand même : le PNJ répond par une
+        // phrase de repli courte (AIDialogueManager.UseFallback, lot cle_hote).
+        if (AIDialogueManager.Instance == null)
         {
             ShowAPIError();
             return;
@@ -604,9 +760,12 @@ public class DialogueUI : MonoBehaviour
         UpdateHealButton();
         
         // Active les éléments d'interface
+        // (a hand-in button left by a dialogue closed without using it never shows at the next NPC)
+        ClearPendingHandIn();
+        handInLine = null;
         SetAIElementsVisibility(true);
         SetQuestButtonsVisibility(false);
-        
+
         // Reset le flag d'envoi
         isSendingMessage = false;
         
@@ -618,7 +777,7 @@ public class DialogueUI : MonoBehaviour
         }
         
         // Désactive les contrôles du joueur
-        FindFirstObjectByType<PlayerControllerCC>()?.EnableControls(false);
+        PlayerRegistry.Local?.EnableControls(false);
         
         // Démarre la conversation IA
         AIDialogueManager.Instance.StartAIConversation(npcData);
@@ -631,7 +790,10 @@ public class DialogueUI : MonoBehaviour
     {
         // Plus besoin de cette distinction, on utilise toujours StartDialogue
         // Mais on garde cette méthode pour la compatibilité avec AIDialogueManager
-        ShowText(aiWelcomeMessage);
+        // (a hand-in button shown before the welcome came back keeps its line under it)
+        string after = string.IsNullOrEmpty(handInLine) ? "" : "\n\n" + handInLine;
+        handInLine = null;
+        ShowText(aiWelcomeMessage + TurnInFooter() + after);
     }
     
     /// <summary>
@@ -653,8 +815,8 @@ public class DialogueUI : MonoBehaviour
         npcNameText.color = errorColor;
         UIThemeApplier.SetAccentColor((RectTransform)dialoguePanel.transform, errorColor, top: true);
 
-        dialogueText.text = $"<color=#{UIThemeApplier.Hex(errorColor)}>ERREUR API : Le système de dialogue IA n'est pas configuré correctement.\n\n" +
-                          "Vérifiez que la clé API OpenAI est configurée dans APIConfig.cs</color>";
+        dialogueText.text = $"<color=#{UIThemeApplier.Hex(errorColor)}>Le dialogue n'est pas disponible pour l'instant.\n\n" +
+                          "Vérifiez Options › Intelligence artificielle.</color>";
         
         // Cache tous les boutons sauf fermer
         SetAIElementsVisibility(false);
@@ -904,6 +1066,7 @@ public class DialogueUI : MonoBehaviour
                 // et non FormatName() sur la phrase entière, qui title-casait
                 // les mots de liaison (« Dans ») et affichait la zone brute.
                 questInfo += $"• {QuestTokenDetector.BuildDisplaySummary(quest)}\n";
+                LogMission(DialogueHistoryMarks.Proposed, QuestTokenDetector.BuildDisplaySummary(quest));
             }
             questInfo += "\nAcceptez-vous cette mission ?";
             
@@ -926,6 +1089,7 @@ public class DialogueUI : MonoBehaviour
                 if (success)
                 {
                     created++;
+                    LogMission(DialogueHistoryMarks.Accepted, QuestTokenDetector.BuildDisplaySummary(quest));
                     if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest)) Debug.Log($"[QUEST] ✅ Quête créée: {quest.description}");
 
                     // Log l'acceptation de la quête dans le Journal d'Aventure
@@ -972,6 +1136,8 @@ public class DialogueUI : MonoBehaviour
     void DeclineQuests()
     {
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log("[UI] ❌ Joueur refuse les quêtes");
+        foreach (QuestToken quest in pendingQuests)
+            LogMission(DialogueHistoryMarks.Declined, QuestTokenDetector.BuildDisplaySummary(quest));
         ClearPendingQuests();
         
         // REAFFICHE les éléments IA après refus
@@ -990,6 +1156,19 @@ public class DialogueUI : MonoBehaviour
         }
     }
     
+    /// <summary>Mission line in the NPC's history (F7 BUG-20261218-105359, see <see cref="DialogueHistoryMarks"/>).</summary>
+    void LogMission(string label, string text)
+    {
+        if (currentNPC != null) DialogueHistoryMarks.Log(currentNPC.name, label, text);
+    }
+
+    /// <summary>Same, « Mission rendue » with the journal's description of <paramref name="questId"/> (read before it is completed).</summary>
+    void LogHandIn(string questId)
+    {
+        JournalQuest quest = !string.IsNullOrEmpty(questId) && QuestJournal.Instance != null ? QuestJournal.Instance.GetQuest(questId) : null;
+        if (quest != null) LogMission(DialogueHistoryMarks.HandedIn, quest.description);
+    }
+
     void ClearPendingQuests()
     {
         pendingQuests.Clear();
@@ -1018,13 +1197,80 @@ public class DialogueUI : MonoBehaviour
         pendingDeliveryQuestId = questId;
         pendingDeliveryPackage = packageName;
         
-        if (deliverButton != null)
-        {
-            deliverButton.gameObject.SetActive(true);
-        }
-        
+        SetDeliverButton("Livrer le colis");
+
         // Cache les éléments IA
         SetAIElementsVisibility(false);
+    }
+
+    /// <summary>
+    /// « Rendre la mission » for a quest of <paramref name="giver"/> with every objective done and nothing
+    /// to take (GUIDED, EXPLORE, TALK, INTERACT, OBSERVE, ESCORT): replaces the in-world « [F] » key.
+    /// </summary>
+    public void ShowQuestTurnInButton(NPC giver, string questId)
+    {
+        if (giver == null || string.IsNullOrEmpty(questId) || !IsDialogueOpen()) return;
+        pendingTurnInNpc = giver;
+        pendingTurnInQuestId = questId;
+        SetDeliverButton("Rendre la mission");
+        SetAIElementsVisibility(false);
+        SetQuestButtonsVisibility(false);
+        // The welcome may already be on screen (cached one): the mission line goes under it now,
+        // otherwise StartAIDialogue adds it under the welcome when it comes back.
+        bool waiting = loadingIndicator != null && loadingIndicator.activeInHierarchy;
+        if (!waiting && !string.IsNullOrEmpty(currentFullText)) ShowText(currentFullText + TurnInFooter());
+    }
+
+    /// <summary>Line under the NPC's reply while a finished mission waits to be handed in, else empty.</summary>
+    string TurnInFooter()
+    {
+        if (string.IsNullOrEmpty(pendingTurnInQuestId) || QuestJournal.Instance == null) return "";
+        JournalQuest quest = QuestJournal.Instance.GetQuest(pendingTurnInQuestId);
+        if (quest == null) return "";
+        string questHex = UIThemeApplier.Hex(UITheme.Current.accentQuest);
+        return $"\n\n<color=#{questHex}><b>MISSION ACCOMPLIE</b></color>\n• {quest.description}";
+    }
+
+    void SetDeliverButton(string verb)
+    {
+        if (deliverButton == null) return;
+        deliverButton.gameObject.SetActive(true);
+        deliverVerb = verb;
+        var buttonText = deliverButton.GetComponentInChildren<TextMeshProUGUI>();
+        if (buttonText != null) buttonText.text = $"{verb}  [{GameInput.Label(GameAction.MenuY, "A")}]";
+    }
+
+    // ----- Keys on the quest buttons: A / R with the keyboard, Y / X with the pad (BUG-20261218-151911) -----
+    string deliverVerb;
+    static string AcceptLabel => $"Accepter  [{GameInput.Label(GameAction.MenuY, "A")}]";
+    static string DeclineLabel => $"Refuser  [{GameInput.Label(GameAction.MenuX, "R")}]";
+
+    void OnEnable() => GameInput.DeviceChanged += RefreshKeyLabels;
+    void OnDisable() => GameInput.DeviceChanged -= RefreshKeyLabels;
+
+    void RefreshKeyLabels()
+    {
+        SetButtonLabel(acceptQuestButton, AcceptLabel);
+        SetButtonLabel(declineQuestButton, DeclineLabel);
+        if (deliverButton != null && deliverButton.gameObject.activeSelf && deliverVerb != null) SetDeliverButton(deliverVerb);
+    }
+
+    static void SetButtonLabel(Button button, string label)
+    {
+        var text = button != null ? button.GetComponentInChildren<TextMeshProUGUI>(true) : null;
+        if (text != null) text.text = label;
+    }
+
+    void ClearPendingHandIn()
+    {
+        pendingDeliveryQuestId = "";
+        pendingDeliveryPackage = "";
+        pendingFetchQuestId = "";
+        pendingFetchObjectName = "";
+        pendingFetchQuantity = 0;
+        pendingTurnInQuestId = "";
+        pendingTurnInNpc = null;
+        if (deliverButton != null) deliverButton.gameObject.SetActive(false);
     }
     
     public void ShowFetchQuestButton(string questId, string objectName, int quantity)
@@ -1035,13 +1281,7 @@ public class DialogueUI : MonoBehaviour
         pendingFetchObjectName = objectName;
         pendingFetchQuantity = quantity;
         
-        if (deliverButton != null)
-        {
-            deliverButton.gameObject.SetActive(true);
-            var buttonText = deliverButton.GetComponentInChildren<TextMeshProUGUI>();
-            if (buttonText != null)
-                buttonText.text = "Remettre les objets";
-        }
+        SetDeliverButton("Remettre les objets");
         
         // Cache les éléments IA
         SetAIElementsVisibility(false);
@@ -1053,6 +1293,7 @@ public class DialogueUI : MonoBehaviour
         // Gestion des quêtes DELIVERY
         if (!string.IsNullOrEmpty(pendingDeliveryQuestId))
         {
+            LogHandIn(pendingDeliveryQuestId);
             if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest)) Debug.Log($"[QUEST] 🚚 Livraison du colis via UI: {pendingDeliveryPackage}");
             
             QuestObject[] allQuestObjects = FindObjectsByType<QuestObject>(FindObjectsSortMode.None);
@@ -1065,7 +1306,7 @@ public class DialogueUI : MonoBehaviour
                 }
             }
             
-            ShowText($"{currentNPC.name}: Parfait ! Merci pour cette livraison rapide. Votre travail est apprécié !");
+            ShowHandInLine($"{TextFormatter.FormatName(currentNPC.name)}: Parfait ! Merci pour cette livraison rapide. Votre travail est apprécié !");
         }
         // Gestion des quêtes FETCH
         else if (!string.IsNullOrEmpty(pendingFetchQuestId))
@@ -1077,6 +1318,7 @@ public class DialogueUI : MonoBehaviour
             
             if (success)
             {
+                LogHandIn(pendingFetchQuestId);
                 QuestJournal.Instance.CompleteQuest(pendingFetchQuestId);
                 
                 if (QuestManager.Instance != null)
@@ -1085,7 +1327,7 @@ public class DialogueUI : MonoBehaviour
                     QuestManager.Instance.CleanupCompletedQuest(pendingFetchQuestId);
                 }
                 
-                ShowText(GetFetchQuestCompletionMessage());
+                ShowHandInLine(GetFetchQuestCompletionMessage());
             }
             else
             {
@@ -1093,20 +1335,24 @@ public class DialogueUI : MonoBehaviour
                 ShowText($"{currentNPC.name}: Il semble y avoir un problème... Avez-vous bien tous les objets ?");
             }
         }
-        
-        // Cache le bouton et réaffiche l'input
-        if (deliverButton != null)
-            deliverButton.gameObject.SetActive(false);
-        
+        // Finished mission with nothing to take (GUIDED, EXPLORE, TALK...)
+        else if (!string.IsNullOrEmpty(pendingTurnInQuestId))
+        {
+            string questId = pendingTurnInQuestId;
+            NPC giver = pendingTurnInNpc;
+            pendingTurnInQuestId = "";          // the footer no longer follows the reply
+            string handedIn = QuestJournal.Instance != null && QuestJournal.Instance.GetQuest(questId) != null
+                ? QuestJournal.Instance.GetQuest(questId).description : null;
+            string line = NPCQuestTurnIn.CompleteInDialogue(giver, questId);
+            if (line != null) { ShowHandInLine(line); if (handedIn != null) LogMission(DialogueHistoryMarks.HandedIn, handedIn); }
+            else if (currentNPC != null)
+                ShowText($"{TextFormatter.FormatName(currentNPC.name)}: Hmm... il reste encore à faire, il me semble.");
+        }
+
+        // Cache le bouton, réaffiche l'input, reset
+        ClearPendingHandIn();
         SetAIElementsVisibility(true);
-        
-        // Reset
-        pendingDeliveryQuestId = "";
-        pendingDeliveryPackage = "";
-        pendingFetchQuestId = "";
-        pendingFetchObjectName = "";
-        pendingFetchQuantity = 0;
-        
+
         // Reset le flag
         isSendingMessage = false;
         
@@ -1118,6 +1364,16 @@ public class DialogueUI : MonoBehaviour
         }
     }
     
+    /// <summary>
+    /// Shows the giver's hand-in line. A welcome still on its way would replace it: it is kept and shown
+    /// again under the welcome (BACKLOG 1094, every hand-in: mission, FETCH, DELIVERY).
+    /// </summary>
+    void ShowHandInLine(string line)
+    {
+        if (loadingIndicator != null && loadingIndicator.activeInHierarchy) handInLine = line;
+        ShowText(line);
+    }
+
     string GetFetchQuestCompletionMessage()
     {
         if (currentNPC == null) return "Merci !";
@@ -1180,7 +1436,8 @@ public class DialogueUI : MonoBehaviour
     /// <summary>« Boutique » left of « Historique » (or in its place when hidden) while the NPC sells something.</summary>
     void UpdateShopButton()
     {
-        bool has = currentShop != null && currentShop.catalog != null && currentShop.catalog.Count > 0;
+        bool trading = currentShop != null && currentShop.IsTrading;   // hidden while locked (guided-start mentor)
+        bool has = trading || (currentShop != null && currentShop.Buys);   // else « Vendre »: it buys its trade's goods (BUG-20261217-221533)
         if (!has)
         {
             if (shopButton != null) shopButton.gameObject.SetActive(false);
@@ -1192,8 +1449,10 @@ public class DialogueUI : MonoBehaviour
                              : closeButton != null ? closeButton.transform.parent : dialoguePanel.transform;
             shopButton = UITheme.Current.CreateButton(header, "Boutique", UIButtonKind.Secondary);
             shopButton.name = "ShopButton";
-            shopButton.onClick.AddListener(() => { if (currentShop != null) ShopUI.Open(currentShop); });
+            shopButton.onClick.AddListener(() => { if (currentShop != null) ShopUI.Open(currentShop, sell: !currentShop.IsTrading); });
         }
+        var shopLabel = shopButton.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (shopLabel != null) shopLabel.text = trading ? "Boutique" : "Vendre";
         bool historyShown = historyButton != null && historyButton.gameObject.activeSelf;
         Vector2 topRight = Vector2.one;
         UIThemeApplier.Place((RectTransform)shopButton.transform, topRight, topRight, topRight,
@@ -1236,6 +1495,7 @@ public class DialogueUI : MonoBehaviour
                 for (int i = 0; i < history.messages.Count; i++)
                 {
                     string message = history.messages[i];
+                    if (DialogueHistoryMarks.TryFormat(message, out string missionLine)) message = missionLine;
                     if (i > 0)
                         historyContent += separator;
                     historyContent += message + "\n\n";
@@ -1282,14 +1542,102 @@ public class DialogueUI : MonoBehaviour
         }
     }
     
+    /// <summary>The dialogue is open when its panel shows AND the navigation agrees: a panel left
+    /// active while UnifiedUIManager is back in the game no longer blocks [B] (BUG-20261217-224306).</summary>
     public bool IsDialogueOpen()
     {
-        return dialoguePanel != null && dialoguePanel.activeInHierarchy;
+        if (dialoguePanel == null || !dialoguePanel.activeInHierarchy) return false;
+        var ui = UnifiedUIManager.Instance;
+        return ui == null || ui.CurrentPanelName == UnifiedUIPanelNames.Dialogue;
+    }
+
+    /// <summary>
+    /// The dialogue goes on: shown, or covered by a panel opened over it that gives it back (history, bug report F7).
+    /// The network lock, the « listen » view and the wait for a busy NPC follow this, not <see cref="IsDialogueOpen"/>:
+    /// a covered panel used to end them silently (F7 BUG-20261218-205322, lot mp_dialogue3).
+    /// </summary>
+    public bool IsDialogueOngoing()
+    {
+        if (dialoguePanel == null) return false;
+        var ui = UnifiedUIManager.Instance;
+        return ui == null ? dialoguePanel.activeInHierarchy : ui.IsOpenOrCovered(UnifiedUIPanelNames.Dialogue);
+    }
+
+    // ----- End of a dialogue by any path (lot mp_dialogue3) -----
+    bool talkOngoing;   // IsDialogueOngoing at the previous frame
+
+    /// <summary>
+    /// ESC / pad B / CloseAllPanels leave the dialogue through UnifiedUIManager, without <see cref="CloseDialogue"/>:
+    /// the NPC stayed halted and its name hidden. Same end as the X button, whatever closed it.
+    /// </summary>
+    void WatchDialogueEnd()
+    {
+        bool ongoing = IsDialogueOngoing();
+        if (talkOngoing && !ongoing) ReleaseTalkers();
+        talkOngoing = ongoing;
+    }
+
+    /// <summary>
+    /// The NPCs halted by a dialogue walk again and show their names (X button, ESC...). Not an NPC another player
+    /// of the session is talking to (the host's copy of it stays with that player, lot mp_dialogue3).
+    /// </summary>
+    void ReleaseTalkers()
+    {
+        foreach (NPCMovement movement in FindObjectsByType<NPCMovement>(FindObjectsSortMode.None))
+        {
+            NPC npc = movement.GetComponent<NPC>();
+            if (npc != null && NetDialogue.HeldByRemote(npc.npcName)) continue;
+            movement.ResumeMovement();
+        }
+        foreach (NPCNameDisplay nameDisplay in FindObjectsByType<NPCNameDisplay>(FindObjectsSortMode.None))
+            nameDisplay.ShowName();
+    }
+
+    // ----- Too far apart: the dialogue closes by itself (F7 BUG-20261218-204235, lot mp_dialogue3) -----
+    /// <summary>Beyond this horizontal distance (m) between the player and the NPC, the dialogue closes.</summary>
+    public const float TalkMaxDistance = 8f;
+    const float TalkAwayGraceSeconds = 1.5f;
+    float talkAwaySince = -1f;
+    NPC talkNpc;
+
+    void WatchTalkDistance()
+    {
+        if (currentNPC == null || !IsDialogueOpen()) { talkAwaySince = -1f; return; }
+        if (talkNpc == null || talkNpc.npcName != currentNPC.name)
+        {
+            talkNpc = null;
+            foreach (NPC n in FindObjectsByType<NPC>(FindObjectsSortMode.None))
+                if (n.npcName == currentNPC.name) { talkNpc = n; break; }
+        }
+        Transform me = PlayerRegistry.LocalTransform;
+        if (talkNpc == null || me == null) { talkAwaySince = -1f; return; }
+        Vector3 d = talkNpc.transform.position - me.position;
+        d.y = 0f;
+        if (d.sqrMagnitude <= TalkMaxDistance * TalkMaxDistance) { talkAwaySince = -1f; return; }
+        if (talkAwaySince < 0f) { talkAwaySince = Time.unscaledTime; return; }
+        if (Time.unscaledTime - talkAwaySince < TalkAwayGraceSeconds) return;
+        talkAwaySince = -1f;
+        string who = TextFormatter.FormatName(currentNPC.name);
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.UI)) Debug.Log($"[UI] Dialogue avec {currentNPC.name} fermé : trop loin ({d.magnitude:0.0} m).");
+        CloseDialogue();   // the network lock goes with it (NetDialogue / NetDialogueClient watch the panel)
+        if (NotificationManager.Instance != null) NotificationManager.Instance.ShowInfo($"Trop loin de {who} : la conversation s'arrête.");
+    }
+
+    /// <summary>Self-heal: a dialogue panel still active while the navigation is in plain gameplay is
+    /// stale (closed by a path that skipped HidePanel). Hide it and log, to find that path.</summary>
+    void HealStalePanel()
+    {
+        var ui = UnifiedUIManager.Instance;
+        if (ui == null || dialoguePanel == null || !dialoguePanel.activeSelf || ui.IsShowingPanel) return;
+        Debug.LogWarning("[UI] DialoguePanel actif alors que l'interface est en jeu : refermé (frame " + Time.frameCount + ")");
+        dialoguePanel.SetActive(false);
     }
     
     public void CloseDialogue()
     {
         ClearPendingQuests();
+        ClearPendingHandIn();
+        handInLine = null;
         
         if (UnifiedUIManager.Instance != null)
         {
@@ -1298,23 +1646,13 @@ public class DialogueUI : MonoBehaviour
         else
         {
             dialoguePanel.SetActive(false);
-            FindFirstObjectByType<PlayerControllerCC>()?.EnableControls(true);
+            PlayerRegistry.Local?.EnableControls(true);
         }
         
-        // REPREND le mouvement et réaffiche les noms
-        NPCMovement[] allNPCMovements = FindObjectsByType<NPCMovement>(FindObjectsSortMode.None);
-        NPCNameDisplay[] allNameDisplays = FindObjectsByType<NPCNameDisplay>(FindObjectsSortMode.None);
+        // REPREND le mouvement et réaffiche les noms (sauf un PNJ qu'un autre joueur tient, lot mp_dialogue3)
+        ReleaseTalkers();
+        talkOngoing = false;   // done here: WatchDialogueEnd does not do it again
 
-        foreach (NPCMovement movement in allNPCMovements)
-        {
-            movement.ResumeMovement();
-        }
-
-        foreach (NPCNameDisplay nameDisplay in allNameDisplays)
-        {
-            nameDisplay.ShowName();
-        }
-        
         // Reset
         SetAIElementsVisibility(false);
         SetQuestButtonsVisibility(false);

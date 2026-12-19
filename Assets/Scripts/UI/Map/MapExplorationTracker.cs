@@ -4,7 +4,8 @@ using UnityEngine;
 /// <summary>
 /// Reveals the exploration mask around the player (a few times per second,
 /// not every frame): <see cref="WalkRadius"/> on foot, plus a patch around the point aimed with the
-/// binoculars. Discovered places are revealed too. Added by MiniMap.
+/// binoculars. Discovered places are revealed too, and so is what the player's country map
+/// shows once he owns it (<see cref="CountryMap"/>). Added by MiniMap.
 /// </summary>
 public class MapExplorationTracker : MonoBehaviour
 {
@@ -21,6 +22,7 @@ public class MapExplorationTracker : MonoBehaviour
     float nextPlaceCheck;
     int lastGeneration = -1;
     readonly HashSet<string> revealedPlaces = new HashSet<string>();
+    bool countryMapApplied;
 
     void Update()
     {
@@ -31,12 +33,13 @@ public class MapExplorationTracker : MonoBehaviour
         if (MapExploration.Generation != lastGeneration)
         {
             revealedPlaces.Clear();
+            countryMapApplied = false;
             lastGeneration = MapExploration.Generation;
         }
 
         if (player == null)
         {
-            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            GameObject p = PlayerRegistry.LocalObject;
             if (p == null) return;
             player = p.transform.root;
             binoculars = player.GetComponentInChildren<Binoculars>();
@@ -49,6 +52,11 @@ public class MapExplorationTracker : MonoBehaviour
         {
             nextPlaceCheck = Time.unscaledTime + PlaceCheckInterval;
             RevealDiscoveredPlaces();
+            if (!countryMapApplied && CountryMap.IsOwnedBy(player.gameObject))
+            {
+                CountryMap.Reveal();
+                countryMapApplied = true;
+            }
         }
     }
 

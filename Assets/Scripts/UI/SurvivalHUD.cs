@@ -11,12 +11,16 @@ using UnityEngine.UI;
 /// PlayerPrefs). Low gauges pulse; crossing a level raises a toast (« Vous avez soif. »).
 /// Blood in the screen corners (<see cref="BloodScreenOverlay"/>): a splatter on each blow, lasting
 /// splatters as health drops, dried stains when starving or parched; the centre stays clear.
-/// Hidden under full-screen panels like the minimap (<see cref="UnifiedUIManager.HudShouldHide"/>).
+/// Hidden under full-screen panels like the minimap (<see cref="UnifiedUIManager.HudShouldHide"/>), but not under
+/// the panels that keep the status HUD (inventory, craft: <see cref="StatusHudOverPanel"/>, BUG-20261217-213225,
+/// BUG-20261218-114946): there every gauge shows, full or not, above the panel's veil and shrunk if it would overlap it.
 /// Self-bootstrapped in the Game scene; own constant-pixel canvas, no raycasts.
 /// </summary>
 public class SurvivalHUD : MonoBehaviour
 {
     public const string AlwaysShowPref = "Survival.HudAlways";
+    /// <summary>Usual sorting order of the status HUD canvases (like the credits); raised over a panel that keeps it.</summary>
+    public const int HudSortingOrder = 90;
     const float ShowBelow = 75f;
     const float ShowAfterRiseSeconds = 4f;
     const float RowHeight = 26f;
@@ -37,10 +41,27 @@ public class SurvivalHUD : MonoBehaviour
         public float shown = -1f;   // displayed value (smoothed)
         public float last = -1f;
         public float riseUntil;
+        public bool wantShow;       // the bar is meant to be visible (before the fade)
     }
 
+    // Flask charges: small pips right of the thirst bar, only when the flask is owned.
+    const float PipSize = 8f;
+    const float PipGap = 4f;
+    const float FlaskShowAfterChangeSeconds = 4f;
+    CanvasGroup flaskGroup;
+    Image[] flaskPips;
+    int flaskShown = -1;
+    float flaskShowUntil;
+
     readonly Gauge[] gauges = new Gauge[4]; // health, satiety, hydration, energy
+    // Load (F7 230645): a small card over the gauges while the bag is over 100 % (« Surchargé ») or 130 % (« Trop lourd »).
+    CanvasGroup loadGroup;
+    TextMeshProUGUI loadText;
+    Image loadIcon;
     CanvasGroup rootGroup;
+    Canvas canvas;
+    CanvasScaler scaler;
+    Vector2 extent; // top-right corner of everything drawn (pixels at scale 1, from the screen's bottom-left)
     BloodScreenOverlay blood;
     PlayerVitals vitals;
 
@@ -86,10 +107,16 @@ public class SurvivalHUD : MonoBehaviour
 
     void Update()
     {
-        if (vitals != PlayerVitals.Instance) Bind(PlayerVitals.Instance);
+        if (vitals != PlayerRegistry.LocalVitals) Bind(PlayerRegistry.LocalVitals);
         float dt = Time.unscaledDeltaTime;
 
-        bool visible = vitals != null && !UnifiedUIManager.HudShouldHide(keepDuringDialogue: false);
+        bool covered = UnifiedUIManager.HudShouldHide(keepDuringDialogue: false);
+        bool overPanel = StatusHudOverPanel.Active;
+        float fit = overPanel ? StatusHudOverPanel.FitScale(Vector2.zero, extent) : 1f;
+        if (fit > 0f && !Mathf.Approximately(scaler.scaleFactor, fit)) scaler.scaleFactor = fit;
+        canvas.sortingOrder = StatusHudOverPanel.SortingOrder(HudSortingOrder);
+        showAll = overPanel && fit > 0f;
+        bool visible = vitals != null && (overPanel ? showAll : !covered);
         rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, visible ? 1f : 0f, dt * 4f);
         if (vitals == null) return;
 
@@ -99,9 +126,14 @@ public class SurvivalHUD : MonoBehaviour
         UpdateGauge(gauges[1], n.satiety, n.satiety < p.criticalThreshold, dt);
         UpdateGauge(gauges[2], n.hydration, n.hydration < p.criticalThreshold, dt);
         UpdateGauge(gauges[3], n.energy, n.energy < p.criticalThreshold, dt);
+        UpdateFlask(dt);
+        UpdateLoad(dt);
 
-        blood.Tick(dt, vitals, visible);
+        blood.Tick(dt, vitals, vitals != null && !covered);
     }
+
+    // A panel that keeps the status HUD is open (inventory, craft): every gauge shows, full or not.
+    bool showAll;
 
     void UpdateGauge(Gauge g, float value, bool critical, float dt)
     {
@@ -110,7 +142,8 @@ public class SurvivalHUD : MonoBehaviour
         g.shown = g.shown < 0f ? value : Mathf.MoveTowards(g.shown, value, dt * 60f);
         g.fill.anchorMax = new Vector2(Mathf.Clamp01(g.shown / 100f), 1f);
 
-        bool show = AlwaysShow || value < ShowBelow || Time.unscaledTime < g.riseUntil;
+        bool show = AlwaysShow || showAll || value < ShowBelow || Time.unscaledTime < g.riseUntil;
+        g.wantShow = show;
         g.group.alpha = Mathf.MoveTowards(g.group.alpha, show ? 1f : 0f, dt * 3f);
 
         float pulse = critical ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f) : 0f;
@@ -167,6 +200,37 @@ public class SurvivalHUD : MonoBehaviour
         }
     }
 
+    /// <summary>Pips follow the thirst bar, and show a few seconds after a sip or a refill.</summary>
+    void UpdateFlask(float dt)
+    {
+        bool has = vitals.HasFlask;
+        int charges = vitals.FlaskCharges;
+        if (has && flaskShown >= 0 && charges != flaskShown) flaskShowUntil = Time.unscaledTime + FlaskShowAfterChangeSeconds;
+        flaskShown = has ? charges : -1;
+
+        bool show = has && (gauges[2].wantShow || Time.unscaledTime < flaskShowUntil);
+        flaskGroup.alpha = Mathf.MoveTowards(flaskGroup.alpha, show ? 1f : 0f, dt * 3f);
+        if (!has) return;
+
+        Color full = Color.Lerp(gauges[2].color, Color.white, 0.2f);
+        Color empty = new Color(1f, 1f, 1f, 0.16f);
+        for (int i = 0; i < flaskPips.Length; i++) flaskPips[i].color = i < charges ? full : empty;
+    }
+
+    void UpdateLoad(float dt)
+    {
+        LoadLevel level = vitals.Load;
+        loadGroup.alpha = Mathf.MoveTowards(loadGroup.alpha, level != LoadLevel.Normal ? 1f : 0f, dt * 3f);
+        if (level == LoadLevel.Normal) return;
+        var theme = UITheme.Current;
+        bool block = level == LoadLevel.TooHeavy;
+        string text = block ? "Trop lourd" : "Surchargé";
+        if (loadText.text != text) loadText.text = text;
+        Color c = block ? theme.accentError : theme.accentWarning;
+        loadText.color = c;
+        loadIcon.color = Color.Lerp(c, Color.white, 0.35f);
+    }
+
     // ===== Build =====
 
     void Build()
@@ -174,10 +238,10 @@ public class SurvivalHUD : MonoBehaviour
         UITheme theme = UITheme.Current;
         var cgo = new GameObject("SurvivalHUDCanvas");
         cgo.transform.SetParent(transform, false);
-        Canvas canvas = cgo.AddComponent<Canvas>();
+        canvas = cgo.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 90; // HUD level, like the credits
-        cgo.AddComponent<CanvasScaler>(); // constant pixel size, like the minimap and the credits
+        canvas.sortingOrder = HudSortingOrder; // HUD level, like the credits
+        scaler = cgo.AddComponent<CanvasScaler>(); // constant pixel size, like the minimap and the credits
         cgo.AddComponent<DedicatedCanvas>();
         rootGroup = cgo.AddComponent<CanvasGroup>();
         rootGroup.blocksRaycasts = false;
@@ -192,6 +256,68 @@ public class SurvivalHUD : MonoBehaviour
         gauges[1] = BuildGauge(cgo.transform, theme, 2, UIIcons.SurvivalNeed.Hunger, theme.accentQuest);
         gauges[2] = BuildGauge(cgo.transform, theme, 1, UIIcons.SurvivalNeed.Thirst, theme.accentInfo);
         gauges[3] = BuildGauge(cgo.transform, theme, 0, UIIcons.SurvivalNeed.Fatigue, violet);
+        BuildFlaskPips(cgo.transform, theme);
+        BuildLoad(cgo.transform, theme);
+
+        // Right: the flask pips beside the bars; top: the load card (slot 4).
+        int pips = PlayerVitals.FlaskMaxCharges;
+        float right = Origin.x + IconSize + BarWidth + 22f + 4f + pips * PipSize + (pips - 1) * PipGap + 12f;
+        extent = new Vector2(right, Origin.y + 4 * (RowHeight + 4f) + RowHeight);
+    }
+
+    /// <summary>The load card, one row over the health gauge (slot 4): the basket icon and « Surchargé ».</summary>
+    void BuildLoad(Transform parent, UITheme theme)
+    {
+        var row = new GameObject("Load", typeof(RectTransform));
+        row.transform.SetParent(parent, false);
+        UIThemeApplier.Place((RectTransform)row.transform, Vector2.zero, Vector2.zero, Vector2.zero,
+            Origin + new Vector2(0f, 4 * (RowHeight + 4f)), new Vector2(IconSize + BarWidth + 22f, RowHeight));
+        Image bg = row.AddComponent<Image>();
+        bg.raycastTarget = false;
+        theme.StyleCard(bg, theme.hudColor);
+        loadGroup = row.AddComponent<CanvasGroup>();
+        loadGroup.alpha = 0f;
+        loadGroup.blocksRaycasts = false;
+
+        loadIcon = UIIcons.CreateImage(row.transform, UIIcons.ForItem(EquipmentCatalog.BackBasket), IconSize, "Icon");
+        loadIcon.raycastTarget = false;
+        UIThemeApplier.Place(loadIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(4f, 0f), new Vector2(IconSize, IconSize));
+
+        loadText = theme.CreateText(row.transform, "Text", UITextRole.Small);
+        loadText.alignment = TextAlignmentOptions.MidlineLeft;
+        loadText.raycastTarget = false;
+        loadText.text = "Surchargé";
+        UIThemeApplier.Place(loadText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(IconSize + 12f, 0f), new Vector2(BarWidth, RowHeight));
+    }
+
+    void BuildFlaskPips(Transform parent, UITheme theme)
+    {
+        int count = PlayerVitals.FlaskMaxCharges;
+        float width = count * PipSize + (count - 1) * PipGap + 12f;
+        var box = new GameObject("FlaskCharges", typeof(RectTransform));
+        box.transform.SetParent(parent, false);
+        UIThemeApplier.Place((RectTransform)box.transform, Vector2.zero, Vector2.zero, Vector2.zero,
+            Origin + new Vector2(IconSize + BarWidth + 22f + 4f, 1 * (RowHeight + 4f)), new Vector2(width, RowHeight));
+        Image bg = box.AddComponent<Image>();
+        bg.raycastTarget = false;
+        theme.StyleCard(bg, theme.hudColor);
+        flaskGroup = box.AddComponent<CanvasGroup>();
+        flaskGroup.alpha = 0f;
+        flaskGroup.blocksRaycasts = false;
+
+        flaskPips = new Image[count];
+        for (int i = 0; i < count; i++)
+        {
+            var pip = new GameObject("Pip" + i, typeof(RectTransform));
+            pip.transform.SetParent(box.transform, false);
+            Image img = pip.AddComponent<Image>();
+            img.raycastTarget = false;
+            UIThemeApplier.Place(img.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(6f + i * (PipSize + PipGap), 0f), new Vector2(PipSize, PipSize));
+            flaskPips[i] = img;
+        }
     }
 
     Gauge BuildGauge(Transform parent, UITheme theme, int slot, UIIcons.SurvivalNeed need, Color color)

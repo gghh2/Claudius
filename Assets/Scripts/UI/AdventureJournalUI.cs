@@ -85,7 +85,13 @@ public class AdventureJournalUI : MonoBehaviour
     void Start()
     {
         if (journalPanel != null)
+        {
             journalPanel.SetActive(false);
+            // Same window as the other player panels (inventory, craft, notebook, missions, map): the scene
+            // panel (800 x 600) is resized to the shared frame, its content is anchored to its edges.
+            UIThemeApplier.Panel(journalPanel.GetComponent<Image>(), UIAccent.Info, alpha: 1f);
+            GamePanelFrame.Apply((RectTransform)journalPanel.transform);
+        }
             
         if (closeButton != null)
             closeButton.onClick.AddListener(CloseJournal);

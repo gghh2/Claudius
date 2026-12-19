@@ -107,7 +107,7 @@ public class CompassBar : MonoBehaviour
     {
         if (player == null)
         {
-            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            GameObject p = PlayerRegistry.LocalObject;
             if (p != null) player = p.transform.root;
         }
         if (player != null) return player.position;

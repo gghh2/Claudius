@@ -214,10 +214,11 @@ public static class UIIcons
         R("Icon_Hide", "peau"), R("Icon_Leather", "cuir"), R("Icon_Hide", "hide"),
         R("Icon_Claw", "griffe"), R("Icon_Claw", "claw"), R("Icon_Claw", "dent"),
         R("Icon_Flint", "silex", "amadou"), R("Icon_FlintStone", "silex"), R("Icon_Flint", "flint"),
-        R("Icon_Cartridge", "cartouche"), R("Icon_Cartridge", "munition"), R("Icon_Cartridge", "cartridge"),
-        R("Icon_Rifle", "fusil"), R("Icon_Rifle", "carabine"), R("Icon_Rifle", "rifle"),
+        R("Icon_Arrow", "munition"),
         R("Icon_Knife", "couteau"), R("Icon_Knife", "knife"),
         R("Icon_ArrowIron", "fleche", "ferree"), R("Icon_ArrowIron", "pointe", "fer"),
+        R("Icon_ArrowFlake", "fleche", "eclat"), R("Icon_StoneFlake", "eclat"),
+        R("Icon_Stone", "pierre"), R("Icon_Stone", "caillou"),
         R("Icon_Arrow", "fleche"), R("Icon_Arrow", "arrow"),
         R("Icon_Bow", "arc"), R("Icon_Bow", "bow"),
         R("Icon_Spear", "lance"), R("Icon_Spear", "sagaie"), R("Icon_Spear", "spear"),
@@ -259,6 +260,9 @@ public static class UIIcons
         { "Icon_Leather", "Icon_Hide" },
         { "Icon_FlintStone", "Icon_Flint" },
         { "Icon_ArrowIron", "Icon_Arrow" },
+        { "Icon_ArrowFlake", "Icon_Arrow" },
+        { "Icon_StoneFlake", "Icon_FlintStone" },
+        { "Icon_Stone", "Icon_FlintStone" },
         { "Icon_Campfire", "Icon_Firewood" },
         { "Icon_Branch", "Icon_Firewood" },
         { "Icon_Fiber", "Icon_Herbs" },
@@ -276,6 +280,7 @@ public static class UIIcons
         { "Icon_BackBasket", "Icon_Basket" },
         { "Icon_Basket", "Icon_Fiber" },
         { "Icon_Hooks", "Icon_Claw" },
+        { "Icon_Pickaxe", "Icon_Shovel" },
     };
 
     /// <summary>Every icon name the convention and the substitutes can ask for (missing-icon report).</summary>

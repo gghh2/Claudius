@@ -12,22 +12,49 @@ public class UnifiedUIManager : MonoBehaviour
 {
     #region Singleton
     private static UnifiedUIManager instance;
+    private static int lastSearchFrame = -1;
+    private static bool missingWarned;
+
+    /// <summary>
+    /// The manager of the Game scene. Absent in the MainMenu (it does not use it): null there,
+    /// with a single warning per Play when it is missing outside the MainMenu.
+    /// Callers that also run in the MainMenu use <see cref="Current"/> (silent).
+    /// </summary>
     public static UnifiedUIManager Instance
     {
         get
         {
-            if (instance == null)
+            UnifiedUIManager ui = Current;
+            if (ui == null && !missingWarned && !SceneNames.IsMainMenuActive)
             {
+                missingWarned = true;
+                // DO NOT create a new empty instance: it must exist in the scene with proper references.
+                Debug.LogWarning("[UnifiedUIManager] No instance found in scene! Make sure UnifiedUIManager exists in the Game scene.");
+            }
+            return ui;
+        }
+    }
+
+    /// <summary>Silent variant of <see cref="Instance"/>: null when absent, the scene searched at most once per frame.</summary>
+    public static UnifiedUIManager Current
+    {
+        get
+        {
+            if (instance == null && lastSearchFrame != Time.frameCount)
+            {
+                lastSearchFrame = Time.frameCount;
                 instance = FindFirstObjectByType<UnifiedUIManager>();
-                // DO NOT create a new empty instance!
-                // The UnifiedUIManager must exist in the scene with proper references
-                if (instance == null)
-                {
-                    Debug.LogWarning("[UnifiedUIManager] No instance found in scene! Make sure UnifiedUIManager exists in the Game scene.");
-                }
             }
             return instance;
         }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        instance = null;
+        lastSearchFrame = -1;
+        missingWarned = false;
     }
     #endregion
 
@@ -74,6 +101,48 @@ public class UnifiedUIManager : MonoBehaviour
     /// <summary>Name of the current panel ("GAME" when none). Used by the bug report.</summary>
     public string CurrentPanelName => currentPanel;
 
+    /// <summary>
+    /// The panel is shown, or waits under panels opened over it (history, bug report F7...) and comes back with
+    /// NavigateBack. Used by the dialogue: covered is not closed (F7 BUG-20261218-205322, lot mp_dialogue3).
+    /// </summary>
+    public bool IsOpenOrCovered(string panelName) => currentPanel == panelName || navigationStack.Contains(panelName);
+
+    /// <summary>
+    /// The current panel was opened straight from the game (stack = [GAME]): it can be swapped for
+    /// another one by <see cref="SwitchTopLevelPanel"/> (tab bar, BUG-20261218-110846).
+    /// </summary>
+    public bool IsTopLevelPanel => currentPanel != GAME_STATE && navigationStack.Count == 1 && navigationStack.Peek() == GAME_STATE;
+
+    /// <summary>A panel of that name is known and has its GameObject (scene panels, or runtime ones once registered).</summary>
+    public bool HasPanel(string panelName) => panelConfigs.TryGetValue(panelName, out var config) && config.gameObject != null;
+
+    /// <summary>The panel's GameObject, or null when unknown (the tab bar sits on its frame).</summary>
+    public GameObject GetPanelObject(string panelName) => panelConfigs.TryGetValue(panelName, out var config) ? config.gameObject : null;
+
+    // While a tab swaps panels: the closed one does not hand the game back (controls, pause) in between.
+    private bool switchingPanels;
+
+    /// <summary>
+    /// Panels under which the player's status HUD stays shown (survival gauges, stamina, craft goal), above their veil
+    /// and beside their frame (<see cref="StatusHudOverPanel"/>; BUG-20261217-213225, BUG-20261218-114946). The rest
+    /// of the HUD still steps aside (<see cref="HudShouldHide"/>).
+    /// </summary>
+    static readonly HashSet<string> PanelsKeepingStatusHud = new HashSet<string>
+    {
+        // Every in-game panel keeps the player's status HUD (gauges, stamina, craft goal) beside its frame;
+        // menus (pause, save, settings, bug report) still hide it.
+        UnifiedUIPanelNames.Inventory,
+        UnifiedUIPanelNames.Craft,
+        UnifiedUIPanelNames.FaunaNotebook,
+        UnifiedUIPanelNames.QuestJournal,
+        UnifiedUIPanelNames.AdventureJournal,
+        UnifiedUIPanelNames.WorldMap,
+        UnifiedUIPanelNames.Dialogue,
+        UnifiedUIPanelNames.DialogueHistory,
+        UnifiedUIPanelNames.TimeSkip,
+        UnifiedUIPanelNames.TimeLapse,
+    };
+
     // Panel configurations
     private Dictionary<string, PanelConfig> panelConfigs = new Dictionary<string, PanelConfig>();
     
@@ -87,6 +156,7 @@ public class UnifiedUIManager : MonoBehaviour
         public bool blocksDirect;
         public bool allowsEscape = true;
         public bool blocksAllInput = false;
+        public bool keepsStatusHud;
         public List<string> allowedTransitions = new List<string>();
         
         public PanelConfig(GameObject go, int order, bool blocksPause = false, bool blocksGameplay = true)
@@ -102,7 +172,9 @@ public class UnifiedUIManager : MonoBehaviour
 
     void Awake()
     {
-        if (instance == null)
+        // instance == this: an earlier Awake already found this one through the getter, before
+        // its own Awake; it must still be detached, kept across loads and initialised.
+        if (instance == null || instance == this)
         {
             instance = this;
             if (transform.parent != null) transform.SetParent(null);
@@ -140,7 +212,7 @@ public class UnifiedUIManager : MonoBehaviour
             new[] { UnifiedUIPanelNames.Settings, UnifiedUIPanelNames.SaveMenu });
             
         ConfigurePanel(UnifiedUIPanelNames.Settings, optionsPanel, pauseMenuLayer + 1, false, true,
-            new[] { UnifiedUIPanelNames.PauseMenu });
+            new[] { UnifiedUIPanelNames.PauseMenu, UnifiedUIPanelNames.CharacterEditor });
             
         ConfigurePanel(UnifiedUIPanelNames.SaveMenu, saveMenuPanel, saveMenuLayer, false, true,
             new[] { UnifiedUIPanelNames.PauseMenu });
@@ -187,6 +259,7 @@ public class UnifiedUIManager : MonoBehaviour
         if (panel != null)
         {
             var config = new PanelConfig(panel, sortOrder, blocksPause, blocksGameplay);
+            config.keepsStatusHud = PanelsKeepingStatusHud.Contains(name);
             if (allowedTransitions != null)
             {
                 config.allowedTransitions.AddRange(allowedTransitions);
@@ -268,9 +341,14 @@ public class UnifiedUIManager : MonoBehaviour
         // A reading page (ReaderPanel) is modal over the panel that opened it: it takes Échap and the
         // shortcuts, so the inventory behind does not close or react with it.
         if (ReaderPanel.OwnsEscape) return;
+        // Same for the shop (own panel, over the dialogue or alone): Échap closes it only (BUG-20261215-223825).
+        if (ShopUI.OwnsEscape) return;
+        // Same for the quit / main menu confirmation: Échap or pad B is « Annuler », the pause stays.
+        if (ConfirmationDialogManager.OwnsEscape) return;
+        if (UIConfirmPrompt.OwnsEscape) return;   // save menu: overwrite / load / delete prompt
 
         // Handle ESCAPE key for navigation
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (Input.GetKeyDown(KeyCode.Escape) || PadEscape())
         {
             HandleEscapeKey();
         }
@@ -281,17 +359,17 @@ public class UnifiedUIManager : MonoBehaviour
         if (UIInputUtils.IsTypingInInputField()) return;
 
         // Toggle: re-presser la touche du panneau actuellement ouvert le referme
-        if (Input.GetKeyDown(KeyCode.J) && currentPanel == UnifiedUIPanelNames.QuestJournal)
+        if (GameInput.Down(GameAction.QuestJournal, KeyCode.J) && currentPanel == UnifiedUIPanelNames.QuestJournal)
         {
             NavigateBack();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.I) && currentPanel == UnifiedUIPanelNames.Inventory)
+        if (GameInput.Down(GameAction.Inventory, KeyCode.I) && currentPanel == UnifiedUIPanelNames.Inventory)
         {
             NavigateBack();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.L) && currentPanel == UnifiedUIPanelNames.AdventureJournal)
+        if (GameInput.Down(GameAction.AdventureJournal, KeyCode.L) && currentPanel == UnifiedUIPanelNames.AdventureJournal)
         {
             NavigateBack();
             return;
@@ -300,16 +378,16 @@ public class UnifiedUIManager : MonoBehaviour
         // Handle direct shortcuts ONLY from game state
         if (currentPanel == GAME_STATE && !IsAnyBlockingPanelOpen())
         {
-            if (Input.GetKeyDown(KeyCode.J))
+            if (GameInput.Down(GameAction.QuestJournal, KeyCode.J))
             {
                 NavigateTo(UnifiedUIPanelNames.QuestJournal);
             }
-            else if (Input.GetKeyDown(KeyCode.I))
+            else if (GameInput.Down(GameAction.Inventory, KeyCode.I))
             {
                 NavigateTo(UnifiedUIPanelNames.Inventory);
             }
             // NEW: L for Adventure Journal
-            else if (Input.GetKeyDown(KeyCode.L))
+            else if (GameInput.Down(GameAction.AdventureJournal, KeyCode.L))
             {
                 NavigateTo(UnifiedUIPanelNames.AdventureJournal);
             }
@@ -412,11 +490,60 @@ public class UnifiedUIManager : MonoBehaviour
             else
             {
                 // Returning to game - ensure everything is restored
-                Time.timeScale = 1f;
+                GamePause.Release(this);
                 EnablePlayerControl();
                 // Le curseur est géré par SmartCursorManager (autorité unique).
             }
         }
+    }
+
+    /// <summary>
+    /// Replaces the current top-level panel by the one <paramref name="openTarget"/> opens (its usual
+    /// Open, which navigates from the game): the stack stays [GAME], the game is not resumed in between.
+    /// If the target refuses to open, the previous panel comes back. False when nothing changed.
+    /// </summary>
+    public bool SwitchTopLevelPanel(System.Action openTarget)
+    {
+        if (openTarget == null || !IsTopLevelPanel || IsModalDialogOpen()) return false;
+        string from = currentPanel;
+        switchingPanels = true;
+        try
+        {
+            navigationStack.Pop();
+            currentPanel = GAME_STATE;
+            HidePanel(from);
+            openTarget();
+        }
+        finally
+        {
+            switchingPanels = false;
+        }
+
+        if (currentPanel != GAME_STATE) return currentPanel != from;
+        // Refused (or no panel shown): back to where we were.
+        navigationStack.Push(GAME_STATE);
+        ShowPanel(from);
+        currentPanel = from;
+        return false;
+    }
+
+    int lastShowFrame = -1;
+
+    /// <summary>
+    /// Pad side of Échap: a quick Back from the game (pause), B or a quick Back in a panel. Not on the
+    /// frame a panel opened (the B that talked to a PNJ does not close the dialogue it opened). The
+    /// button is consumed: the B that closes a panel does not also interact in the game.
+    /// </summary>
+    bool PadEscape()
+    {
+        if (Time.frameCount == lastShowFrame) return false;
+        if (currentPanel == GAME_STATE)
+        {
+            if (!GameInput.PadDown(GameAction.Pause)) return false;
+            GameInput.Consume(PadButton.Back);
+            return true;
+        }
+        return GameInput.PadMenuBackDown();
     }
 
     void HandleEscapeKey()
@@ -505,12 +632,13 @@ public class UnifiedUIManager : MonoBehaviour
             if (config.gameObject != null)
             {
                 config.gameObject.SetActive(true);
+                lastShowFrame = Time.frameCount;
                 
                 // Handle special cases
                 if (config.blocksGameplay)
                 {
                     DisablePlayerControl();
-                    Time.timeScale = 0f;
+                    GamePause.Request(this, "panel " + panelName);
                 }
             }
         }
@@ -524,11 +652,14 @@ public class UnifiedUIManager : MonoBehaviour
             if (config.gameObject != null)
             {
                 config.gameObject.SetActive(false);
+
+                // Tab switch: the next panel opens right away, the game stays paused.
+                if (switchingPanels) return;
                 
                 // Check if we're returning to game state
                 if (currentPanel == GAME_STATE)
                 {
-                    Time.timeScale = 1f;
+                    GamePause.Release(this);
                     EnablePlayerControl();
                 }
                 else if (config.blocksGameplay)
@@ -547,7 +678,7 @@ public class UnifiedUIManager : MonoBehaviour
                     
                     if (!anyBlockingPanelActive)
                     {
-                        Time.timeScale = 1f;
+                        GamePause.Release(this);
                         EnablePlayerControl();
                     }
                 }
@@ -557,7 +688,7 @@ public class UnifiedUIManager : MonoBehaviour
 
     void DisablePlayerControl()
     {
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player != null)
         {
             player.EnableControls(false);
@@ -567,12 +698,12 @@ public class UnifiedUIManager : MonoBehaviour
 
     void EnablePlayerControl()
     {
-        var player = FindFirstObjectByType<PlayerControllerCC>();
+        var player = PlayerRegistry.Local;
         if (player != null)
         {
             player.enabled = true;
             player.EnableControls(true);
-            Time.timeScale = 1f;
+            GamePause.Release(this);
         }
         // Le curseur est géré par SmartCursorManager (autorité unique).
     }
@@ -628,6 +759,23 @@ public class UnifiedUIManager : MonoBehaviour
     }
 
     /// <summary>
+    /// The current panel keeps the player's status HUD (<see cref="PanelsKeepingStatusHud"/>) and is shown:
+    /// its GameObject (the HUD stays beside its frame) and its sorting order (the HUD goes above it).
+    /// No scene lookup when the manager is absent.
+    /// </summary>
+    public static bool TryGetStatusHudPanel(out GameObject panel, out int sortOrder)
+    {
+        panel = null;
+        sortOrder = 0;
+        var ui = instance;
+        if (ui == null || !ui.panelConfigs.TryGetValue(ui.currentPanel, out var config) || !config.keepsStatusHud) return false;
+        if (config.gameObject == null || !config.gameObject.activeInHierarchy) return false;
+        panel = config.gameObject;
+        sortOrder = config.sortOrder;
+        return true;
+    }
+
+    /// <summary>
     /// Check if input is currently blocked by a modal dialog
     /// </summary>
     public bool IsInputBlocked()
@@ -651,7 +799,7 @@ public class UnifiedUIManager : MonoBehaviour
         navigationStack.Clear();
         currentPanel = GAME_STATE;
         
-        Time.timeScale = 1f;
+        GamePause.Release(this);
         EnablePlayerControl();
     }
 
@@ -704,4 +852,5 @@ public static class UnifiedUIPanelNames
     public const string TimeSkip = "TimeSkip";     // TimeSkipPanel chooser (H)
     public const string TimeLapse = "TimeLapse";   // TimeSkipPanel overlay while the hours go by
     public const string Craft = "Craft";           // CraftPanel (P)
+    public const string CharacterEditor = "CharacterEditor";   // Options > Personnage (CharacterCreatorScreen in game)
 }

@@ -11,7 +11,8 @@ using UnityEngine.UI;
 /// </summary>
 public class ControlsHintUI : MonoBehaviour
 {
-    public const string Message = "Échap › Options › Contrôles pour la liste des touches";
+    public static string Message => GameInput.Pick("Échap › Options › Contrôles pour la liste des touches",
+                                                   "Back › Options › Contrôles pour la liste des boutons");
 
     const int SortingOrder = 40; // under panels and toasts
     const float VisibleSeconds = 20f;
@@ -78,7 +79,7 @@ public class ControlsHintUI : MonoBehaviour
 
         var root = (RectTransform)transform;
         var text = theme.CreateText(root, "Hint", UITextRole.Small);
-        text.text = Message;
+        InputHintText.Bind(text, () => Message);
         text.alignment = TextAlignmentOptions.Center;
         text.raycastTarget = false;
         UIThemeApplier.Place(text.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),

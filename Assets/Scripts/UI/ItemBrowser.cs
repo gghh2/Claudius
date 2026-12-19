@@ -20,6 +20,8 @@ public class ItemCellData
     public string category;         // tooltip
     public Func<string> tooltipBody;
     public object payload;          // caller's own data
+    public bool held;               // in the player's hand: « En main » tag and green bar (not the selection)
+    public Action activated;        // double-click (inventory: take in hand); null = none
 }
 
 /// <summary>
@@ -151,7 +153,7 @@ public class ItemGridView
         Navigation nav = button.navigation;
         nav.mode = Navigation.Mode.None;
         button.navigation = nav;
-        button.onClick.AddListener(() => Select(data));
+        button.onClick.AddListener(() => Clicked(data));
 
         var view = new CellView { data = data, button = button };
         cells.Add(view);
@@ -174,6 +176,7 @@ public class ItemGridView
             UIThemeApplier.Stretch(initials.rectTransform, new Vector2(4f, 8f), new Vector2(4f, 4f));
         }
 
+        if (data.held) HeldMark(cell.transform, theme);
         Corner(cell.transform, "TopRight", data.topRight, TextAlignmentOptions.TopRight, theme.textPrimary);
         Corner(cell.transform, "BottomRight", data.bottomRight, TextAlignmentOptions.BottomRight, theme.textPrimary);
         Corner(cell.transform, "BottomLeft", data.bottomLeft, TextAlignmentOptions.BottomLeft, data.bottomLeftColor);
@@ -184,6 +187,37 @@ public class ItemGridView
             if (tooltip != null) tooltip.Show(data.name, data.category, data.accent, data.tooltipBody != null ? data.tooltipBody() : "");
         };
         hover.Exited = () => { if (tooltip != null) tooltip.Hide(); };
+    }
+
+    // Double-click: a second click on the same cell within DoubleClickSeconds (unscaled: panels pause the game).
+    const float DoubleClickSeconds = 0.35f;
+    string lastClickKey;
+    float lastClickTime = -1f;
+
+    void Clicked(ItemCellData data)
+    {
+        bool twice = data.key == lastClickKey && Time.unscaledTime - lastClickTime <= DoubleClickSeconds;
+        lastClickKey = twice ? null : data.key;
+        lastClickTime = Time.unscaledTime;
+        Select(data);
+        if (twice && data.activated != null) data.activated();
+    }
+
+    /// <summary>« En main »: a tag at the top left and a bar along the bottom, in the success colour.</summary>
+    static void HeldMark(Transform cell, UITheme theme)
+    {
+        var bar = new GameObject("HeldBar", typeof(RectTransform));
+        bar.transform.SetParent(cell, false);
+        var img = bar.AddComponent<Image>();
+        img.color = theme.accentSuccess;
+        img.raycastTarget = false;
+        var rt = img.rectTransform;
+        rt.anchorMin = new Vector2(0f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(0.5f, 0f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = new Vector2(0f, 3f);
+        Corner(cell, "Held", "En main", TextAlignmentOptions.TopLeft, theme.accentSuccess);
     }
 
     static void Corner(Transform cell, string name, string text, TextAlignmentOptions alignment, Color color)
@@ -252,15 +286,21 @@ public class ItemGridView
 /// Detail pane of the selected item (inventory, shop): icon, category, name, label / value rows,
 /// description, characteristics, up to two text blocks (mission, excerpt), a note, a progress
 /// bar (craft) and two action buttons at the bottom (« Lire » / « Consommer », « Acheter »,
-/// « Vendre », « Fabriquer »).
+/// « Vendre », « Fabriquer »), sometimes a third one (<see cref="SetThirdButton"/>: the inventory's « Poser au sol »
+/// next to « Cuire 1 » / « Cuire tout »).
 /// </summary>
 public class ItemDetailPane
 {
     const float Pad = 24f;
     const float InfoLabelWidth = 130f;
     const int MaxRows = 4;
+    const float ButtonWidth = 160f;
+    const float ButtonGap = 12f;
+    const float ButtonHeight = 44f;
+    const float NarrowButtonWidth = 116f;
 
     GameObject root;
+    ScrollRect scroll;
     TextMeshProUGUI empty;
     GameObject iconRow;
     Image icon;
@@ -285,6 +325,9 @@ public class ItemDetailPane
     public Button Primary { get; private set; }
     /// <summary>Second action, right of the main one.</summary>
     public Button Secondary { get; private set; }
+    /// <summary>Third action, hidden unless <see cref="SetThirdButton"/> is used (the three then share the row).</summary>
+    public Button Tertiary { get; private set; }
+    RectTransform paneTransform;
 
     /// <summary>
     /// Builds the pane in <paramref name="parent"/> between the given offsets (stretched), with one
@@ -299,6 +342,7 @@ public class ItemDetailPane
         pane.transform.SetParent(parent, false);
         p.Pane = pane;
         var paneRT = (RectTransform)pane.transform;
+        p.paneTransform = paneRT;
         paneRT.anchorMin = Vector2.zero;
         paneRT.anchorMax = Vector2.one;
         paneRT.offsetMin = offsetMin;
@@ -313,10 +357,38 @@ public class ItemDetailPane
         p.empty.textWrappingMode = TextWrappingModes.Normal;
         UIThemeApplier.Stretch(p.empty.rectTransform, new Vector2(Pad, 0f), new Vector2(Pad, 0f));
 
+        // The content scrolls inside a clipped viewport (F7 BUG-20261218-104422): a long description
+        // (« Carte manuscrite tracée à la main... ») was squeezed to one line with « ... » when the
+        // rows, the specs and the blocks did not leave it room above the buttons.
+        var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+        viewport.transform.SetParent(paneRT, false);
+        var viewportRT = (RectTransform)viewport.transform;
+        UIThemeApplier.Stretch(viewportRT, new Vector2(Pad, 100f), new Vector2(Pad, 20f));
+        var viewportImg = viewport.GetComponent<Image>();
+        viewportImg.color = Color.clear;   // catches the mouse wheel; draws nothing
+        viewportImg.raycastTarget = true;
+
         p.root = new GameObject("Content", typeof(RectTransform));
-        p.root.transform.SetParent(paneRT, false);
+        p.root.transform.SetParent(viewportRT, false);
         var rootRT = (RectTransform)p.root.transform;
-        UIThemeApplier.Stretch(rootRT, new Vector2(Pad, 100f), new Vector2(Pad, 20f));
+        rootRT.anchorMin = new Vector2(0f, 1f);
+        rootRT.anchorMax = Vector2.one;
+        rootRT.pivot = new Vector2(0.5f, 1f);
+        rootRT.offsetMin = Vector2.zero;
+        rootRT.offsetMax = Vector2.zero;
+        var fitter = p.root.AddComponent<ContentSizeFitter>();
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+
+        p.scroll = viewport.AddComponent<ScrollRect>();
+        p.scroll.viewport = viewportRT;
+        p.scroll.content = rootRT;
+        p.scroll.horizontal = false;
+        p.scroll.vertical = true;
+        p.scroll.movementType = ScrollRect.MovementType.Clamped;
+        p.scroll.scrollSensitivity = 30f;
+        p.scroll.inertia = false;
+
         var layout = p.root.AddComponent<VerticalLayoutGroup>();
         layout.spacing = 8f;
         layout.childControlWidth = true;
@@ -364,11 +436,13 @@ public class ItemDetailPane
         // Description and characteristics: as tall as their text (TMP preferred height).
         p.description = theme.CreateText(rootRT, "Description", UITextRole.Muted);
         p.description.textWrappingMode = TextWrappingModes.Normal;
+        p.description.overflowMode = TextOverflowModes.Overflow;   // whole text; the content scrolls
         p.description.alignment = TextAlignmentOptions.TopLeft;
 
         p.specs = theme.CreateText(rootRT, "Specs", UITextRole.Small);
         p.specs.color = theme.textPrimary;
         p.specs.textWrappingMode = TextWrappingModes.Normal;
+        p.specs.overflowMode = TextOverflowModes.Overflow;
         p.specs.alignment = TextAlignmentOptions.TopLeft;
         p.specs.lineSpacing = 6f;
 
@@ -418,11 +492,9 @@ public class ItemDetailPane
         track.SetActive(false);
 
         p.Primary = theme.CreateButton(paneRT, "", UIButtonKind.Primary);
-        UIThemeApplier.Place((RectTransform)p.Primary.transform, Vector2.zero, Vector2.zero, Vector2.zero,
-            new Vector2(Pad, 20f), new Vector2(160f, 44f));
         p.Secondary = theme.CreateButton(paneRT, "", UIButtonKind.Secondary);
-        UIThemeApplier.Place((RectTransform)p.Secondary.transform, Vector2.zero, Vector2.zero, Vector2.zero,
-            new Vector2(Pad + 172f, 20f), new Vector2(160f, 44f));
+        p.Tertiary = theme.CreateButton(paneRT, "", UIButtonKind.Secondary);
+        p.LayoutButtons(ButtonWidth);
 
         p.ShowEmpty(null);
         return p;
@@ -436,14 +508,16 @@ public class ItemDetailPane
         if (text != null) empty.text = text;
         note.text = "";
         progress.SetActive(false);
-        Primary.gameObject.SetActive(false);
-        Secondary.gameObject.SetActive(false);
+        HideButtons();
     }
 
     /// <summary>Starts showing an item: header filled, rows / blocks / note / buttons cleared.</summary>
     public void Show(Sprite iconSprite, string categoryText, Color accent, string name)
     {
+        // Another item: back to the top. The same one refreshed (craft, balance): the scroll stays.
+        bool sameItem = root.activeSelf && title.text == name && category.text == categoryText;
         root.SetActive(true);
+        if (scroll != null && !sameItem) { scroll.StopMovement(); ((RectTransform)root.transform).anchoredPosition = Vector2.zero; }
         empty.gameObject.SetActive(false);
         UIIcons.SetSprite(icon, iconSprite);
         iconRow.SetActive(iconSprite != null);
@@ -456,8 +530,34 @@ public class ItemDetailPane
         SetSpecs(null);
         note.text = "";
         progress.SetActive(false);
+        HideButtons();
+    }
+
+    void HideButtons()
+    {
         Primary.gameObject.SetActive(false);
         Secondary.gameObject.SetActive(false);
+        Tertiary.gameObject.SetActive(false);
+        LayoutButtons(ButtonWidth);
+    }
+
+    /// <summary>
+    /// Shows the third action, right of the second one: the three buttons are narrowed to share the bottom row
+    /// (back to two wide buttons at the next <see cref="Show"/>).
+    /// </summary>
+    public void SetThirdButton(string label, UIButtonKind kind, Action onClick)
+    {
+        float inner = paneTransform.rect.width - 2f * Pad;
+        LayoutButtons(inner > 0f ? Mathf.Min(ButtonWidth, (inner - 2f * ButtonGap) / 3f) : NarrowButtonWidth);
+        SetButton(Tertiary, label, kind, onClick);
+    }
+
+    void LayoutButtons(float width)
+    {
+        Button[] row = { Primary, Secondary, Tertiary };
+        for (int i = 0; i < row.Length; i++)
+            UIThemeApplier.Place((RectTransform)row[i].transform, Vector2.zero, Vector2.zero, Vector2.zero,
+                new Vector2(Pad + i * (width + ButtonGap), 20f), new Vector2(width, ButtonHeight));
     }
 
     /// <summary>Label / value row <paramref name="index"/> (0..3).</summary>

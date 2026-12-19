@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The craft screen content (Lot C2), shared by <see cref="CraftPanel"/> (key P) and the
-/// « Fabriquer » tab of <see cref="InventoryUI"/>:
+/// The craft screen content (Lot C2) of <see cref="CraftPanel"/> (key P, also the « Fabriquer » tab of the
+/// panel tab bar; the inventory's own « Fabriquer » tab is gone since 2026-12-18):
 /// - left: the recipes as an icon grid (<see cref="ItemGridView"/>), grouped by station (à la main,
 ///   au feu, au séchoir à peaux, à la forge); each section says whether its station is near;
 ///   a recipe that cannot be made here and now is greyed;
@@ -108,8 +108,8 @@ public class CraftView
         CraftService.OnProgress += OnProgress;
         CraftService.OnCrafted += OnCrafted;
         CraftService.OnCancelled += OnCancelled;
-        if (PlayerInventory.Instance != null) PlayerInventory.Instance.OnItemsChanged += MarkDirty;
-        if (PlayerWallet.Instance != null) PlayerWallet.Instance.OnCreditsChanged += OnCredits;
+        if (PlayerRegistry.LocalInventory != null) PlayerRegistry.LocalInventory.OnItemsChanged += MarkDirty;
+        if (PlayerRegistry.LocalWallet != null) PlayerRegistry.LocalWallet.OnCreditsChanged += OnCredits;
     }
 
     void Unsubscribe()
@@ -117,8 +117,8 @@ public class CraftView
         CraftService.OnProgress -= OnProgress;
         CraftService.OnCrafted -= OnCrafted;
         CraftService.OnCancelled -= OnCancelled;
-        if (PlayerInventory.Instance != null) PlayerInventory.Instance.OnItemsChanged -= MarkDirty;
-        if (PlayerWallet.Instance != null) PlayerWallet.Instance.OnCreditsChanged -= OnCredits;
+        if (PlayerRegistry.LocalInventory != null) PlayerRegistry.LocalInventory.OnItemsChanged -= MarkDirty;
+        if (PlayerRegistry.LocalWallet != null) PlayerRegistry.LocalWallet.OnCreditsChanged -= OnCredits;
     }
 
     void MarkDirty() => dirty = true;
@@ -203,7 +203,7 @@ public class CraftView
             name = r.displayName,
             icon = Icon(r),
             accent = ok || working ? theme.accentSuccess : new Color(muted.r, muted.g, muted.b, 0.6f),
-            topRight = working ? "en cours" : null,
+            topRight = working ? "en cours" : CraftService.IsKnown(r) ? null : "à apprendre",
             bottomRight = r.outputQuantity > 1 ? "×" + r.outputQuantity : null,
             dimmed = !ok && !working,
             category = "Fabrication · " + CraftingCatalog.StationLabel(r),
@@ -264,11 +264,11 @@ public class CraftView
         if (cost != null)
         {
             int credits = CraftService.CreditCost(r);
-            bool canPay = credits <= 0 || (PlayerWallet.Instance != null && PlayerWallet.Instance.Credits >= credits);
+            bool canPay = credits <= 0 || (PlayerRegistry.LocalWallet != null && PlayerRegistry.LocalWallet.Credits >= credits);
             details.SetRow(3, "Coût", cost, canPay ? theme.textPrimary : theme.accentError);
         }
         details.SetDescription(r.description);
-        details.SetSpecs(NeedLines(r));
+        details.SetSpecs(near ? NeedLines(r) : WhereLines(r));
 
         if (working)
         {
@@ -289,6 +289,38 @@ public class CraftView
         CraftRecipe captured = r;
         ItemDetailPane.SetButton(details.Primary, "Fabriquer", ok ? UIButtonKind.Primary : UIButtonKind.Disabled,
             ok ? () => Begin(captured) : (System.Action)null);
+        SetGoalButton(r);
+    }
+
+    /// <summary>
+    /// Second button: « Suivre » (user decision of 2026-12-18, was « Suivre la récolte ») when inputs are missing (a gathering goal, <see cref="PlayerCraftGoal"/>,
+    /// F7 BUG-20261217-221815), « Ne plus suivre » on the recipe already followed.
+    /// </summary>
+    void SetGoalButton(CraftRecipe r)
+    {
+        PlayerCraftGoal goal = PlayerCraftGoal.Local;
+        if (goal == null || r == null) return;
+        if (goal.Follows(r))
+        {
+            ItemDetailPane.SetButton(details.Secondary, "Ne plus suivre", UIButtonKind.Secondary, () =>
+            {
+                goal.Abandon();
+                if (NotificationManager.Instance != null) NotificationManager.Instance.ShowInfo("Objectif de récolte abandonné : " + r.displayName);
+                dirty = true;
+            });
+            return;
+        }
+        if (!PlayerCraftGoal.HasMissingInputs(r)) return;
+        ItemDetailPane.SetButton(details.Secondary, "Suivre", UIButtonKind.Secondary, () =>
+        {
+            bool started = goal.TryFollow(r.id, out string toast);
+            if (NotificationManager.Instance != null && !string.IsNullOrEmpty(toast))
+            {
+                if (started) NotificationManager.Instance.ShowInfo(toast);
+                else NotificationManager.Instance.ShowWarning(toast);
+            }
+            dirty = true;
+        });
     }
 
     void Begin(CraftRecipe r)
@@ -317,12 +349,30 @@ public class CraftView
         }
         if (r.needsFlaskCharge)
         {
-            PlayerVitals v = PlayerVitals.Instance;
+            PlayerVitals v = PlayerRegistry.LocalVitals;
             bool water = v != null && v.HasFlask && v.FlaskCharges > 0;
             lines.Add($"Eau de la gourde   <color=#{(water ? ok : missing)}>{(water ? "oui" : "vide")}</color>");
         }
         if (r.options.Count > 1)
             lines.Add($"<color=#{UIThemeApplier.Hex(theme.textMuted)}><i>Autre variante possible : voir la description.</i></color>");
+        return lines;
+    }
+
+    /// <summary>
+    /// Station away (F7 BUG-20261218-105102): « Où » — which station, the nearest one (hamlet, distance, direction,
+    /// why it does not count), another way — then « Il faut » with what is owned and what is missing.
+    /// </summary>
+    static List<string> WhereLines(CraftRecipe r)
+    {
+        var lines = new List<string>();
+        List<string> hints = CraftService.StationHints(r);
+        if (hints.Count > 0)
+        {
+            lines.Add("<b>Où</b>");
+            lines.AddRange(hints);
+            lines.Add("");
+        }
+        lines.AddRange(NeedLines(r));
         return lines;
     }
 

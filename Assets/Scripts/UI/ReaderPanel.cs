@@ -58,7 +58,7 @@ public class ReaderPanel : MonoBehaviour
     void Update()
     {
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
-        if (IsOpen && Input.GetKeyDown(KeyCode.Escape)) Close();
+        if (IsOpen && GameInput.MenuBackDown()) Close();
     }
 
     /// <summary>Old entry point: style chosen from the title alone.</summary>
@@ -355,7 +355,7 @@ public class ReaderPanel : MonoBehaviour
         br.anchorMax = Vector2.one;
 
         hintText = theme.CreateText(root.transform, "Hint", UITextRole.Label);
-        hintText.text = "Échap ou clic : refermer";
+        InputHintText.Bind(hintText, "Échap ou clic : refermer", "B : refermer");
         hintText.alignment = TextAlignmentOptions.Center;
         var hr = hintText.rectTransform;
         hr.anchorMin = new Vector2(0.5f, 0f);

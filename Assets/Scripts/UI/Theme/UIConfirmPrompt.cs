@@ -16,6 +16,14 @@ public static class UIConfirmPrompt
 
     public static bool IsOpen(Transform host) => host != null && host.Find(OverlayName) != null;
 
+    static Transform lastHost;
+
+    /// <summary>
+    /// A prompt is up (the last one shown, still there): Échap / pad B are its « Annuler » (its host closes
+    /// it), so UnifiedUIManager leaves them alone (they used to close the save menu behind it).
+    /// </summary>
+    public static bool OwnsEscape => lastHost != null && IsOpen(lastHost);
+
     public static void Close(Transform host)
     {
         Transform existing = host != null ? host.Find(OverlayName) : null;
@@ -28,6 +36,7 @@ public static class UIConfirmPrompt
     {
         if (host == null) return;
         Close(host);
+        lastHost = host;
         UITheme theme = UITheme.Current;
 
         // Dimmer over the whole host: blocks clicks on the panel behind.
@@ -76,5 +85,9 @@ public static class UIConfirmPrompt
             confirm.colors = colors;
         }
         confirm.onClick.AddListener(() => { Close(host); onConfirm?.Invoke(); });
+
+        // Pad: « Annuler » selected first (the row behind keeps the selection otherwise).
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (GameInput.UsingPad && es != null) es.SetSelectedGameObject(cancel.gameObject);
     }
 }

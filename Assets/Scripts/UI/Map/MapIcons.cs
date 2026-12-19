@@ -15,7 +15,10 @@ public static class MapIcons
     const int TextureSize = 64;
     const float RimWidth = 0.13f; // in shape units (shape spans -1..1)
 
-    static Sprite circle, target, diamond, arrow, house, cross;
+    static Sprite circle, target, diamond, arrow, house, cross, ring;
+
+    /// <summary>Thin ring: the edge of an approximate area (EXPLORE quest by clues).</summary>
+    public static Sprite Ring => ring != null ? ring : (ring = Build("MapIcon_Ring", p => Mathf.Abs(p.magnitude - 0.9f) - 0.05f));
 
     public static Sprite Circle => circle != null ? circle : (circle = Build("MapIcon_Circle", p => p.magnitude - 0.8f));
 

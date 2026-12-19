@@ -58,13 +58,20 @@ public static class ItemInfo
 
         if (id == WeaponCatalog.IronArrow)
             lines.Add($"Dégâts à l'arc ×{WeaponCatalog.IronArrowDamageFactor:0.0#}, tirée en premier");
+        if (id == WeaponCatalog.FlakeArrow)
+            lines.Add($"Dégâts à l'arc ×{WeaponCatalog.FlakeArrowDamageFactor:0.0#}, tirée en dernier ; "
+                      + $"se récupère {Mathf.RoundToInt(WeaponCatalog.FlakeArrowRecoverChance * 100f)} % du temps (silex : {Mathf.RoundToInt(WeaponCatalog.ArrowRecoverChance * 100f)} %)");
 
         EquipmentDefinition equip = EquipmentCatalog.Get(id);
         if (equip != null && !string.IsNullOrEmpty(equip.usageHint))
-            lines.Add("Usage : " + equip.usageHint);
+            lines.Add("Usage : " + equip.UsageHint);
 
         string usedIn = CraftingCatalog.UsedInLabel(id);   // « Sert à : Fagot, Flèches » (Lot C2)
         if (usedIn != null) lines.Add(usedIn);
+
+        // Weight of one (F7 230645): the bag holds 20 kg, 45 with the basket (InventoryWeight).
+        float kg = InventoryWeight.WeightOf(id);
+        if (kg > 0f) lines.Add("Poids : " + InventoryWeight.Format(kg) + (id == EquipmentCatalog.Flask ? " vide, 1,2 kg pleine" : ""));
         return lines;
     }
 

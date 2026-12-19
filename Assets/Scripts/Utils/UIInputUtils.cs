@@ -35,8 +35,15 @@ public static class UIInputUtils
         var go = es.currentSelectedGameObject;
         // A field left selected in a closed panel (dialogue closed by code) is not typing.
         if (go == null || !go.activeInHierarchy) return false;
-        return go.GetComponent<TMP_InputField>() != null
-            || go.GetComponent<InputField>() != null;
+        // Selected is not typing: only a field with the caret (focused) receives the keys. A field
+        // left selected without focus blocked the moves until the EventSystem's navigation (it reads
+        // the same Horizontal / Vertical axes) moved the selection off it: the first Z/Q/S/D press
+        // was lost (BUG-20261215-222725). The Entrée that ends the typing still counts as typed
+        // (TypingWatcher notes the focus before the EventSystem drops it, then GraceFrames).
+        TMP_InputField tmp = go.GetComponent<TMP_InputField>();
+        if (tmp != null) return tmp.isFocused;
+        InputField legacy = go.GetComponent<InputField>();
+        return legacy != null && legacy.isFocused;
     }
 
     // Notes the focus before any other script runs (the EventSystem may drop it

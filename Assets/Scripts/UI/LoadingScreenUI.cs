@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Themed loading screen: dark background, name of the game being loaded
+/// Themed loading screen: title artwork (<see cref="MenuBackdrop"/>, plain dark background if missing), name of the game being loaded
 /// (« Emplacement 2 » / « Nouvelle partie ») with its summary, a thin progress
 /// bar and a status line. Built at runtime, persistent across the scene change
 /// (MainMenu → Game) so there is no flash of the half-initialised world: the
@@ -15,6 +15,12 @@ public class LoadingScreenUI : MonoBehaviour
 {
     const int SortingOrder = 1000; // above every panel and toast
     const float FailsafeSeconds = 20f;
+    /// <summary>
+    /// While the scene it was shown on is still the active one (the next scene still loading: a network client
+    /// joining a big world can take well over 20 s), the failsafe waits up to this long. F7 « écran de chargement
+    /// puis le salon, puis le monde ».
+    /// </summary>
+    const float StillLoadingFailsafeSeconds = 180f;
 
     static LoadingScreenUI instance;
 
@@ -28,6 +34,7 @@ public class LoadingScreenUI : MonoBehaviour
     float shownProgress;
     float fadeDirection; // +1 fading in, -1 fading out, 0 idle
     float visibleSince = -1f;
+    int shownOnScene = -1;   // handle of the active scene when shown
 
     public static bool IsVisible => instance != null && instance.gameObject.activeSelf && instance.fadeDirection >= 0f;
 
@@ -45,6 +52,7 @@ public class LoadingScreenUI : MonoBehaviour
         ui.group.alpha = 1f; // appears at once: it hides the menu being torn down
         ui.fadeDirection = 0f;
         ui.visibleSince = Time.unscaledTime;
+        ui.shownOnScene = SceneManager.GetActiveScene().handle;
     }
 
     /// <summary>Progress 0..1 (the bar eases toward it) and an optional status line.</summary>
@@ -82,6 +90,7 @@ public class LoadingScreenUI : MonoBehaviour
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (fadeDirection < 0f) return;
+        if (visibleSince >= 0f) visibleSince = Time.unscaledTime;   // the failsafe counts from the arrival in the new scene
         SetProgress(0.92f, "Préparation de la planète...");
     }
 
@@ -101,12 +110,15 @@ public class LoadingScreenUI : MonoBehaviour
                 gameObject.SetActive(false);
             }
         }
-        else if (visibleSince >= 0f && Time.unscaledTime - visibleSince > FailsafeSeconds)
+        else if (visibleSince >= 0f && Time.unscaledTime - visibleSince > FailsafeDelay())
         {
             Debug.LogWarning("[LoadingScreen] Still visible after the failsafe delay, hiding it.");
             Hide();
         }
     }
+
+    float FailsafeDelay() =>
+        SceneManager.GetActiveScene().handle == shownOnScene ? StillLoadingFailsafeSeconds : FailsafeSeconds;
 
     // ---------- Layout ----------
 
@@ -127,9 +139,20 @@ public class LoadingScreenUI : MonoBehaviour
         bg.raycastTarget = true;
         UIThemeApplier.Stretch(bg.rectTransform);
 
-        // Soft darker band at the bottom, behind the text block.
-        var band = NewImage("Band", root, new Color(0f, 0f, 0f, 0.35f));
-        UIThemeApplier.Place(band.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 300f));
+        // Title artwork (same as the main menu, cover mode) with a dark veil at the bottom for the text and the bar;
+        // without the artwork, the plain background and the former soft band.
+        var art = NewImage("Artwork", root, Color.white);
+        if (MenuBackdrop.ApplyCover(art))
+            MenuBackdrop.AddBottomVeil(root, 420f, 0.85f);
+        else
+        {
+            Destroy(art.gameObject);
+            var band = NewImage("Band", root, new Color(0f, 0f, 0f, 0.35f));
+            UIThemeApplier.Place(band.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 300f));
+        }
+
+        // Official logo, smaller, at the top (nothing when missing: the text below is unchanged).
+        MenuBackdrop.AddLogo(root, new Vector2(540f, 180f), 36f);
 
         const float side = 120f;
         var kicker = theme.CreateText(root, "Kicker", UITextRole.Label);

@@ -16,7 +16,7 @@ using UnityEngine.UI;
 /// - « Contrôles » : read-only key list from <see cref="ControlsReference"/>
 ///   (debug keys only while the master debug mode is on).
 /// </summary>
-public class OptionsScreen : MonoBehaviour
+public partial class OptionsScreen : MonoBehaviour
 {
     static readonly Vector2 PanelSize = new Vector2(760f, 640f);
     const float Pad = 28f;
@@ -71,7 +71,31 @@ public class OptionsScreen : MonoBehaviour
 
     void Update()
     {
-        if (handleEscape && Input.GetKeyDown(KeyCode.Escape)) Back();
+        if (handleEscape && Time.frameCount > backBlockedFrame && GameInput.MenuBackDown()) Back();
+        if (settingsPage == null) return;
+
+        // Pad: LB / RB switch Réglages / Contrôles; the right stick scrolls the page when the selection
+        // is not in it (the controls page has no button: GamepadUIFocus cannot scroll it).
+        bool controls = controlsPage.activeSelf;
+        if (GameInput.PadDown(GameAction.TabNext) && !controls) ShowPage(controls: true);
+        else if (GameInput.PadDown(GameAction.TabPrevious) && controls) ShowPage(controls: false);
+        PadScroll(controls ? controlsPage : settingsPage);
+    }
+
+    static void PadScroll(GameObject page)
+    {
+        float y = GameInput.Look().y;
+        if (y == 0f) return;
+        var scroll = page.GetComponent<ScrollRect>();
+        if (scroll == null || scroll.content == null) return;
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        GameObject sel = es != null ? es.currentSelectedGameObject : null;
+        if (sel != null && sel.transform.IsChildOf(scroll.transform)) return;   // GamepadUIFocus scrolls it
+        RectTransform viewport = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
+        float overflow = scroll.content.rect.height - viewport.rect.height;
+        if (overflow <= 1f) return;
+        float delta = y * 1.2f * Time.unscaledDeltaTime * viewport.rect.height / overflow;
+        scroll.verticalNormalizedPosition = Mathf.Clamp01(scroll.verticalNormalizedPosition + delta);
     }
 
     void Back() => onBack?.Invoke();
@@ -131,6 +155,9 @@ public class OptionsScreen : MonoBehaviour
             new Vector2(-(Pad + TabWidth + 6f), -26f), new Vector2(TabWidth, 36f));
         settingsTab.onClick.AddListener(() => ShowPage(controls: false));
 
+        // Character (OptionsScreen.Character.cs, F7 BUG-20261219-140503): edit the look in game, or the next games' one.
+        BuildCharacterSection();
+
         Section("Audio");
         SliderRow("Musique", 0f, 1f, false,
             () => GameSettings.MusicVolume, v => GameSettings.MusicVolume = v, Percent);
@@ -146,6 +173,16 @@ public class OptionsScreen : MonoBehaviour
             () => GameSettings.ShowCompass, v => GameSettings.ShowCompass = v);
 
         Section("Jeu");
+        // Machine setting (PlayerPrefs, never in the game save); static API, so it works in the main menu too.
+        SliderRow("Sensibilité de la souris", CameraFollow.MinMouseSensitivity, CameraFollow.MaxMouseSensitivity, false,
+            () => CameraFollow.MouseSensitivity, CameraFollow.SetMouseSensitivity, Percent);
+        // Pad (GameInput): right stick speed, and the dead zone of both sticks.
+        SliderRow("Manette : sensibilité du stick droit", GameInput.MinLookSensitivity, GameInput.MaxLookSensitivity, false,
+            () => GameInput.LookSensitivity, GameInput.SetLookSensitivity, Percent);
+        SliderRow("Manette : zone morte des sticks", GameInput.MinDeadZone, GameInput.MaxDeadZone, false,
+            () => GameInput.DeadZone, GameInput.SetDeadZone, Percent);
+        ChoiceRow("Point de visée au centre", "Masqué", "Affiché",
+            () => GameSettings.ShowCenterDot, v => GameSettings.ShowCenterDot = v);
         MultiChoiceRow("Difficulté",
             new[] { SurvivalSettings.Label(SurvivalDifficulty.Detente), SurvivalSettings.Label(SurvivalDifficulty.Normal),
                     SurvivalSettings.Label(SurvivalDifficulty.Rude) },
@@ -154,6 +191,9 @@ public class OptionsScreen : MonoBehaviour
             new[] { NPCChatterSettings.Label(NPCChatterMode.Auto), NPCChatterSettings.Label(NPCChatterMode.Templates),
                     NPCChatterSettings.Label(NPCChatterMode.AI) },
             () => (int)GameSettings.NpcChatter, i => GameSettings.NpcChatter = (NPCChatterMode)i);
+
+        // Engine, OpenAI key, Ollama: OptionsScreen.AI.cs (lot cle_hote).
+        BuildAISection();
 
         // Debug: world inspection toggles everywhere (persisted), player tuning in game only.
         Section("Débogage");
@@ -196,11 +236,11 @@ public class OptionsScreen : MonoBehaviour
         back.onClick.AddListener(Back);
 
         var hint = theme.CreateText(bodyRT, "Hint", UITextRole.Small);
-        hint.text = "Échap : retour";
+        InputHintText.Bind(hint, "Échap : retour", "B : retour   ·   LB / RB : onglets");
         hint.color = theme.textDisabled;
         hint.alignment = TextAlignmentOptions.Center;
         UIThemeApplier.Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 30f), new Vector2(240f, 24f));
+            new Vector2(0f, 30f), new Vector2(340f, 24f));
 
         ShowPage(controls: false);
     }
@@ -271,6 +311,9 @@ public class OptionsScreen : MonoBehaviour
     void ResetAll()
     {
         GameSettings.ResetToDefaults();
+        CameraFollow.SetMouseSensitivity(1f);
+        GameInput.SetLookSensitivity(GameInput.DefaultLookSensitivity);
+        GameInput.SetDeadZone(GameInput.DefaultDeadZone);
         if (debugTarget != null)
         {
             debugTarget.jumpHeight = DefaultJumpHeight;
@@ -448,8 +491,9 @@ public class OptionsScreen : MonoBehaviour
         colors.selectedColor = Color.white;
         colors.fadeDuration = theme.buttonFadeDuration;
         slider.colors = colors;
+        // Reachable with the pad (stick / d-pad left-right then moves it; BUG-20261218-151841).
         Navigation nav = slider.navigation;
-        nav.mode = Navigation.Mode.None;
+        nav.mode = Navigation.Mode.Automatic;
         slider.navigation = nav;
 
         // Clicking anywhere on the row's track area moves the handle.

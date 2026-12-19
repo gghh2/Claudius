@@ -55,12 +55,15 @@ public class WeaponHUD : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
-    void Update()
+    // LateUpdate, after CameraFollow placed the camera (its order is -50): the aim point was computed
+    // in PlayerWeapon.Update with last frame's camera, so projecting it with this frame's camera slid
+    // the reticle sideways while strafing (Q/D), by one frame of motion (BUG-20261215-222641).
+    void LateUpdate()
     {
-        PlayerWeapon w = PlayerWeapon.Instance;
+        PlayerWeapon w = PlayerRegistry.LocalWeapon;
         WeaponDefinition def = w != null ? w.Equipped : null;
         bool visible = def != null && !UnifiedUIManager.HudShouldHide(false)
-                       && (PlayerVitals.Instance == null || !PlayerVitals.Instance.IsDead);
+                       && (PlayerRegistry.LocalVitals == null || !PlayerRegistry.LocalVitals.IsDead);
         root.alpha = Mathf.MoveTowards(root.alpha, visible ? 1f : 0f, Time.unscaledDeltaTime * 6f);
         if (def == null) { shownWeapon = null; return; }
 
@@ -82,7 +85,9 @@ public class WeaponHUD : MonoBehaviour
         Camera cam = Camera.main;
         CameraFollow follow = cam != null ? cam.GetComponent<CameraFollow>() : null;
         bool centred = cam == null || (follow != null && follow.IsFirstPerson);
-        Vector3 sp = centred ? new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 1f) : cam.WorldToScreenPoint(w.AimPoint);
+        if (!centred) w.RefreshAimPoint(); // same camera pose as the projection below
+        Vector2 aimVp = InteractionAim.AimViewport;
+        Vector3 sp = centred ? new Vector3(Screen.width * aimVp.x, Screen.height * aimVp.y, 1f) : cam.WorldToScreenPoint(w.AimPoint);
         bool front = sp.z > 0f;
         if (front)
         {

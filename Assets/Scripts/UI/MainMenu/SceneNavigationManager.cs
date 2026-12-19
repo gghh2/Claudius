@@ -79,7 +79,7 @@ public class SceneNavigationManager : MonoBehaviour
         ShowLoadingScreen();
         
         // Reset time scale
-        Time.timeScale = 1f;
+        GamePause.ResetAll("scene load " + sceneName);
         
         // Start loading
         AsyncOperation asyncLoad = SceneManager.LoadSceneAsync(sceneName);
@@ -125,7 +125,7 @@ public class SceneNavigationManager : MonoBehaviour
         else
         {
             // Fallback if no instance
-            Time.timeScale = 1f;
+            GamePause.ResetAll("back to main menu");
             SceneManager.LoadScene(SceneNames.MainMenu);
         }
     }

@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Full-screen world map (key M). Shows a top-down picture of the terrain
+/// World map (key M), in the window shared by the player's panels (<see cref="GamePanelFrame"/>). Shows a top-down picture of the terrain
 /// (<see cref="WorldMapCapture"/>), the player, the names of the discovered
 /// places, the active quests and the NPCs / animals the player currently
 /// perceives (<see cref="MapPointCollector"/>). Unexplored land stays under a
@@ -30,11 +30,35 @@ public class WorldMapUI : MonoBehaviour
     const float RefreshInterval = 0.5f;
     const float IconSize = 14f;
     const float LegendWidth = 340f;
-    const int MaxQuestRows = 8;
+    /// <summary>Vertical step of a legend row: the legend, quests and help fit the shared frame's height.</summary>
+    const float LegendRowStep = 30f;
+    const int MaxQuestRows = 5;
     const float FocusZoom = 4f;
     const float PulseDuration = 2.4f;   // three rings over the focused spot
     const float PulseCycles = 3f;
     const float GaugeWidth = 90f, GaugeHeight = 7f;   // hamlet reputation, under the name
+
+    /// <summary>PlayerPrefs key of the last zoom chosen with the wheel (interface preference, not world state).</summary>
+    public const string ZoomPrefsKey = "WorldMapZoom";
+    static float rememberedZoom = -1f;   // < 0: not read from PlayerPrefs yet this session
+    static bool zoomPrefsDirty;
+
+    /// <summary>Zoom the map reopens with: the last one chosen with the wheel (session, then PlayerPrefs).</summary>
+    static float RememberedZoom
+    {
+        get
+        {
+            if (rememberedZoom < 0f)
+                rememberedZoom = Mathf.Clamp(PlayerPrefs.GetFloat(ZoomPrefsKey, OpenZoom), MinZoom, MaxZoom);
+            return rememberedZoom;
+        }
+        set
+        {
+            rememberedZoom = Mathf.Clamp(value, MinZoom, MaxZoom);
+            PlayerPrefs.SetFloat(ZoomPrefsKey, rememberedZoom);
+            zoomPrefsDirty = true;   // flushed to disk when the map closes
+        }
+    }
 
     class Entry
     {
@@ -42,6 +66,8 @@ public class WorldMapUI : MonoBehaviour
         public Image icon;
         public TextMeshProUGUI label;
         public ReputationGauge gauge;   // hamlets only (SPEC_reputation)
+        public Image areaFill;          // approximate area (EXPLORE by clues), under the icon
+        public Image areaRing;
     }
 
     WorldMapCapture capture;
@@ -53,6 +79,7 @@ public class WorldMapUI : MonoBehaviour
     RawImage forestImage;
     RawImage fogImage;
     RawImage pathImage;
+    RawImage waterImage;       // lakes and rivers (MapWaterLayer): the water shader is invisible from above
     RectTransform markerLayer;
     RectTransform playerArrow;
     Image faunaRing;
@@ -81,6 +108,9 @@ public class WorldMapUI : MonoBehaviour
     float pulseStart = -100f;
     Image pulseRing;
     TextMeshProUGUI pulseLabel;
+    // Other players of a network session (F7 BUG-20261218-205051), built on first need: nothing in solo.
+    readonly List<OtherPlayerMark> others = new List<OtherPlayerMark>();
+    MapPlayerArrows otherArrows;
 
     public bool IsOpen => root != null && root.activeSelf;
 
@@ -110,17 +140,23 @@ public class WorldMapUI : MonoBehaviour
         if (DevConsole.Instance != null && DevConsole.Instance.IsOpen) return;
         if (UIInputUtils.IsTypingInInputField()) return;
 
-        if (Input.GetKeyDown(ToggleKey))
+        if (GameInput.Down(GameAction.Map, ToggleKey))
         {
             if (IsOpen) Close();
             else Open();
             return;
         }
-        if (!IsOpen) return;
+        if (!IsOpen)
+        {
+            // Closed (M, Esc or the UI stack): write the remembered zoom once.
+            if (zoomPrefsDirty) { zoomPrefsDirty = false; PlayerPrefs.Save(); }
+            return;
+        }
 
-        if (Input.GetKeyDown(KeyCode.Space)) CenterOn(PlayerPosition());
+        if (GameInput.Down(GameAction.MenuX, KeyCode.Space)) CenterOn(PlayerPosition());
         HandleZoom();
         HandleDrag();
+        HandlePad();
 
         if (Time.unscaledTime >= nextRefresh)
         {
@@ -145,7 +181,28 @@ public class WorldMapUI : MonoBehaviour
         // Keep the point under the cursor where it is.
         Vector2 local = (mouse - content.anchoredPosition) / zoom;
         zoom = newZoom;
+        RememberedZoom = zoom;
         SetOffset(mouse - local * zoom);
+    }
+
+    // Pad (GameInput): left stick pans, LT / RT zoom out / in around the centre (X recentres, LB / RB change tab).
+    const float PadPanSpeed = 900f;        // content units per second at full tilt
+    const float PadZoomStepsPerSecond = 6f;
+
+    void HandlePad()
+    {
+        Vector2 stick = GameInput.LeftStickShaped();
+        if (stick != Vector2.zero) SetOffset(content.anchoredPosition - stick * PadPanSpeed * Time.unscaledDeltaTime);
+
+        float dir = (GameInput.PadHeld(GameAction.PageNext) ? 1f : 0f) - (GameInput.PadHeld(GameAction.PagePrevious) ? 1f : 0f);
+        if (dir == 0f) return;
+        float newZoom = Mathf.Clamp(zoom * Mathf.Pow(ZoomStep, dir * PadZoomStepsPerSecond * Time.unscaledDeltaTime), MinZoom, MaxZoom);
+        if (Mathf.Approximately(newZoom, zoom)) return;
+        // The centre of the viewport stays put.
+        Vector2 offset = content.anchoredPosition * (newZoom / zoom);
+        zoom = newZoom;
+        RememberedZoom = zoom;
+        SetOffset(offset);
     }
 
     void HandleDrag()
@@ -159,7 +216,9 @@ public class WorldMapUI : MonoBehaviour
         if (!dragging) return;
 
         Vector2 mouse = Input.mousePosition;
-        float scale = canvas != null && canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+        // Screen pixels to viewport units: the canvas scale times the frame's own fit (overlay canvas: world = pixels).
+        float scale = viewport.lossyScale.x > 0f ? viewport.lossyScale.x
+            : canvas != null && canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
         Vector2 delta = (mouse - lastMouse) / scale;
         lastMouse = mouse;
         if (delta.sqrMagnitude > 0f) SetOffset(content.anchoredPosition + delta);
@@ -187,7 +246,7 @@ public class WorldMapUI : MonoBehaviour
         forestImage.enabled = capture.ForestTexture != null;
         statusText.gameObject.SetActive(!capture.IsReady);
 
-        zoom = OpenZoom;
+        zoom = RememberedZoom;          // last wheel zoom; the view is recentred on the player
         centerOnPlayerPending = true;
         focusTarget = null;
         pulseStart = -100f;
@@ -261,6 +320,7 @@ public class WorldMapUI : MonoBehaviour
             forestImage.enabled = capture.ForestTexture != null;
         }
         if (statusText != null) statusText.gameObject.SetActive(false);
+        MapWaterLayer.Invalidate(); // terrain final at capture time: redraw the water from it
         lastViewportSize = Vector2.zero; // bounds may have changed: refit
     }
 
@@ -318,7 +378,7 @@ public class WorldMapUI : MonoBehaviour
     {
         if (player == null)
         {
-            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            GameObject p = PlayerRegistry.LocalObject;
             if (p != null) player = p.transform.root;
         }
         return player != null ? player.position : MapBounds().center;
@@ -337,12 +397,15 @@ public class WorldMapUI : MonoBehaviour
         fogImage.texture = MapExploration.FogTexture; // rebuilt only if the mask changed
         pathImage.texture = MapPathLayer.Texture;
         pathImage.enabled = pathImage.texture != null;
+        waterImage.texture = MapWaterLayer.Texture;
+        waterImage.enabled = waterImage.texture != null;
     }
 
     void PlaceMarkers()
     {
         float inverse = 1f / zoom;
         bool detailLabels = zoom >= DetailLabelZoom;
+        GroupFaunaLabels();
 
         for (int i = 0; i < points.Count; i++)
         {
@@ -351,6 +414,8 @@ public class WorldMapUI : MonoBehaviour
             bool questPoint = point.kind == MapPointKind.Quest && !string.IsNullOrEmpty(point.questId);
             bool hovered = questPoint && point.questId == hoveredQuestId;
             if (point.kind == MapPointKind.Quest && !point.highlighted && !hovered) point.label = null;
+            // Animals of one group are named once (« Lapin ×4 »), on the group's first point.
+            if (point.kind == MapPointKind.Fauna) point.label = i < groupedLabels.Count ? groupedLabels[i] : point.label;
             Entry e = EntryAt(i);
             e.rect.gameObject.SetActive(true);
             e.rect.anchoredPosition = WorldToContent(point.position);
@@ -362,6 +427,7 @@ public class WorldMapUI : MonoBehaviour
             e.icon.sprite = MapIcons.SpriteFor(point.kind);
             e.icon.color = MapIcons.ColorFor(point.kind);
             e.icon.rectTransform.sizeDelta = new Vector2(size, size);
+            PlaceArea(e, point);
 
             bool hamletRep = point.kind == MapPointKind.Hamlet && !string.IsNullOrEmpty(point.zoneId);
             // A hamlet with its reputation gauge is always named (SPEC_reputation: gauge visible per hamlet).
@@ -386,8 +452,13 @@ public class WorldMapUI : MonoBehaviour
                 e.label.fontStyle = point.kind == MapPointKind.Place ? FontStyles.Bold : FontStyles.Normal;
                 e.label.rectTransform.anchoredPosition = new Vector2(size * 0.5f + 4f, 0f);
             }
+            labelCandidates[i] = showLabel ? LabelPriority(point, hovered) : -1;
+            labelIconSizes[i] = size;
         }
         for (int i = points.Count; i < entries.Count; i++) entries[i].rect.gameObject.SetActive(false);
+        HideOverlappingLabels();
+
+        PlaceOtherPlayers(inverse);
 
         // Player arrow and the animal perception ring, both above / below the markers.
         Vector3 playerPos = PlayerPosition();
@@ -403,6 +474,145 @@ public class WorldMapUI : MonoBehaviour
         faunaRing.rectTransform.sizeDelta = new Vector2(diameter, diameter);
 
         UpdatePulse(inverse);
+    }
+
+    /// <summary>The approximate circle of a point (EXPLORE by clues): world size, whatever the zoom.</summary>
+    /// <summary>The other players (network session): an arrow of their colour along their heading, their name beside it.</summary>
+    void PlaceOtherPlayers(float inverse)
+    {
+        MapOtherPlayers.Collect(others);
+        if (otherArrows == null)
+        {
+            if (others.Count == 0) return;
+            otherArrows = new MapPlayerArrows(content, IconSize * 1.6f, true);
+        }
+        for (int i = 0; i < others.Count; i++)
+        {
+            OtherPlayerMark o = others[i];
+            otherArrows.Show(i, WorldToContent(o.position), MapIcons.HeadingToUiAngle(o.forward), o.color, o.name, inverse, 1f, 1f);
+        }
+        otherArrows.HideFrom(others.Count);
+    }
+
+    void PlaceArea(Entry e, MapPoint point)
+    {
+        bool show = point.radius > 0f;
+        e.areaFill.gameObject.SetActive(show);
+        e.areaRing.gameObject.SetActive(show);
+        if (!show) return;
+        Bounds b = MapBounds();
+        // Entries are scaled by 1/zoom: the circle's size is given in viewport units.
+        float diameter = 2f * point.radius / Mathf.Max(1f, b.size.x) * baseSize.x * zoom;
+        e.areaFill.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+        e.areaRing.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+        Color c = MapIcons.ColorFor(MapPointKind.Quest);
+        e.areaFill.color = new Color(c.r, c.g, c.b, point.highlighted ? 0.16f : 0.09f);
+        e.areaRing.color = new Color(c.r, c.g, c.b, point.highlighted ? 0.8f : 0.45f);
+    }
+
+    // ===== Label decluttering (BACKLOG « Carte : étiquettes qui se chevauchent ») =====
+
+    /// <summary>Animals of the same species closer than this on screen (canvas units) form one group, named once.</summary>
+    const float FaunaGroupPixels = 46f;
+    /// <summary>Free space kept between two labels (canvas units).</summary>
+    const float LabelGap = 3f;
+    const float LabelHeight = 19f;
+
+    readonly List<string> groupedLabels = new List<string>();     // parallel to points (fauna only)
+    readonly List<int> labelCandidates = new List<int>();         // parallel to points: priority, -1 = no label
+    readonly List<float> labelIconSizes = new List<float>();
+    readonly List<int> labelOrder = new List<int>();
+    readonly List<Rect> placedLabels = new List<Rect>();
+    readonly Dictionary<string, float> labelWidths = new Dictionary<string, float>();
+
+    Vector2 ScreenOf(Vector3 world) => content.anchoredPosition + WorldToContent(world) * zoom;
+
+    /// <summary>
+    /// Animals of one species seen close together on screen (a rabbit warren, a raptor pack) share one label
+    /// « Lapin ×4 » on the first of them; the others keep their dot. Recomputed each frame: it depends on the zoom.
+    /// </summary>
+    void GroupFaunaLabels()
+    {
+        groupedLabels.Clear();
+        labelCandidates.Clear();
+        labelIconSizes.Clear();
+        for (int i = 0; i < points.Count; i++) { groupedLabels.Add(null); labelCandidates.Add(-1); labelIconSizes.Add(IconSize); }
+
+        float groupSqr = FaunaGroupPixels * FaunaGroupPixels;
+        for (int i = 0; i < points.Count; i++)
+        {
+            MapPoint p = points[i];
+            if (p.kind != MapPointKind.Fauna || string.IsNullOrEmpty(p.label) || groupedLabels[i] == "") continue;
+            Vector2 a = ScreenOf(p.position);
+            int count = 1;
+            for (int j = i + 1; j < points.Count; j++)
+            {
+                MapPoint q = points[j];
+                if (q.kind != MapPointKind.Fauna || q.label != p.label || groupedLabels[j] == "") continue;
+                if ((ScreenOf(q.position) - a).sqrMagnitude > groupSqr) continue;
+                groupedLabels[j] = "";   // member of i's group: dot only
+                count++;
+            }
+            groupedLabels[i] = count > 1 ? $"{p.label} ×{count}" : p.label;
+        }
+    }
+
+    /// <summary>Which label wins when two overlap (lower = kept first).</summary>
+    static int LabelPriority(MapPoint point, bool hovered)
+    {
+        if (point.highlighted || hovered) return 0;
+        switch (point.kind)
+        {
+            case MapPointKind.Quest:    return 1;
+            case MapPointKind.Hamlet:   return 2;   // carries the reputation gauge
+            case MapPointKind.Place:    return 3;
+            case MapPointKind.Landmark: return 4;
+            case MapPointKind.Npc:      return 5;
+            default:                    return 6;
+        }
+    }
+
+    /// <summary>
+    /// Hides the labels that would cover a label of higher priority (names of two nearby hamlets at low zoom,
+    /// a crowd of NPCs): zooming in separates them and they come back. Icons always stay.
+    /// </summary>
+    void HideOverlappingLabels()
+    {
+        labelOrder.Clear();
+        for (int i = 0; i < points.Count && i < labelCandidates.Count; i++)
+            if (labelCandidates[i] >= 0) labelOrder.Add(i);
+        labelOrder.Sort((x, y) => labelCandidates[x] != labelCandidates[y] ? labelCandidates[x].CompareTo(labelCandidates[y]) : x.CompareTo(y));
+
+        placedLabels.Clear();
+        foreach (int i in labelOrder)
+        {
+            Entry e = entries[i];
+            Vector2 at = ScreenOf(points[i].position);
+            bool gauge = e.gauge != null && e.gauge.Root != null && e.gauge.Root.gameObject.activeSelf;
+            float left = at.x + labelIconSizes[i] * 0.5f + 4f - LabelGap;
+            float width = LabelWidth(e.label) + LabelGap * 2f;
+            float top = at.y + LabelHeight * 0.5f + LabelGap;
+            float bottom = at.y - (gauge ? LabelHeight * 0.5f + 16f + GaugeHeight : LabelHeight * 0.5f) - LabelGap;
+            var rect = new Rect(left, bottom, width, top - bottom);
+
+            bool free = true;
+            for (int k = 0; k < placedLabels.Count && free; k++)
+                if (placedLabels[k].Overlaps(rect)) free = false;
+            if (free) { placedLabels.Add(rect); continue; }
+            e.label.gameObject.SetActive(false);
+            e.gauge.SetActive(false);
+        }
+    }
+
+    /// <summary>Preferred width of a label text (cached per text: computed once, not every frame).</summary>
+    float LabelWidth(TextMeshProUGUI label)
+    {
+        string text = label.text ?? "";
+        if (labelWidths.TryGetValue(text, out float width)) return width;
+        width = label.GetPreferredValues(text).x;
+        if (labelWidths.Count > 512) labelWidths.Clear();
+        labelWidths[text] = width;
+        return width;
     }
 
     /// <summary>Expanding rings over the spot given to <see cref="ShowAndFocus"/>, then fades out.</summary>
@@ -445,6 +655,13 @@ public class WorldMapUI : MonoBehaviour
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
             rect.sizeDelta = Vector2.zero;
 
+            Image areaFill = MapIcons.Create(go.transform, "AreaFill", MapIcons.Circle, Color.white, IconSize);
+            areaFill.raycastTarget = false;
+            areaFill.gameObject.SetActive(false);
+            Image areaRing = MapIcons.Create(go.transform, "AreaRing", MapIcons.Ring, Color.white, IconSize);
+            areaRing.raycastTarget = false;
+            areaRing.gameObject.SetActive(false);
+
             Image icon = MapIcons.Create(go.transform, "Icon", MapIcons.Circle, Color.white, IconSize);
             MapMarkerHit hit = icon.gameObject.AddComponent<MapMarkerHit>();
             hit.Clicked = h => TrackQuest(h.questId);
@@ -465,7 +682,7 @@ public class WorldMapUI : MonoBehaviour
             ReputationGauge gauge = ReputationGauge.Create(go.transform, new Vector2(GaugeWidth, GaugeHeight));
             gauge.SetActive(false);
 
-            entries.Add(new Entry { rect = rect, icon = icon, label = label, gauge = gauge });
+            entries.Add(new Entry { rect = rect, icon = icon, label = label, gauge = gauge, areaFill = areaFill, areaRing = areaRing });
         }
         return entries[index];
     }
@@ -533,16 +750,22 @@ public class WorldMapUI : MonoBehaviour
         theme.StyleScaler(root.AddComponent<CanvasScaler>());
         root.AddComponent<GraphicRaycaster>();
 
-        var background = NewImage("Background", root.transform, Color.white);
-        Stretch(background.rectTransform, Vector2.zero, Vector2.zero);
-        theme.StylePanel(background, UIAccent.Zone);
+        // Veil over the (paused) world, then the window shared by the player's panels (same size and place
+        // as the inventory, the missions, the notebook...): the map, its legend and its help live in it.
+        var veil = NewImage("Veil", root.transform, theme.dimmerColor);
+        Stretch(veil.rectTransform, Vector2.zero, Vector2.zero);
 
-        TextMeshProUGUI title = theme.CreateText(root.transform, "Title", UITextRole.Title);
+        var background = NewImage("Background", root.transform, Color.white);
+        GamePanelFrame.Apply(background.rectTransform);
+        theme.StylePanel(background, UIAccent.Zone);
+        RectTransform frame = background.rectTransform;
+
+        TextMeshProUGUI title = theme.CreateText(frame, "Title", UITextRole.Title);
         title.text = "Carte";
         Anchor(title.rectTransform, new Vector2(0f, 1f), new Vector2(32f, -22f), new Vector2(400f, 44f));
 
         // ---- Map viewport
-        var viewportImage = NewImage("Viewport", root.transform, new Color(0.02f, 0.025f, 0.035f, 1f));
+        var viewportImage = NewImage("Viewport", frame, new Color(0.02f, 0.025f, 0.035f, 1f));
         viewport = viewportImage.rectTransform;
         Stretch(viewport, new Vector2(24f, 24f), new Vector2(-(LegendWidth + 40f), -80f));
         viewport.gameObject.AddComponent<RectMask2D>();
@@ -565,6 +788,14 @@ public class WorldMapUI : MonoBehaviour
         forestImage.raycastTarget = false;
         forestImage.enabled = false;
         Stretch(forestImage.rectTransform, Vector2.zero, Vector2.zero);
+
+        // Lakes and rivers: same world rectangle as the terrain picture, under the trails.
+        var waterGo = new GameObject("Water", typeof(RectTransform));
+        waterGo.transform.SetParent(content, false);
+        waterImage = waterGo.AddComponent<RawImage>();
+        waterImage.raycastTarget = false;
+        waterImage.enabled = false;
+        Stretch(waterImage.rectTransform, Vector2.zero, Vector2.zero);
 
         // Trails: same world rectangle as the terrain picture.
         var pathGo = new GameObject("Paths", typeof(RectTransform));
@@ -615,14 +846,15 @@ public class WorldMapUI : MonoBehaviour
         Stretch(statusText.rectTransform, Vector2.zero, Vector2.zero);
 
         // ---- Legend column
-        var legendImage = NewImage("Legend", root.transform, Color.white);
+        var legendImage = NewImage("Legend", frame, Color.white);
         theme.StyleCard(legendImage, theme.cardColor, UIAccent.Zone);
         RectTransform legend = legendImage.rectTransform;
         legend.anchorMin = new Vector2(1f, 0f);
         legend.anchorMax = new Vector2(1f, 1f);
         legend.pivot = new Vector2(1f, 0.5f);
+        // Full height of the frame (the title only takes the map's side): 652 units for the rows, quests and help.
         legend.offsetMin = new Vector2(-(LegendWidth + 24f), 24f);
-        legend.offsetMax = new Vector2(-24f, -80f);
+        legend.offsetMax = new Vector2(-24f, -24f);
 
         float y = -18f;
         TextMeshProUGUI legendTitle = theme.CreateText(legend, "LegendTitle", UITextRole.Label);
@@ -640,7 +872,7 @@ public class WorldMapUI : MonoBehaviour
         faunaLegend = LegendRow(legend, ref y, MapIcons.Circle, MapIcons.ColorFor(MapPointKind.Fauna), "Animal");
         faunaLegend.textWrappingMode = TextWrappingModes.Normal;
         faunaLegend.rectTransform.sizeDelta = new Vector2(LegendWidth - 70f, 44f);
-        y -= 22f;
+        y -= 14f;
 
         questHeader = theme.CreateText(legend, "QuestHeader", UITextRole.Label);
         Anchor(questHeader.rectTransform, new Vector2(0f, 1f), new Vector2(20f, y), new Vector2(LegendWidth - 40f, 22f));
@@ -663,13 +895,15 @@ public class WorldMapUI : MonoBehaviour
         TextMeshProUGUI help = theme.CreateText(legend, "Help", UITextRole.Small);
         help.textWrappingMode = TextWrappingModes.Normal;
         help.alignment = TextAlignmentOptions.BottomLeft;
-        help.text = "Zones sombres : inexplorées\nMolette : zoom\nClic gauche + glisser : déplacer\nEspace : recentrer sur vous\nClic sur une quête : la suivre\nM ou Échap : fermer";
+        InputHintText.Bind(help,
+            "Zones sombres : inexplorées\nMolette : zoom · Glisser : déplacer\nEspace : recentrer sur vous\nClic sur une quête : la suivre\nM ou Échap : fermer",
+            "Zones sombres : inexplorées\nLT / RT : zoom · Stick gauche : déplacer\nX : recentrer sur vous\nStart ou B : fermer");
         RectTransform hrt = help.rectTransform;
         hrt.anchorMin = new Vector2(0f, 0f);
         hrt.anchorMax = new Vector2(1f, 0f);
         hrt.pivot = new Vector2(0.5f, 0f);
         hrt.offsetMin = new Vector2(20f, 18f);
-        hrt.offsetMax = new Vector2(-20f, 170f);
+        hrt.offsetMax = new Vector2(-20f, 130f);   // five lines, under the last quest row
     }
 
     TextMeshProUGUI LegendRow(RectTransform parent, ref float y, Sprite sprite, Color color, string text)
@@ -680,7 +914,7 @@ public class WorldMapUI : MonoBehaviour
         label.fontSize = UITheme.Current.smallSize + 1f;
         label.text = text;
         Anchor(label.rectTransform, new Vector2(0f, 1f), new Vector2(46f, y), new Vector2(LegendWidth - 70f, 24f), new Vector2(0f, 0.5f));
-        y -= 34f;
+        y -= LegendRowStep;
         return label;
     }
 
@@ -694,7 +928,7 @@ public class WorldMapUI : MonoBehaviour
         label.fontSize = UITheme.Current.smallSize + 1f;
         label.text = "Votre réputation au hameau";
         Anchor(label.rectTransform, new Vector2(0f, 1f), new Vector2(46f, y), new Vector2(LegendWidth - 70f, 24f), new Vector2(0f, 0.5f));
-        y -= 34f;
+        y -= LegendRowStep;
     }
 
     static Image NewImage(string name, Transform parent, Color color)

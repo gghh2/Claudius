@@ -17,6 +17,8 @@ public struct MapPoint
     public bool highlighted;
     /// <summary>Hamlet: its zone key (HamletStores), for the reputation gauge. Empty otherwise.</summary>
     public string zoneId;
+    /// <summary>Approximate area (m) drawn around the point (EXPLORE quest by clues, ExploreQuestArea); 0 = a spot.</summary>
+    public float radius;
 }
 
 /// <summary>
@@ -36,7 +38,10 @@ public static class MapPointCollector
     public const float BaseFaunaRadius = 35f;
     /// <summary>Animals noticed when the player owns the binoculars (m).</summary>
     public const float BinocularsFaunaRadius = 70f;
-    /// <summary>Animals detected when the player owns the fauna scanner (m).</summary>
+    /// <summary>
+    /// Was the radius of the naturalist guide. Since it became the notebook everyone starts with (2026-12-18), it no
+    /// longer widens the map (the binoculars would be worthless). Kept for reference.
+    /// </summary>
     public const float ScannerFaunaRadius = 110f;
 
     const float NpcCacheSeconds = 0.5f;
@@ -57,7 +62,6 @@ public static class MapPointCollector
     {
         get
         {
-            if (Owns(EquipmentCatalog.NaturalistGuide)) return ScannerFaunaRadius;
             if (Owns(EquipmentCatalog.Binoculars)) return BinocularsFaunaRadius;
             return BaseFaunaRadius;
         }
@@ -68,13 +72,12 @@ public static class MapPointCollector
     {
         get
         {
-            if (Owns(EquipmentCatalog.NaturalistGuide)) return "guide du naturaliste";
             if (Owns(EquipmentCatalog.Binoculars)) return "jumelles";
             return "à l'œil nu";
         }
     }
 
-    static bool Owns(string id) => PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(id);
+    static bool Owns(string id) => PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Has(id);
 
     // ---------- Places ----------
 
@@ -83,7 +86,14 @@ public static class MapPointCollector
     {
         foreach (QuestZone zone in Object.FindObjectsByType<QuestZone>(FindObjectsSortMode.None))
         {
-            if (zone == null || !zone.IsDiscovered) continue;
+            if (zone == null) continue;
+            // Told by an NPC, not visited yet (PlaceTales): on the map with who told it.
+            if (!zone.IsDiscovered && PlaceTales.IsTold(zone))
+            {
+                into.Add(new MapPoint { kind = MapPointKind.Place, position = zone.transform.position, label = PlaceTales.LabelOf(zone) });
+                continue;
+            }
+            if (!zone.IsDiscovered) continue;
             into.Add(new MapPoint { kind = MapPointKind.Place, position = zone.transform.position, label = zone.DisplayName });
         }
     }
@@ -96,6 +106,10 @@ public static class MapPointCollector
     /// </summary>
     public static void CollectQuests(List<MapPoint> into)
     {
+        // Gathering goal of a recipe (PlayerCraftGoal): a followed point, drawn like the tracked quest.
+        if (TryGetCraftGoalTarget(out Vector3 gatherAt, out string gatherLabel))
+            into.Add(new MapPoint { kind = MapPointKind.Quest, position = gatherAt, label = gatherLabel, highlighted = true, questId = PlayerCraftGoal.MapId });
+
         QuestManager manager = QuestManager.Instance;
         if (manager == null || manager.activeQuests == null) return;
 
@@ -105,6 +119,7 @@ public static class MapPointCollector
         foreach (ActiveQuest quest in manager.activeQuests)
         {
             if (!TryLocate(quest, journal, out Vector3 position, out string label)) continue;
+            float area = ExploreQuestArea.TryGet(quest, PlayerPositionOrZero(), out _, out float r, out _) ? r : 0f;
             into.Add(new MapPoint
             {
                 kind = MapPointKind.Quest,
@@ -112,6 +127,7 @@ public static class MapPointCollector
                 label = label,
                 highlighted = tracked != null && tracked.questId == quest.questId,
                 questId = quest.questId,
+                radius = area,
             });
         }
     }
@@ -125,12 +141,22 @@ public static class MapPointCollector
     {
         position = Vector3.zero;
         label = null;
+        if (questId == PlayerCraftGoal.MapId) return TryGetCraftGoalTarget(out position, out label);
         QuestManager manager = QuestManager.Instance;
         if (string.IsNullOrEmpty(questId) || manager == null || manager.activeQuests == null) return false;
         List<JournalQuest> journal = QuestJournal.Instance != null ? QuestJournal.Instance.GetActiveQuests() : null;
         foreach (ActiveQuest quest in manager.activeQuests)
             if (quest != null && quest.questId == questId) return TryLocate(quest, journal, out position, out label);
         return false;
+    }
+
+    /// <summary>The gathering goal's node (PlayerCraftGoal), labelled « Ramasser des branches · Hotte d'osier ».</summary>
+    static bool TryGetCraftGoalTarget(out Vector3 position, out string label)
+    {
+        PlayerCraftGoal goal = PlayerCraftGoal.LocalActive;
+        if (goal == null || !goal.TryGetTarget(out position, out string verb)) { position = Vector3.zero; label = null; return false; }
+        label = verb + " · " + goal.Recipe.displayName;
+        return true;
     }
 
     static bool TryLocate(ActiveQuest quest, List<JournalQuest> journal, out Vector3 position, out string label)
@@ -149,6 +175,22 @@ public static class MapPointCollector
             return true;
         }
 
+        // HUNT: the beast's territory, approximately (its zoneName is the hamlet it prowls around, not the goal).
+        if (quest.questData.questType == QuestType.HUNT)
+        {
+            if (!HuntQuestRules.TryGetArea(quest, out position, out _)) return false;
+            label = title;
+            return true;
+        }
+
+        // EXPLORE by clues: a circle around the place, never the place itself, until it is discovered.
+        if (ExploreQuestArea.TryGet(quest, PlayerPositionOrZero(), out Vector3 areaCenter, out _, out _))
+        {
+            position = areaCenter;
+            label = title + " (secteur approximatif)";
+            return true;
+        }
+
         QuestZone zone = quest.GetTargetZone();
         if (zone == null) zone = QuestZone.FindById(quest.questData.zoneName);
         if (zone != null) position = zone.transform.position;
@@ -159,7 +201,7 @@ public static class MapPointCollector
 
     static Vector3 PlayerPositionOrZero()
     {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        GameObject player = PlayerRegistry.LocalObject;
         return player != null ? player.transform.position : Vector3.zero;
     }
 
@@ -210,6 +252,9 @@ public static class MapPointCollector
         }
         if (wreck != null && MapExploration.Explored(wreck.transform.position) >= SeenThreshold)
             into.Add(new MapPoint { kind = MapPointKind.Landmark, position = wreck.transform.position, label = WreckLabel });
+
+        // Hidden discoveries the player found (viewpoints, waterfalls, dens, old bones).
+        HiddenDiscoveries.CollectMapPoints(into);
     }
 
     // ---------- NPCs and animals ----------

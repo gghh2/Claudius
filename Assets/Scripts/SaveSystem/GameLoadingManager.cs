@@ -21,7 +21,8 @@ public class GameLoadingManager : MonoBehaviour
         EnsureUIIsActive();
         
         // Check if we're loading a save from MainMenu
-        string saveToLoad = PlayerPrefs.GetString("LoadOnStart", "");
+        // A network client never restores a save: the host owns the world (lot mp_session).
+        string saveToLoad = NetSession.IsClientOnly ? "" : PlayerPrefs.GetString("LoadOnStart", "");
         IsLoadingSave = !string.IsNullOrEmpty(saveToLoad);
         
         if (!string.IsNullOrEmpty(saveToLoad))
@@ -32,6 +33,7 @@ public class GameLoadingManager : MonoBehaviour
         else
         {
             // No save to load - ensure game is ready to play
+            SaveSession.ClearLoadedGame(); // new game: no character of an earlier game is carried into its saves
             EnsureGameIsPlayable();
         }
     }
@@ -39,10 +41,10 @@ public class GameLoadingManager : MonoBehaviour
     void Start()
     {
         // Ensure game is not paused when starting from MainMenu
-        if (Time.timeScale == 0f)
+        if (GamePause.IsPaused)
         {
             Debug.LogWarning("[GameLoadingManager] Time.timeScale was 0 at Start! Restoring to 1");
-            Time.timeScale = 1f;
+            GamePause.ResetAll("game scene start");
         }
         
         // Double-check UnifiedUIManager exists
@@ -65,7 +67,7 @@ public class GameLoadingManager : MonoBehaviour
     IEnumerator LoadGameWithSave(string saveName)
     {
         // Disable player immediately to prevent wrong position save
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        GameObject player = PlayerRegistry.LocalObject;
         
         Debug.Log($"[GameLoadingManager] Found player: {(player != null ? player.name : "NULL")} (InstanceID: {(player != null ? player.GetInstanceID().ToString() : "N/A")})" );
         if (player != null)
@@ -137,7 +139,7 @@ public class GameLoadingManager : MonoBehaviour
     {
         IsLoadingSave = false;
         // CRITICAL: Ensure Time.timeScale is restored
-        Time.timeScale = 1f;
+        GamePause.ResetAll("save loaded");
         LoadingScreenUI.Hide(); // themed loading screen shown by the main menu
         
         // Try to find and hide the loading screen (might not exist in Game scene)
@@ -148,7 +150,7 @@ public class GameLoadingManager : MonoBehaviour
         }
         
         // Ensure player controls are enabled
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        GameObject player = PlayerRegistry.LocalObject;
         if (player != null)
         {
             PlayerControllerCC controller = player.GetComponent<PlayerControllerCC>();
@@ -172,7 +174,7 @@ public class GameLoadingManager : MonoBehaviour
     void EnsureGameIsPlayable()
     {
         // For new game starts, just ensure basic state without closing panels
-        Time.timeScale = 1f;
+        GamePause.ResetAll("new game");
         LoadingScreenUI.Hide();
         
         // Hide loading screen if present

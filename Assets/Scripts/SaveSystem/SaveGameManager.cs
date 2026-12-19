@@ -32,13 +32,10 @@ public class SaveGameManager : MonoBehaviour
         {
             Instance = this;
             
-            // Check if this GameObject is a root object
+            // Placed under the scene's "Manager" parent: detach so DontDestroyOnLoad applies
+            // (expected in both scenes, see CLAUDE.md, hence no warning).
             if (transform.parent != null)
-            {
-                Debug.LogWarning("[SaveGame] SaveGameManager is not on a root GameObject. Moving to root...");
-                // Detach from parent to make it a root object
                 transform.SetParent(null);
-            }
             
             DontDestroyOnLoad(gameObject);
             InitializeSavePath();
@@ -62,15 +59,18 @@ public class SaveGameManager : MonoBehaviour
     
     void Update()
     {
+        if (!NetSession.AllowsLocalSave) return; // network client: no quick save / load (lot mp_session)
         // Quick save / quick load (F5 / F9). Désactivés si un panneau modal
         // est ouvert pour éviter les sauvegardes pendant un dialogue ou un menu.
-        if (UnifiedUIManager.Instance != null && UnifiedUIManager.Instance.IsInputBlocked())
+        // Silent lookup: this manager also runs in the MainMenu, which has no UnifiedUIManager.
+        UnifiedUIManager ui = UnifiedUIManager.Current;
+        if (ui != null && ui.IsInputBlocked())
             return;
         // No quick save / load while time passes (the world is between two states).
         if (TimeSkipDirector.IsBusy)
             return;
 
-        if (Input.GetKeyDown(KeyCode.F5))
+        if (GameInput.Down(GameAction.QuickSave, KeyCode.F5))
         {
             SaveGame("quicksave");
             if (NotificationManager.Instance != null)
@@ -96,6 +96,13 @@ public class SaveGameManager : MonoBehaviour
     /// </summary>
     public void SaveGame(string saveName = null)
     {
+        if (!NetSession.AllowsLocalSave)
+        {
+            Debug.LogWarning("[SaveGame] Client reseau : seul l'hote sauvegarde.");
+            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning("Partie en réseau : seul l'hôte sauvegarde.");
+            return;
+        }
+
         if (string.IsNullOrEmpty(saveName))
             saveName = saveFileName;
 
@@ -112,10 +119,13 @@ public class SaveGameManager : MonoBehaviour
             SaveData previous = ReadSaveData(saveName);
             if (previous != null) saveData.displayName = previous.displayName;
             
-            string json = JsonUtility.ToJson(saveData, true);
+            // Format 2: shared world + one character per player (SaveFileFormat); solo writes one.
+            SaveFile saveFile = SaveFileFormat.BuildForSave(saveData);
+            string json = SaveFileFormat.ToJson(saveFile);
             string filePath = Path.Combine(savePath, saveName + ".json");
             
             File.WriteAllText(filePath, json);
+            SaveSession.SetLoadedGame(saveFile); // an absent player's character stays in the next saves
             
             // IMPORTANT: Update last loaded save for Continue button
             PlayerPrefs.SetString("LastLoadedSave", saveName);
@@ -140,6 +150,13 @@ public class SaveGameManager : MonoBehaviour
     /// </summary>
     public void LoadGame(string saveName = null)
     {
+        if (!NetSession.AllowsLocalSave)
+        {
+            Debug.LogWarning("[SaveGame] Client reseau : seul l'hote sauvegarde.");
+            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning("Partie en réseau : seul l'hôte sauvegarde.");
+            return;
+        }
+
         if (string.IsNullOrEmpty(saveName))
             saveName = saveFileName;
         
@@ -154,7 +171,10 @@ public class SaveGameManager : MonoBehaviour
             }
             
             string json = File.ReadAllText(filePath);
-            SaveData saveData = JsonUtility.FromJson<SaveData>(json);
+            // Any format (1 = flat, migrated); the world plus this machine's character.
+            SaveFile saveFile = SaveFileFormat.Parse(json);
+            SaveData saveData = SaveFileFormat.ToSaveData(saveFile);
+            SaveSession.SetLoadedGame(saveFile);
             
             // Restored quests, items and places would each post their toast and sound.
             RestoreScope.Begin();
@@ -189,15 +209,15 @@ public class SaveGameManager : MonoBehaviour
         data.playTime = Time.time;
         
         // Player data
-        PlayerControllerCC player = FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC player = PlayerRegistry.Local;
         if (player != null)
         {
             data.playerData = new PlayerSaveData
             {
-                position = player.transform.position,
+                position = PlayerRiding.SavePositionOf(player.gameObject),   // in the saddle: the ground beside the beast
                 rotation = player.transform.rotation.eulerAngles,
                 currentStamina = player.currentStamina,
-                health = PlayerVitals.Instance != null ? PlayerVitals.Instance.Health : 100f // mirror; the truth is vitalsData
+                health = PlayerRegistry.LocalVitals != null ? PlayerRegistry.LocalVitals.Health : 100f // mirror; the truth is vitalsData
             };
             
             Debug.Log($"[SaveGame] Saving player position: {data.playerData.position}");
@@ -428,14 +448,14 @@ public class SaveGameManager : MonoBehaviour
         data.merchantData = TravellingMerchantManager.CaptureSaveData();
 
         // Inventory data
-        if (PlayerInventory.Instance != null)
+        if (PlayerRegistry.LocalInventory != null)
         {
             data.inventoryData = new InventorySaveData
             {
                 items = new List<ItemSaveInfo>()
             };
             
-            foreach (var item in PlayerInventory.Instance.GetAllItems())
+            foreach (var item in PlayerRegistry.LocalInventory.GetAllItems())
             {
                 data.inventoryData.items.Add(new ItemSaveInfo
                 {
@@ -462,31 +482,38 @@ public class SaveGameManager : MonoBehaviour
         }
 
         // Wallet data
-        if (PlayerWallet.Instance != null)
+        if (PlayerRegistry.LocalWallet != null)
         {
-            data.walletData = new WalletSaveData { credits = PlayerWallet.Instance.Credits };
+            data.walletData = new WalletSaveData { credits = PlayerRegistry.LocalWallet.Credits };
         }
 
         // Equipment (functional items bought in shops)
-        if (PlayerEquipment.Instance != null)
+        if (PlayerRegistry.LocalEquipment != null)
         {
-            data.equipmentData = PlayerEquipment.Instance.GetSaveData();
+            data.equipmentData = PlayerRegistry.LocalEquipment.GetSaveData();
         }
 
         // Survival: health, needs, flask, rest point, camp, death bag (SPEC_survie §1.8)
-        if (PlayerVitals.Instance != null)
+        if (PlayerRegistry.LocalVitals != null)
         {
-            data.vitalsData = PlayerVitals.Instance.GetSaveData();
+            data.vitalsData = PlayerRegistry.LocalVitals.GetSaveData();
         }
 
         // Weapon in hand (SPEC_survie P3); ammunition and trophies are inventory items
-        if (PlayerWeapon.Instance != null)
+        if (PlayerRegistry.LocalWeapon != null)
         {
-            data.weaponData = PlayerWeapon.Instance.GetSaveData();
+            data.weaponData = PlayerRegistry.LocalWeapon.GetSaveData();
         }
 
         // Guided start (null when no thread ever ran: older saves unchanged)
         data.guidedStartData = GuidedStartDirector.GetSaveData();
+
+        // Recipes learnt from the artisans (character side, BACKLOG 1044)
+        if (player != null) data.knownRecipesData = PlayerRecipes.Of(player.gameObject).GetSaveData();
+        // Gathering goal of a recipe (character side, F7 BUG-20261217-221815)
+        if (player != null) data.craftGoalData = PlayerCraftGoal.Of(player.gameObject).GetSaveData();
+        // Look and name of the character (character side, lot mp_perso)
+        if (player != null) data.appearanceData = PlayerLook.Of(player.gameObject).GetSaveData();
 
         // Conversations IA (mémoire cross-session)
         if (AIDialogueManager.Instance != null)
@@ -541,6 +568,8 @@ public class SaveGameManager : MonoBehaviour
 
         // Menace nocturne : repit des hameaux, PNJ blesses (SPEC_menace_hameaux)
         data.threatsData = HamletThreats.CaptureSaveData();
+        // PNJ qui veulent un mot (« ! ») : delais par PNJ, objet perdu en cours (cote monde)
+        data.errandsData = NPCErrandBoard.CaptureSaveData();
 
         // Rayons des boutiques et chargement des marchands itinerants
         data.shopStockData = ShopStockSaveData.Capture();
@@ -548,9 +577,20 @@ public class SaveGameManager : MonoBehaviour
         // Points de collecte vides et feux de camp du joueur (lots C1 / C2)
         data.gatherNodesData = GatherNodes.Capture();
         data.playerFiresData = PlayerCampfires.Capture();
+        // Objets poses au sol (poids du sac, F7 230645) : cote monde
+        data.groundItemsData = GroundItem.Capture();
 
         // Stocks de poissons par plan d'eau, hamecon perdu (SPEC_peche)
         data.fishStocksData = FishStocks.Capture();
+
+        // Meteo : graine, forcage, sol mouille (cote monde, SPEC_meteo)
+        data.weatherData = WeatherSystem.Capture();
+        // Bucheronnage : arbres abattus, souches, repousse, billes au sol (SPEC_bucheronnage) : cote monde
+        data.lumberData = LumberWorld.Capture();
+        // Enclos des betes de bat : betes tuees, PV, position, naissances (cote monde)
+        data.domesticPensData = DomesticPen.Capture();
+        // Outils de travail laisses au sol par un PNJ interrompu (cote monde, outil_au_sol)
+        data.worldToolsData = WorldTools.Capture();
 
         return data;
     }
@@ -560,9 +600,10 @@ public class SaveGameManager : MonoBehaviour
     /// </summary>
     void ApplySaveData(SaveData data)
     {
+        HamletMerges.MigrateSave(data); // village_fusion: keys of merged hamlets -> their village (older saves)
         // Player position
         // CRITICAL: Find player in current scene, not old DontDestroyOnLoad instances
-        GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+        GameObject playerObj = PlayerRegistry.LocalObject;
         PlayerControllerCC player = playerObj != null ? playerObj.GetComponent<PlayerControllerCC>() : null;
         
         Debug.Log($"[SaveGame] ApplySaveData - Found player: {(playerObj != null ? playerObj.name : "NULL")} (InstanceID: {(playerObj != null ? playerObj.GetInstanceID().ToString() : "N/A")})");
@@ -747,22 +788,29 @@ public class SaveGameManager : MonoBehaviour
         EquipmentStock.StockAll();
 
         // Inventory
-        if (data.inventoryData != null && PlayerInventory.Instance != null)
+        if (data.inventoryData != null && PlayerRegistry.LocalInventory != null)
         {
-            PlayerInventory.Instance.ClearInventory();
+            PlayerRegistry.LocalInventory.ClearInventory();
             
-            foreach (var item in data.inventoryData.items)
+            // The saved bag comes back whole, whatever it weighs (the weight gate is for what is taken in play).
+            PlayerRegistry.LocalInventory.SuspendWeightGate = true;
+            try
             {
-                PlayerInventory.Instance.AddItem(item.itemName, item.quantity, item.questId ?? "", item.readableContent);
+                foreach (var item in data.inventoryData.items)
+                {
+                    PlayerRegistry.LocalInventory.AddItem(ItemIdMigration.Resolve(item.itemName), item.quantity, item.questId ?? "", item.readableContent);
+                }
             }
+            finally { PlayerRegistry.LocalInventory.SuspendWeightGate = false; }
         }
         
         // Game settings
         if (data.gameSettings != null)
         {
-            AudioListener.volume = data.gameSettings.masterVolume;
-            PlayerPrefs.SetFloat("MusicVolume", data.gameSettings.musicVolume);
-            PlayerPrefs.SetFloat("SFXVolume", data.gameSettings.sfxVolume);
+            // masterVolume / musicVolume / sfxVolume are still read from the JSON (old saves stay valid)
+            // but no longer restored: audio volumes are machine settings (options screen), not save state.
+            // A save made during a time skip held a lowered listener volume: back to normal (1, as TimeSkipDirector).
+            AudioListener.volume = 1f;
         }
 
         // Adventure Journal
@@ -772,31 +820,40 @@ public class SaveGameManager : MonoBehaviour
         }
 
         // Wallet
-        if (PlayerWallet.Instance != null)
+        if (PlayerRegistry.LocalWallet != null)
         {
-            PlayerWallet.Instance.LoadCredits(data.walletData != null ? data.walletData.credits : 0);
+            PlayerRegistry.LocalWallet.LoadCredits(data.walletData != null ? data.walletData.credits : 0);
         }
 
         // Equipment (old saves: null -> nothing owned)
-        if (PlayerEquipment.Instance != null)
+        if (PlayerRegistry.LocalEquipment != null)
         {
-            PlayerEquipment.Instance.LoadSaveData(data.equipmentData);
+            PlayerRegistry.LocalEquipment.LoadSaveData(data.equipmentData);
         }
+        // Rifle and cartridges taken out of the game (2026-12-16): removed once (no refund since 2026-12-16), after the bag, purse and equipment.
+        ItemIdMigration.SettleRetired(data.equipmentData);
 
         // Survival (old saves: null -> full health and needs, no camp, no bag)
-        if (PlayerVitals.Instance != null)
+        if (PlayerRegistry.LocalVitals != null)
         {
-            PlayerVitals.Instance.LoadSaveData(data.vitalsData);
+            PlayerRegistry.LocalVitals.LoadSaveData(data.vitalsData);
         }
 
         // Weapon in hand, after the equipment (old saves: null -> hands free; the knife is granted)
-        if (PlayerWeapon.Instance != null)
+        if (PlayerRegistry.LocalWeapon != null)
         {
-            PlayerWeapon.Instance.LoadSaveData(data.weaponData);
+            PlayerRegistry.LocalWeapon.LoadSaveData(data.weaponData);
         }
 
         // Guided start (null: older save or unguided game -> no thread; a loaded game never starts one)
         GuidedStartDirector.ApplySaveData(data.guidedStartData);
+
+        // Recipes learnt (older saves: null -> every station recipe known, as before the learning)
+        if (player != null) PlayerRecipes.Of(player.gameObject).LoadSaveData(data.knownRecipesData);
+        // Gathering goal (null: none, older saves too)
+        if (player != null) PlayerCraftGoal.Of(player.gameObject).LoadSaveData(data.craftGoalData);
+        // Character look and name (older saves: null -> the scene's model, « Voyageur »)
+        if (player != null) PlayerLook.Of(player.gameObject).LoadSaveData(data.appearanceData);
 
         // Conversations IA
         if (AIDialogueManager.Instance != null && data.conversationsData != null)
@@ -852,6 +909,8 @@ public class SaveGameManager : MonoBehaviour
 
         // Menace nocturne (null pour les anciennes sauvegardes : aucun repit, aucun blesse)
         HamletThreats.ApplySaveData(data.threatsData);
+        // PNJ qui veulent un mot (null pour les anciennes sauvegardes : aucun delai, aucun objet perdu)
+        NPCErrandBoard.ApplySaveData(data.errandsData);
 
         // Rayons des boutiques (null pour les anciennes sauvegardes : premier reassort a l'ouverture)
         ShopStockSaveData.Apply(data.shopStockData);
@@ -859,9 +918,20 @@ public class SaveGameManager : MonoBehaviour
         // Points de collecte vides et feux du joueur (null pour les anciennes sauvegardes : tout plein, aucun feu)
         GatherNodes.Apply(data.gatherNodesData);
         PlayerCampfires.Apply(data.playerFiresData);
+        // Objets au sol (null pour les anciennes sauvegardes : rien au sol)
+        GroundItem.Apply(data.groundItemsData);
 
         // Stocks de poissons (null pour les anciennes sauvegardes : tous les plans d'eau pleins)
         FishStocks.Apply(data.fishStocksData);
+
+        // Meteo (null pour les anciennes sauvegardes : la meteo tiree pour cette session)
+        WeatherSystem.Apply(data.weatherData);
+        // Bucheronnage (null pour les anciennes sauvegardes : tous les arbres debout, aucune bille)
+        LumberWorld.Apply(data.lumberData);
+        // Enclos des betes de bat (null pour les anciennes sauvegardes : enclos tel que pose dans la scene)
+        DomesticPen.Apply(data.domesticPensData);
+        // Outils au sol (null pour les anciennes sauvegardes : tous les outils a leur place)
+        WorldTools.Apply(data.worldToolsData);
     }
     
     /// <summary>
@@ -1098,7 +1168,19 @@ public class SaveGameManager : MonoBehaviour
     {
         string fullPath = Path.Combine(savePath, saveName + ".json");
         if (!File.Exists(fullPath)) return null;
-        try { return JsonUtility.FromJson<SaveData>(File.ReadAllText(fullPath)); }
+        try { return SaveFileFormat.ToSaveData(SaveFileFormat.Parse(File.ReadAllText(fullPath))); }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Read-only peek at a save file in the current format (world + every character, multiplayer
+    /// metadata); older files are migrated in memory. Null if missing / unreadable.
+    /// </summary>
+    public SaveFile ReadSaveFile(string saveName)
+    {
+        string fullPath = Path.Combine(savePath, saveName + ".json");
+        if (!File.Exists(fullPath)) return null;
+        try { return SaveFileFormat.Parse(File.ReadAllText(fullPath)); }
         catch { return null; }
     }
 
@@ -1109,12 +1191,13 @@ public class SaveGameManager : MonoBehaviour
     public bool RenameSave(string saveName, string displayName)
     {
         string fullPath = Path.Combine(savePath, saveName + ".json");
-        SaveData data = ReadSaveData(saveName);
+        SaveFile data = ReadSaveFile(saveName);
         if (data == null) return false;
         data.displayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
+        data.formatVersion = SaveFileFormat.CurrentVersion; // every character is kept
         try
         {
-            File.WriteAllText(fullPath, JsonUtility.ToJson(data, true));
+            File.WriteAllText(fullPath, SaveFileFormat.ToJson(data));
             return true;
         }
         catch (Exception e)
@@ -1137,7 +1220,7 @@ public class SaveGameManager : MonoBehaviour
             {
                 // Try to read the save time from the file
                 string jsonData = File.ReadAllText(fullPath);
-                SaveData data = JsonUtility.FromJson<SaveData>(jsonData);
+                SaveFile data = SaveFileFormat.Parse(jsonData);
                 
                 if (!string.IsNullOrEmpty(data.saveTime))
                 {
@@ -1173,6 +1256,7 @@ public class SaveGameManager : MonoBehaviour
         NPC[] allNPCs = FindObjectsByType<NPC>(FindObjectsSortMode.None);
         foreach (NPC npc in allNPCs)
         {
+            if (IsUnnamedNpc(npc.npcName)) continue;   // never named: not a villager (BUG-20261217-221720)
             var shop = npc.GetComponent<Shop>();
             var catalog = new List<NPCShopItemSaveData>();
             if (shop != null && shop.catalog != null)
@@ -1190,7 +1274,7 @@ public class SaveGameManager : MonoBehaviour
             result.Add(new NPCSaveData
             {
                 npcName = npc.npcName,
-                position = npc.transform.position,
+                position = NPCRoutine.SavePosition(npc.gameObject), // a lookout up its tower: the foot of the ladder
                 rotation = npc.transform.rotation.eulerAngles,
                 isActive = npc.gameObject.activeSelf,
                 npcRole = npc.npcRole,
@@ -1213,6 +1297,11 @@ public class SaveGameManager : MonoBehaviour
     /// Restores the NPCs found in the scene (by name) and recreates the others
     /// from the NPC_Template prefab (procedural NPCs).
     /// </summary>
+    /// <summary>Default name of NPC_Template / <see cref="NPC.npcName"/>: an NPC still called so was never named.</summary>
+    const string TemplateNpcName = "Alien Trader";
+
+    static bool IsUnnamedNpc(string name) => string.IsNullOrWhiteSpace(name) || name == TemplateNpcName;
+
     public static void ApplyNPCSaveData(List<NPCSaveData> npcDataList)
     {
         if (npcDataList == null) return;
@@ -1223,6 +1312,13 @@ public class SaveGameManager : MonoBehaviour
 
         foreach (var npcData in npcDataList)
         {
+            // An entry never named (empty, or the template's « Alien Trader ») made a ghost from NPC_Template
+            // at each load: a copy of the guided-start mentor named « Alien Trader » (BUG-20261217-221720).
+            if (IsUnnamedNpc(npcData.npcName))
+            {
+                Debug.Log($"[SaveGame] PNJ sans nom propre ignoré : '{npcData.npcName}' ({npcData.npcRole}).");
+                continue;
+            }
             NPC npc = System.Array.Find(allNPCs, n => n.npcName == npcData.npcName);
 
             // PNJ introuvable : recree via le prefab Resources.
@@ -1287,6 +1383,11 @@ public class SaveGameManager : MonoBehaviour
 }
 
 // Save data structures
+/// <summary>
+/// Flat view of a save used by capture / apply: the world plus ONE character. On disk the save is a
+/// <see cref="SaveFile"/> (world + characters, SaveFileFormat.cs): a new field here must also be placed
+/// in WorldSaveData or CharacterSaveData.
+/// </summary>
 [System.Serializable]
 public class SaveData
 {
@@ -1317,14 +1418,32 @@ public class SaveData
     public ReputationSaveData reputationData;
     public HuntSaveData huntsData;
     public HamletThreatSaveData threatsData;
+    /// <summary>NPCs who want a word: per-NPC delays in game minutes, lost tool in progress (world side); null for older saves.</summary>
+    public NPCErrandSaveData errandsData;
     public ShopStockSaveData shopStockData;
     public GatherNodesSaveData gatherNodesData;
     public PlayerFiresSaveData playerFiresData;
+    /// <summary>Items lying on the ground (world side, F7 230645); null for older saves.</summary>
+    public GroundItemsSaveData groundItemsData;
     public FishStocksSaveData fishStocksData;
+    /// <summary>Weather: seed, forced regime, ground wetness (world side, SPEC_meteo); null for older saves.</summary>
+    public WeatherSaveData weatherData;
+    /// <summary>Woodcutting (world side, SPEC_bucheronnage); null for older saves.</summary>
+    public LumberSaveData lumberData;
+    /// <summary>Hamlet beasts of burden per pen (world side): dead ones, health, position, births; null for older saves.</summary>
+    public DomesticPensSaveData domesticPensData;
+    /// <summary>Work tools left on the ground by an interrupted villager (world side, outil_au_sol); null for older saves.</summary>
+    public WorldToolsSaveData worldToolsData;
     public PlayerVitalsSaveData vitalsData;
     public WeaponSaveData weaponData;
     /// <summary>Guided start (SPEC_debut_de_partie §5); null for older saves and unguided games.</summary>
     public GuidedStartSaveData guidedStartData;
+    /// <summary>Station recipes learnt from the artisans (character side, BACKLOG 1044); null for older saves (all known).</summary>
+    public KnownRecipesSaveData knownRecipesData;
+    /// <summary>Gathering goal of a recipe (character side, PlayerCraftGoal); null when none and for older saves.</summary>
+    public CraftGoalSaveData craftGoalData;
+    /// <summary>Look and name from the character creator (character side, lot mp_perso); null / empty for older saves.</summary>
+    public CharacterAppearance appearanceData;
 }
 
 [System.Serializable]

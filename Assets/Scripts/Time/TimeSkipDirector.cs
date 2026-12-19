@@ -22,10 +22,14 @@ using UnityEngine.SceneManagement;
 /// (<see cref="RestSpot"/>: inn bed, camp, fire, ground), pitches the camp if needed, and a
 /// sleep of 4 h or more sets the rest point and saves the game.
 ///
+/// Woken (F7 raid): the <see cref="ITimeSkipWaker"/>s are asked at the start (<see cref="TimeSkipWakers"/>); the
+/// lapse stops at the earliest wake (a raid on the hamlet where the player sleeps), the hours after it are not
+/// spent, and the player wakes with a start (short fade, camera jolt, gasp, warning toast).
+///
 /// Self-bootstrapping in the Game scene (with its <see cref="TimeSkipPanel"/>, key H).
 /// Nothing is saved: a save is refused while <see cref="IsBusy"/>.
 /// </summary>
-public class TimeSkipDirector : MonoBehaviour
+public partial class TimeSkipDirector : MonoBehaviour
 {
     public const float MinHours = 1f;
     public const float MaxHours = 24f;
@@ -63,6 +67,8 @@ public class TimeSkipDirector : MonoBehaviour
     /// <summary>0..1 during the lapse.</summary>
     public float LapseProgress { get { return lapseProgress; } }
     public TimeSkipKind CurrentKind { get { return currentKind; } }
+    /// <summary>The « Passer le temps » panel (E on a tent berth opens it on « Dormir »: <see cref="PlayerTentBerth"/>).</summary>
+    public TimeSkipPanel Panel { get { return panel; } }
 
     /// <summary>Raised after the fade back, once the world caught up.</summary>
     public event Action<TimeSkip> Completed;
@@ -112,7 +118,7 @@ public class TimeSkipDirector : MonoBehaviour
         // Scene change in the middle of a skip: never leave the world accelerated or mute.
         if (phase != Phase.Idle)
         {
-            Time.timeScale = 1f;
+            GamePause.ClearTimeScaleOverride(this);
             AudioListener.volume = 1f;
             if (GameClock.Instance != null && GameClock.Instance.IsSkipping) GameClock.Instance.EndSkip(GameClock.Instance.TotalMinutes);
         }
@@ -125,7 +131,7 @@ public class TimeSkipDirector : MonoBehaviour
     {
         get
         {
-            if (player == null) player = FindFirstObjectByType<PlayerControllerCC>();
+            if (player == null) player = PlayerRegistry.Local;
             return player;
         }
     }
@@ -139,7 +145,7 @@ public class TimeSkipDirector : MonoBehaviour
 
         PlayerControllerCC pc = Player;
         if (pc == null || !pc.gameObject.activeInHierarchy || !pc.enabled) { reason = "Impossible ici."; return false; }
-        if (PlayerRespawn.IsProtected || PlayerDeathFlow.IsRunning) { reason = "Pas maintenant."; return false; }
+        if (PlayerRespawn.IsProtectedFor(pc) || PlayerDeathFlow.IsRunning) { reason = "Pas maintenant."; return false; }
 
         PlayerSwimming swimming = pc.GetComponent<PlayerSwimming>();
         if (swimming != null && swimming.IsInWater) { reason = "Impossible dans l'eau."; return false; }
@@ -209,7 +215,13 @@ public class TimeSkipDirector : MonoBehaviour
     // ===== Skip =====
 
     /// <summary>Starts a skip of <paramref name="hours"/> (clamped). False if refused.</summary>
-    public bool Begin(TimeSkipKind kind, float hours)
+    public bool Begin(TimeSkipKind kind, float hours) => Begin(kind, hours, null, -1);
+
+    /// <summary>
+    /// Same, sleeping on berth <paramref name="berth"/> of <paramref name="tent"/> when one was chosen (E on it,
+    /// BUG-20261217-224553); null / −1: the place is found as usual (<see cref="RestSpot.Evaluate(Vector3)"/>).
+    /// </summary>
+    public bool Begin(TimeSkipKind kind, float hours, PassersTent tent, int berth)
     {
         string reason;
         if (kind != TimeSkipKind.Debug && !CanSkip(out reason))
@@ -222,7 +234,7 @@ public class TimeSkipDirector : MonoBehaviour
 
         // Survival: where the player sleeps, and how long the body allows.
         PlayerControllerCC pc = Player;
-        currentSpot = kind == TimeSkipKind.Sleep && pc != null ? RestSpot.Evaluate(pc.transform.position) : default(RestSpotInfo);
+        currentSpot = kind == TimeSkipKind.Sleep && pc != null ? RestSpot.Evaluate(pc.transform.position, pc.gameObject, tent, berth) : default(RestSpotInfo);
         stopReason = null;
         string refusal;
         float allowed = AllowedHours(kind, hours, currentSpot.quality, out refusal, out stopReason);
@@ -232,6 +244,8 @@ public class TimeSkipDirector : MonoBehaviour
             return false;
         }
         hours = allowed;
+        // Shared world (more than one player): the host asks everyone first (NetTimeSkip, mp_temps).
+        if (NetTimeSkip.InSharedWorld) return NetTimeSkip.Request(kind, hours, tent, berth);
 
         CurrentSleepQuality = kind == TimeSkipKind.Sleep ? currentSpot.quality : SleepQuality.None;
         if (kind == TimeSkipKind.Sleep && pc != null) RestSpot.BeforeSleep(currentSpot, pc.transform);
@@ -247,7 +261,7 @@ public class TimeSkipDirector : MonoBehaviour
     {
         refusal = null;
         stop = null;
-        PlayerVitals v = PlayerVitals.Instance;
+        PlayerVitals v = PlayerRegistry.LocalVitals;
         if (v == null || kind == TimeSkipKind.Debug) return hours;
         NeedKind limiting;
         float safe = v.PredictSafeHours(hours, kind, quality, out limiting);
@@ -276,6 +290,7 @@ public class TimeSkipDirector : MonoBehaviour
     {
         GameClock clock = GameClock.Instance;
         if (clock == null || phase != Phase.Idle || hours <= 0f) return;
+        if (NetTimeSkip.InSharedWorld) { Debug.Log("[TimeSkip] Saut instantané ignoré : le temps est partagé en réseau."); return; }
         phase = Phase.Commit;
         float from = clock.TotalMinutes;
         clock.BeginSkip();
@@ -288,7 +303,7 @@ public class TimeSkipDirector : MonoBehaviour
     /// <summary>Échap during the lapse: the skip ends at the hour reached.</summary>
     public void Cancel()
     {
-        if (phase == Phase.Lapse) cancelRequested = true;
+        if (phase == Phase.Lapse && !remoteRun) cancelRequested = true; // a network client follows the host's lapse
     }
 
     IEnumerator Run(TimeSkipKind kind, float hours)
@@ -301,47 +316,90 @@ public class TimeSkipDirector : MonoBehaviour
 
         float from = clock.TotalMinutes;
         float to = from + hours * 60f;
+        // Something wakes the sleeper before the end (a raid on his hamlet): the lapse stops there.
+        float wakeAt = float.MaxValue;
+        string wakeReason = null;
+        bool woken = false;
+        PlayerControllerCC sleeper = Player;
+        if (kind != TimeSkipKind.Debug && TryFindWake(from, to, kind, sleeper, out float wake, out string why))
+        {
+            wakeAt = wake;
+            wakeReason = why;
+        }
         float duration = Mathf.Min(lapseMaxSeconds, lapseBaseSeconds + lapsePerHourSeconds * hours);
         float audioBefore = AudioListener.volume;
+        NetLapseBegins(from, Mathf.Min(to, wakeAt), kind, duration);
 
         clock.BeginSkip();
         panel.ShowLapse(kind);
         AudioListener.volume = audioBefore * lapseAudioVolume;
+        // The lapse overlay is a blocking UI panel (pause requested): keep real time for idle animations,
+        // water and particles. Never above 1: movement is frozen by IsLapsing, not by speed.
+        GamePause.SetTimeScaleOverride(this, 1f, "time skip");
 
         float t = 0f;
         while (t < duration && !cancelRequested)
         {
-            // The lapse overlay is a blocking UI panel (timeScale 0): keep real time for idle animations,
-            // water and particles. Never above 1: movement is frozen by IsLapsing, not by speed.
-            Time.timeScale = 1f;
             t += Time.unscaledDeltaTime;
             lapseProgress = Mathf.Clamp01(t / duration);
             float k = lapseProgress * lapseProgress * (3f - 2f * lapseProgress); // ease in-out
-            clock.SetVisualMinutes(Mathf.Lerp(from, to, k));
+            float visual = Mathf.Lerp(from, to, k);
+            if (visual >= wakeAt)
+            {
+                clock.SetVisualMinutes(wakeAt);
+                woken = true;
+                break;
+            }
+            clock.SetVisualMinutes(visual);
             yield return null;
         }
-        float reached = cancelRequested ? clock.TotalMinutes : to;
+        if (!woken && !cancelRequested && wakeAt <= to) woken = true;   // the last frames went past it
+        float reached = woken ? wakeAt : cancelRequested ? clock.TotalMinutes : to;
 
         // ---- Jump, hidden by a short fade
         phase = Phase.Commit;
-        Time.timeScale = 1f;
         SetPlayerControls(false);
         if (ScreenFader.Instance != null) yield return ScreenFader.Instance.FadeOut(fadeSeconds);
 
         clock.EndSkip(reached);
         TimeSkip skip = CatchUp(from, reached, kind);
+        NetLapseEnds(skip, woken, wakeReason);
 
         panel.HideLapse();
-        Time.timeScale = 1f;
+        GamePause.ClearTimeScaleOverride(this);
         AudioListener.volume = audioBefore;
-        if (ScreenFader.Instance != null) yield return ScreenFader.Instance.FadeIn(fadeSeconds);
+        if (woken) WakeJolt();
+        if (ScreenFader.Instance != null) yield return ScreenFader.Instance.FadeIn(woken ? fadeSeconds * 0.35f : fadeSeconds);
         SetPlayerControls(true);
 
         phase = Phase.Idle;
         CurrentSleepQuality = SleepQuality.None;
         if (kind == TimeSkipKind.Sleep) RestSpot.AfterSleep(currentSpot, skip.Hours, Player != null ? Player.transform : null);
-        Toast(skip, cancelRequested, cancelRequested ? null : stopReason);
+        if (woken) WakeToast(skip, wakeReason);
+        else Toast(skip, cancelRequested, cancelRequested ? null : stopReason);
         if (Completed != null) Completed(skip);
+    }
+
+    /// <summary>Woken with a start: a jolt of the camera and a gasp (<c>Resources/Sounds/Player/WakeGasp*</c>, optional).</summary>
+    void WakeJolt()
+    {
+        PlayerControllerCC pc = Player;
+        if (pc == null) return;
+        CameraShake.Impulse(pc.transform.position, 0.6f, 5f);
+        AudioClip[] clips = Resources.LoadAll<AudioClip>("Sounds/Player");
+        var gasps = new System.Collections.Generic.List<AudioClip>();
+        foreach (AudioClip c in clips) if (c != null && c.name.StartsWith("WakeGasp")) gasps.Add(c);
+        if (gasps.Count > 0) WeaponFx.Play(gasps[UnityEngine.Random.Range(0, gasps.Count)], pc.transform.position + Vector3.up * 1.6f, 0.9f, 8f);
+    }
+
+    /// <summary>« Réveillé en sursaut après 3 h 10 (02:29) : des bêtes rôdent autour de X ! » (or the wait cut short).</summary>
+    static void WakeToast(TimeSkip skip, string reason)
+    {
+        if (NotificationManager.Instance == null || GameClock.Instance == null) return;
+        string head = skip.Kind == TimeSkipKind.Sleep ? "Réveillé en sursaut après " : "Attente interrompue après ";
+        string message = head + TimeSkipPanel.FormatDuration(skip.Hours) + " (" + GameClock.Instance.FormatNow() + ") : "
+                         + (string.IsNullOrEmpty(reason) ? "du bruit dehors !" : reason);
+        NotificationManager.Instance.ShowNotification(message, NotificationType.Warning, 7f);
     }
 
     /// <summary>Daylight first (NPCs read the night from it), then the listeners, then the lights.</summary>

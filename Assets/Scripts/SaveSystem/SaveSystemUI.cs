@@ -76,12 +76,13 @@ public class SaveSystemUI : MonoBehaviour
         if (!open) return;
         if (UIInputUtils.IsKeyboardCaptured) return; // the Échap belongs to the name field
 
-        // Main menu has no UnifiedUIManager: ESC closes the prompt, then the page.
-        if (IsMainMenu && Input.GetKeyDown(KeyCode.Escape))
+        // ESC / pad B close the prompt first (in game too: UnifiedUIManager leaves them to it, see
+        // UIConfirmPrompt.OwnsEscape). Main menu has no UnifiedUIManager: then they close the page.
+        if (UIConfirmPrompt.IsOpen(card))
         {
-            if (UIConfirmPrompt.IsOpen(card)) UIConfirmPrompt.Close(card);
-            else OnCloseClicked();
+            if (GameInput.MenuBackDown()) UIConfirmPrompt.Close(card);
         }
+        else if (IsMainMenu && GameInput.MenuBackDown()) OnCloseClicked();
     }
 
     void OnOpened()
@@ -177,10 +178,14 @@ public class SaveSystemUI : MonoBehaviour
         UIThemeApplier.Place(line2.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, 1f),
             new Vector2(left, -44f), new Vector2(-(left + right), 22f));
 
-        if (info.exists && info.SavedAtText != null)
+        string multiplayer = info.MultiplayerLine; // null in solo: nothing more shown
+        if (info.exists && (info.SavedAtText != null || multiplayer != null))
         {
             var line3 = theme.CreateText(row.transform, "SavedAt", UITextRole.Small);
-            line3.text = "Sauvegardé le " + info.SavedAtText;
+            line3.text = info.SavedAtText != null ? "Sauvegardé le " + info.SavedAtText : "";
+            if (multiplayer != null)
+                line3.text += (line3.text.Length > 0 ? "   ·   " : "")
+                    + $"<color=#{ColorUtility.ToHtmlStringRGB(theme.accentInfo)}><noparse>{multiplayer}</noparse></color>";
             line3.color = theme.textDisabled;
             UIThemeApplier.Place(line3.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, 1f),
                 new Vector2(left, -68f), new Vector2(-(left + right), 20f));
@@ -271,7 +276,7 @@ public class SaveSystemUI : MonoBehaviour
         SaveGameManager.Instance.LoadGame(info.saveName);
         yield return null;
         CloseAllMenus();
-        Time.timeScale = 1f;
+        GamePause.ResetAll("save loaded");
         LoadingScreenUI.Hide();
         RestoreScope.ShowSummary($"Partie chargée : {info.Title}");
     }
@@ -280,7 +285,7 @@ public class SaveSystemUI : MonoBehaviour
     {
         yield return new WaitForSecondsRealtime(delay);
         CloseAllMenus();
-        Time.timeScale = 1f;
+        GamePause.ResetAll("save menu closed");
     }
 
     void OnCloseClicked()
@@ -495,8 +500,10 @@ public class SaveSystemUI : MonoBehaviour
         listRT.offsetMax = new Vector2(-Pad + 8f, -HeaderHeight);
 
         var hint = theme.CreateText(card, "Hint", UITextRole.Small);
-        hint.text = IsMainMenu ? "Cliquez sur un nom pour le renommer     Échap : retour"
-                               : "Cliquez sur un nom pour le renommer     F5 sauvegarde rapide, F9 chargement rapide     Échap : retour";
+        InputHintText.Bind(hint, () => IsMainMenu
+            ? GameInput.Pick("Cliquez sur un nom pour le renommer     Échap : retour", "A : choisir     B : retour")
+            : GameInput.Pick("Cliquez sur un nom pour le renommer     F5 sauvegarde rapide, F9 chargement rapide     Échap : retour",
+                             "A : choisir     Back + Start : sauvegarde rapide     B : retour"));
         hint.color = theme.textDisabled;
         UIThemeApplier.Place(hint.rectTransform, Vector2.zero, new Vector2(1f, 0f), Vector2.zero,
             new Vector2(Pad, 16f), new Vector2(-2f * Pad, 24f));

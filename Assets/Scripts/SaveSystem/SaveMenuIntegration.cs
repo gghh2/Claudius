@@ -90,7 +90,7 @@ public class SaveMenuIntegration : MonoBehaviour
                         }
                         
                         // Keep game paused
-                        Time.timeScale = 0f;
+                        GamePause.Request(this, "save menu (fallback)");
                     }
                 });
             }

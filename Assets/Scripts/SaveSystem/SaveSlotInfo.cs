@@ -23,6 +23,11 @@ public class SaveSlotInfo
     public string place;      // last discovered place, or null
     public int? credits;
     public int activeQuests;
+    // Multiplayer game (save metadata); false / empty in solo.
+    public bool isMultiplayer;
+    public string hostName;
+    public int playerCount;
+    public System.Collections.Generic.List<string> playerNames;
 
     public static string SaveNameForSlot(int slot) => slot == 0 ? QuicksaveName : $"save_{slot}";
 
@@ -49,8 +54,25 @@ public class SaveSlotInfo
 
         info.exists = true;
         info.savedAt = manager.GetSaveDateTime(saveName);
-        SaveData data = manager.ReadSaveData(saveName);
+        SaveFile file = manager.ReadSaveFile(saveName);
+        SaveData data = SaveFileFormat.ToSaveData(file);
         if (data == null) return info;
+
+        if (file.isMultiplayer)
+        {
+            info.isMultiplayer = true;
+            info.hostName = string.IsNullOrWhiteSpace(file.hostName) ? null : file.hostName.Trim();
+            info.playerCount = file.playerCount;
+            info.playerNames = file.playerNames;
+        }
+#if UNITY_EDITOR
+        else if (PreviewMultiplayer)
+        {
+            info.isMultiplayer = true;
+            info.hostName = "Aperçu";
+            info.playerCount = 3;
+        }
+#endif
 
         if (!string.IsNullOrWhiteSpace(data.displayName)) info.customName = data.displayName.Trim();
         if (data.clockData != null) info.gameTime = FormatGameTime(data.clockData.totalMinutes);
@@ -66,7 +88,7 @@ public class SaveSlotInfo
     /// <summary>« 13/12/2026 à 16:42 » (real date of the save).</summary>
     public string SavedAtText => savedAt == DateTime.MinValue ? null : savedAt.ToString("dd/MM/yyyy 'à' HH:mm", French);
 
-    /// <summary>One line for lists: real date · game time · place.</summary>
+    /// <summary>One line for lists: real date · game time · place (· multiplayer).</summary>
     public string DetailsLine()
     {
         if (!exists) return "Emplacement libre";
@@ -75,7 +97,30 @@ public class SaveSlotInfo
         if (gameTime != null) parts.Add(gameTime);
         if (place != null) parts.Add(place);
         if (activeQuests > 0) parts.Add(activeQuests > 1 ? $"{activeQuests} quêtes en cours" : "1 quête en cours");
+        if (MultiplayerLine != null) parts.Add(MultiplayerLine);
         return string.Join("   ·   ", parts);
+    }
+
+#if UNITY_EDITOR
+    /// <summary>Editor preview (Tools/Claudius/Save): every filled solo slot shows a sample multiplayer line.</summary>
+    public static bool PreviewMultiplayer
+    {
+        get => UnityEditor.SessionState.GetBool("Claudius.SavePreviewMultiplayer", false);
+        set => UnityEditor.SessionState.SetBool("Claudius.SavePreviewMultiplayer", value);
+    }
+#endif
+
+    /// <summary>« Multijoueur · 3 joueurs · hôte : Ana » for a multiplayer game; null in solo.</summary>
+    public string MultiplayerLine
+    {
+        get
+        {
+            if (!exists || !isMultiplayer) return null;
+            var parts = new System.Collections.Generic.List<string> { "Multijoueur" };
+            if (playerCount > 0) parts.Add(playerCount > 1 ? $"{playerCount} joueurs" : "1 joueur");
+            if (!string.IsNullOrEmpty(hostName)) parts.Add("hôte : " + hostName);
+            return string.Join(" · ", parts);
+        }
     }
 
     static string FormatGameTime(float totalMinutes)

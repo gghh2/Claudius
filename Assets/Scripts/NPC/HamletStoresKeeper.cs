@@ -220,8 +220,17 @@ public class HamletStoresKeeper : MonoBehaviour, ITimeSkipListener
             float start = r.WorkStartHour, end = r.WorkEndHour;
             if (end <= start) { start = 7.75f; end = 17.25f; }   // hours not drawn yet: the usual window
             if (r.MorningChoreOnly) end = Mathf.Min(end, ChoreYield.MorningChoreEndHour);   // healers, foragers: the morning
-            float worked = HoursInWindow(from, to, start, end) * ChoreYield.BoutDuty;
-            if (kind == ChoreKind.Fish) worked = ChoreYield.FishingHoursIn(from, to) * ChoreYield.BoutDuty;   // mornings and evenings
+            // A wounded NPC rests (NPCInjuries): its wounded hours produce nothing (BACKLOG, menace M2).
+            float worked = Mathf.Max(0f, HoursInWindow(from, to, start, end) - NPCInjuries.InjuredHoursIn(r.NpcName, from, to, start, end))
+                           * ChoreYield.BoutDuty;
+            if (kind == ChoreKind.Fish)
+            {
+                NPCInjuries.InjuredSpan(r.NpcName, from, to, out float hurtFrom, out float hurtTo);
+                worked = Mathf.Max(0f, ChoreYield.FishingHoursIn(from, to) - ChoreYield.FishingHoursIn(hurtFrom, hurtTo)) * ChoreYield.BoutDuty;   // mornings and evenings
+            }
+            // Felling: the wood of the skip comes from the billets of the trees really felled (LumberWorld.SkipWork, order 145,
+            // and NPCRoutine.LumberSkip for the hours without a tree): not paid here (bois_saut, user decision of 2026-12-16).
+            if (kind == ChoreKind.Woodcut && LumberWorld.Instance != null && LumberWorld.Instance.isActiveAndEnabled) continue;
             if (kind != ChoreKind.None) ChoreYield.Credit(store, kind, worked, ChoreYield.SourceOf(kind), r.HerbFocus);
             else if (r.ChoreDay != day && r.DrawsUntypedChores) ChoreYield.CreditUntypedExpectation(store, worked);
         }
@@ -231,7 +240,9 @@ public class HamletStoresKeeper : MonoBehaviour, ITimeSkipListener
             if (r == null || !HealerRemedies.IsHealer(r)) continue;
             float start = r.WorkStartHour, end = r.WorkEndHour;
             if (end <= start) { start = 7.75f; end = 17.25f; }
-            HealerRemedies.CatchUp(r, HamletStores.Get(r.HamletZoneId), HoursInWindow(from, to, Mathf.Max(start, ChoreYield.MorningChoreEndHour), end));
+            float afternoonStart = Mathf.Max(start, ChoreYield.MorningChoreEndHour);
+            float afternoon = HoursInWindow(from, to, afternoonStart, end) - NPCInjuries.InjuredHoursIn(r.NpcName, from, to, afternoonStart, end);
+            HealerRemedies.CatchUp(r, HamletStores.Get(r.HamletZoneId), Mathf.Max(0f, afternoon));
         }
     }
 

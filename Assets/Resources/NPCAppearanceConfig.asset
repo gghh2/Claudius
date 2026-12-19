@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d994157e0f5906b4e8062a2dae2111fb, type: 3}
   m_Name: NPCAppearanceConfig
   m_EditorClassIdentifier: Assembly-CSharp::NPCAppearanceConfig
-  modularCharacterPrefab: {fileID: 354350443408783854, guid: 094cd1418e634464ebab9c4a1fdcbde4, type: 3}
+  modularCharacterPrefab: {fileID: 2977639832320429173, guid: b5248cbfab78b9446962f307c94bd62f, type: 3}
   animatorController: {fileID: 9100000, guid: e786fe1a8f7628147bbe6e38e8fa1557, type: 2}
   helmetChance: 0.2
   guardHelmetChance: 0.8
@@ -28,6 +28,7 @@ MonoBehaviour:
   - patrouill
   facialHairChance: 0.4
   baldChance: 0.1
+  femaleLongHairChance: 0.5
   mixedColourChance: 0.25
   bodyScale: 1.04
   scaleRange: {x: 0.93, y: 1.07}

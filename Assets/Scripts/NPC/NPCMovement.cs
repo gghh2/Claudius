@@ -47,8 +47,12 @@ public class NPCMovement : MonoBehaviour
     const float WaterProbeDistance = 1.2f;      // the ground this far ahead must be dry
     const float WaterCheckMargin = 2f;          // standing this high above the water: no check
     const int WalkableMask = (1 << 0) | (1 << 6);
+    const float NavCornerReach = 0.6f;          // NavMesh corners: reached closer (no cutting through a doorframe)
+    const int MaxNavReplans = 2;                // blocked on a NavMesh leg: new path from here, then give up
 
     private ObstacleFeelers feelers;
+    const float CharacterWaitSeconds = 6f;   // waiting for a still player to step aside
+    private float characterWaitStart = -1f;
     private float bestDistance;
     private float lastProgressTime;
 
@@ -58,6 +62,17 @@ public class NPCMovement : MonoBehaviour
     private Vector3 travelled;          // horizontal ground velocity actually achieved (m/s)
     private readonly List<Vector3> route = new List<Vector3>();
     private int routeIndex;
+    // NavMesh pilot (NPCNavPilot): the waypoints asked for (plan), and per route point whether it is a NavMesh
+    // corner and which plan waypoint it leads to. Without the pilot, route = plan.
+    private readonly List<Vector3> plan = new List<Vector3>();
+    private readonly List<bool> navLeg = new List<bool>();
+    private readonly List<int> planIndex = new List<int>();
+    private int navReplans;
+    private bool tripOpen;              // a walk is being measured (NavTripStats)
+    private NavTripSystem tripSystem;
+    private bool tripInPilotVolume;
+    private float tripStartTime;
+    private float tripMeters;
     private int waypointSkips;
     private float targetSpeed;
     private bool isMoving = false;
@@ -98,13 +113,13 @@ public class NPCMovement : MonoBehaviour
     }
 
     /// <summary>Final point of the current walk (the last waypoint of a route).</summary>
-    public Vector3 Destination => route.Count > 0 ? route[route.Count - 1] : targetPosition;
+    public Vector3 Destination => plan.Count > 0 ? plan[plan.Count - 1] : targetPosition;
 
     /// <summary>Walks to <paramref name="target"/> at <paramref name="speed"/> m/s (horizontal arrival test).</summary>
     public void GoTo(Vector3 target, float speed)
     {
-        route.Clear();
-        route.Add(target);
+        plan.Clear();
+        plan.Add(target);
         StartRoute(speed);
     }
 
@@ -115,22 +130,64 @@ public class NPCMovement : MonoBehaviour
     /// </summary>
     public void GoAlong(IList<Vector3> waypoints, float speed)
     {
-        route.Clear();
-        if (waypoints != null) route.AddRange(waypoints);
-        if (route.Count == 0) { ClearDestination(); return; }
+        plan.Clear();
+        if (waypoints != null) plan.AddRange(waypoints);
+        if (plan.Count == 0) { ClearDestination(); return; }
         StartRoute(speed);
     }
 
     void StartRoute(float speed)
     {
+        EndTrip(NavTripOutcome.Interrupted);   // a new order cuts the walk under way
+        NavTripSystem system = NPCNavPilot.Refine(transform.position, plan, route, navLeg, planIndex);
         routeIndex = 0;
         waypointSkips = 0;
+        navReplans = 0;
         targetPosition = route[0];
         targetSpeed = speed;
         isMoving = true;
         LastDestinationBlocked = false;
         bestDistance = float.MaxValue;
         lastProgressTime = Time.time;
+        BeginTrip(system);
+    }
+
+    /// <summary>
+    /// New way from where the NPC stands through the plan waypoints from <paramref name="fromPlan"/> on (the walk
+    /// and its measure go on).
+    /// </summary>
+    void Replan(int fromPlan)
+    {
+        if (fromPlan > 0) plan.RemoveRange(0, Mathf.Min(fromPlan, plan.Count - 1));
+        NPCNavPilot.Refine(transform.position, plan, route, navLeg, planIndex);
+        routeIndex = 0;
+        targetPosition = route[0];
+        bestDistance = float.MaxValue;
+        lastProgressTime = Time.time;
+    }
+
+    bool OnNavLeg => routeIndex < navLeg.Count && navLeg[routeIndex];
+
+    void BeginTrip(NavTripSystem system)
+    {
+        tripOpen = true;
+        tripSystem = system;
+        tripStartTime = Time.time;
+        Vector3 end = Destination;
+        tripMeters = WorldRouteGraph.FlatDistance(transform.position, end);
+        tripInPilotVolume = NPCNavPilot.InPilotVolume(transform.position) && NPCNavPilot.InPilotVolume(end);
+        if (system != NavTripSystem.Legacy && GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
+            Debug.Log($"[NAV] {name} : trajet {system} de {tripMeters:F0} m ({plan.Count} points demandés -> {route.Count} points).");
+    }
+
+    void EndTrip(NavTripOutcome outcome)
+    {
+        if (!tripOpen) return;
+        tripOpen = false;
+        NavTripStats.Record(tripSystem, tripInPilotVolume, outcome, Time.time - tripStartTime, tripMeters);
+        if (tripSystem != NavTripSystem.Legacy && outcome == NavTripOutcome.Blocked
+            && GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
+            Debug.Log($"[NAV] {name} : trajet {tripSystem} abandonné (bloqué) à {transform.position}.");
     }
 
     /// <summary>Next waypoint of the route; false on the last one.</summary>
@@ -151,15 +208,15 @@ public class NPCMovement : MonoBehaviour
     public void PassThroughFirst(Vector3 point)
     {
         if (!isMoving || route.Count == 0) return;
-        route.Insert(routeIndex, point);
-        targetPosition = point;
-        bestDistance = float.MaxValue;
-        lastProgressTime = Time.time;
+        int k = planIndex[routeIndex];
+        plan.Insert(k, point);
+        Replan(k);
     }
 
     /// <summary>Stops where it stands.</summary>
     public void ClearDestination()
     {
+        EndTrip(NavTripOutcome.Interrupted);
         isMoving = false;
         if (rb != null && !rb.isKinematic) rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);   // seated / lying poses freeze the body
     }
@@ -186,7 +243,7 @@ public class NPCMovement : MonoBehaviour
         rb.linearDamping = 0.5f;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
 
-        feelers = new ObstacleFeelers(transform, obstacleMask);
+        feelers = new ObstacleFeelers(transform, obstacleMask) { StillCharactersBlock = true };
 
         waitTimer = Random.Range(waitTimeMin, waitTimeMax);
 
@@ -201,6 +258,7 @@ public class NPCMovement : MonoBehaviour
         // Time-lapse (« Passer le temps »): nobody walks, the catch-up places everyone afterwards.
         if (TimeSkipDirector.IsLapsing)
         {
+            EndTrip(NavTripOutcome.Discarded); // its time is the lapse's, not the walk's
             if (!rb.isKinematic) SetHorizontalVelocity(Vector3.zero); // sheltered NPCs are kinematic
             return;
         }
@@ -261,7 +319,8 @@ public class NPCMovement : MonoBehaviour
         float distanceToTarget = toTarget.magnitude;
 
         bool lastWaypoint = routeIndex >= route.Count - 1;
-        if (!lastWaypoint && distanceToTarget <= WaypointReachedDistance)
+        bool onNav = OnNavLeg;
+        if (!lastWaypoint && distanceToTarget <= (onNav ? NavCornerReach : WaypointReachedDistance))
         {
             waypointSkips = 0;
             NextWaypoint();
@@ -279,7 +338,17 @@ public class NPCMovement : MonoBehaviour
             }
             else if (Time.time - lastProgressTime > StuckSeconds)
             {
-                if (!lastWaypoint && waypointSkips < MaxWaypointSkips)
+                // NavMesh leg: a new path from here (around what blocks), never a skipped corner (through a wall).
+                if (onNav && navReplans < MaxNavReplans)
+                {
+                    navReplans++;
+                    NavTripStats.CountReplan();
+                    if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
+                        Debug.Log($"[NAV] {name} : bloqué sur le NavMesh à {transform.position}, nouveau chemin ({navReplans}/{MaxNavReplans}).");
+                    Replan(planIndex[routeIndex]);
+                    return;
+                }
+                if (!lastWaypoint && !onNav && waypointSkips < MaxWaypointSkips)
                 {
                     waypointSkips++;
                     NextWaypoint();
@@ -294,17 +363,42 @@ public class NPCMovement : MonoBehaviour
                 ? feelers.FindClearDirection(transform.position + Vector3.up * FeelerHeight, FeelerRadius, desired,
                                              FeelerDistance, FeelerAngleStep, FeelerSteps)
                 : desired;
-            if (clear != Vector3.zero) clear = AvoidWater(clear);
-            if (clear == Vector3.zero)
+            if (clear == Vector3.zero && feelers != null && feelers.BlockedByStillCharacter)
             {
-                GiveUpDestination();
-                return;
+                // Un joueur ou un PNJ arrêté sur un passage étroit (gué, rampe, pont) : attendre qu'il s'écarte plutôt que
+                // de renoncer ou de sauter des points. Passé le délai, on passe comme avant (le joueur n'est pas un mur).
+                if (characterWaitStart < 0f) characterWaitStart = Time.time;
+                if (Time.time - characterWaitStart < CharacterWaitSeconds)
+                {
+                    SetHorizontalVelocity(Vector3.zero);
+                    lastProgressTime = Time.time;   // pas de « bloqué » pour le chien de garde
+                    return;
+                }
+                clear = onNav ? desired : AvoidWater(desired);
+            }
+            else if (clear != Vector3.zero) characterWaitStart = -1f;
+            if (onNav)
+            {
+                // The NavMesh already keeps clear of walls, water and edges: the feelers only steer around
+                // what moves (an NPC), and never off the mesh. Nothing clear: push on, the watchdog decides.
+                if (clear == Vector3.zero || (clear != desired && !NPCNavPilot.IsStepOnMesh(transform.position, clear)))
+                    clear = desired;
+            }
+            else
+            {
+                if (clear != Vector3.zero) clear = AvoidWater(clear);
+                if (clear == Vector3.zero)
+                {
+                    GiveUpDestination();
+                    return;
+                }
             }
             Step(clear, targetSpeed);
             return;
         }
 
         isMoving = false;
+        EndTrip(NavTripOutcome.Arrived);
         SetHorizontalVelocity(Vector3.zero);
         waitTimer = Random.Range(waitTimeMin, waitTimeMax);
 
@@ -349,6 +443,7 @@ public class NPCMovement : MonoBehaviour
 
     void GiveUpDestination()
     {
+        EndTrip(NavTripOutcome.Blocked);
         isMoving = false;
         LastDestinationBlocked = true;
         SetHorizontalVelocity(Vector3.zero);
@@ -414,6 +509,7 @@ public class NPCMovement : MonoBehaviour
     {
         direction.y = 0f;
         if (direction.sqrMagnitude < 0.0001f) return;
+        EndTrip(NavTripOutcome.Interrupted);
         isFleeing = true;
         fleeDirection = direction.normalized;
         fleeSpeed = speed;
@@ -432,6 +528,7 @@ public class NPCMovement : MonoBehaviour
     public void StopMovement()
     {
         isStopped = true;
+        EndTrip(NavTripOutcome.Interrupted);
         if (rb != null) SetHorizontalVelocity(Vector3.zero);
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))

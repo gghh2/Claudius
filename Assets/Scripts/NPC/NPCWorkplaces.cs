@@ -2,7 +2,10 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Hands-on task of the day near home (<see cref="NPCRoutine"/>, NPCRoutine.Chores.cs).</summary>
-public enum ChoreKind { None, Field, Hides, Woodpile, Woodcut, Gather, Fish }
+// Sweep, Rake, Hay, Scythe (corvees2): broom at the house threshold, rake at the beds, pitchfork at the hay
+// bales and the pens, scythe in the tall grass at the forest edge. Appended: the values are not saved.
+// Smith, Wheelwright (outils_pnj): the artisans' work at the forge's stations (WorkStations), hammer in hand.
+public enum ChoreKind { None, Field, Hides, Woodpile, Woodcut, Gather, Fish, Sweep, Rake, Hay, Scythe, Smith, Wheelwright }
 
 /// <summary>
 /// Where NPCs work and shop: maps the free-text role given by the AI
@@ -67,6 +70,9 @@ public static class NPCWorkplaces
         new KeyValuePair<string, ChoreKind>("fendeu", ChoreKind.Woodpile),
         new KeyValuePair<string, ChoreKind>("cueilleu", ChoreKind.Gather), new KeyValuePair<string, ChoreKind>("glaneu", ChoreKind.Gather),
         new KeyValuePair<string, ChoreKind>("ramasseu", ChoreKind.Gather),
+        new KeyValuePair<string, ChoreKind>("faucheu", ChoreKind.Scythe), new KeyValuePair<string, ChoreKind>("faneu", ChoreKind.Hay),
+        new KeyValuePair<string, ChoreKind>("palefreni", ChoreKind.Hay), new KeyValuePair<string, ChoreKind>("bouvi", ChoreKind.Hay),
+        new KeyValuePair<string, ChoreKind>("vacher", ChoreKind.Hay), new KeyValuePair<string, ChoreKind>("balayeu", ChoreKind.Sweep),
     };
 
     // Herb trades (Lot 4c): their day is gathering, mostly herbs (ChoreYield.HerbGather). Checked

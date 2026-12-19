@@ -29,6 +29,17 @@ public class NPCBackGear : MonoBehaviour
         dirty = true;
     }
 
+    /// <summary>A bit per <see cref="BackItem"/> wanted on the back: replicated to the network clients (lot mp_pnj_outils).</summary>
+    public uint Mask
+    {
+        get
+        {
+            uint mask = 0;
+            for (int i = 0; i < wanted.Length && i < 32; i++) if (wanted[i]) mask |= 1u << i;
+            return mask;
+        }
+    }
+
     /// <summary>Takes everything off (load, the NPC goes indoors).</summary>
     public void ClearAll()
     {

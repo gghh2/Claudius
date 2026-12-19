@@ -74,6 +74,7 @@ public static class MerchantTrade
         var log = new List<string>();
         foreach (HamletResource r in HamletStores.Resources)
         {
+            if (r == HamletResource.Fodder) continue;   // the pen's hay stays home: no fodder trade
             int i = (int)r;
             // Sell what the village lacks.
             if (store.Level01(r) < ShortLevel && load[i] > 0)
@@ -101,6 +102,7 @@ public static class MerchantTrade
         string hamlet = HamletLabel.Of(store.ZoneId);
         foreach (HamletResource r in HamletStores.Resources)
         {
+            if (r == HamletResource.Fodder) continue;   // not news on the road (no fodder trade)
             string subject = r.ToString();
             float level = store.Level01(r);
             if (level < NPCFactSeeder.ShortageLevel)

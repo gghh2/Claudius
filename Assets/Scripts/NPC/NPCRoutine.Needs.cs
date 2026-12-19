@@ -49,8 +49,10 @@ public partial class NPCRoutine
         get
         {
             if (Current == State.Sheltered) return SleepQuality.Shelter;
+            if (RestingOutsideInMorning) return SleepQuality.Campfire;   // the night watcher's morning rest, homeless (NightWatch.cs)
             if (Current == State.Rest && !inVigil && nightFlag)
-                return nightSpot == NightSpot.Gathering ? SleepQuality.Campfire : SleepQuality.Outdoors;
+                return nightSpot == NightSpot.Tent ? SleepQuality.Camp   // a berth of the passers' tent
+                     : nightSpot == NightSpot.Gathering ? SleepQuality.Campfire : SleepQuality.Outdoors;
             return napping ? SleepQuality.Camp : SleepQuality.None;   // a nap at home, sitting by the door
         }
     }
@@ -165,6 +167,7 @@ public partial class NPCRoutine
             return true;
         }
         Enter(State.Linger);
+        FaceFireBeforeSitting();
         SetPose(BodyPose.SitGround);
         napping = true;
         stateEndTime = needsBusyUntil = Time.time + Random.Range(NapSeconds.x, NapSeconds.y);
@@ -185,8 +188,18 @@ public partial class NPCRoutine
         bool ate = Needs.TakeMeal(kind, where);
         Enter(State.Linger);
         if (!ate) return;
+        FaceFireBeforeSitting();
         SetPose(BodyPose.SitGround);
         stateEndTime = needsBusyUntil = Time.time + Random.Range(MealSeconds.x, MealSeconds.y);
+    }
+
+    /// <summary>About to sit on the ground near its hamlet's fire: turns to it (seated, the body keeps that way).</summary>
+    void FaceFireBeforeSitting()
+    {
+        NPCHamlet hamlet = HomeHamlet;
+        if (hamlet == null) return;
+        Vector3 fire = hamlet.Campfire != null ? hamlet.Campfire.transform.position : hamlet.GatheringPoint;
+        if (WorldRouteGraph.FlatDistance(transform.position, fire) <= GatheringRingMax + 4f) SnapFacing(fire);
     }
 
     void DrinkHere(WaterSource source, string where)

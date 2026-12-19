@@ -29,7 +29,13 @@ public class HamletStoresDisplay : MonoBehaviour
         public readonly string part;     // node of that prefab holding its mesh (what SetPartScale hides)
         public readonly Fill from;       // lowest level at which it shows
         public readonly Vector3 half;    // footprint half-size (m), for the dressing tool
-        public FoodExtra(string prefab, string part, Fill from, Vector3 half) { this.prefab = prefab; this.part = part; this.from = from; this.half = half; }
+        public readonly float height, width;   // pack model fitted at dress time (0: placed as modelled, footprint = half)
+        public readonly bool stretch;    // height and width fitted separately (squat pack barrels)
+        public FoodExtra(string prefab, string part, Fill from, Vector3 half) { this.prefab = prefab; this.part = part; this.from = from; this.half = half; height = width = 0f; stretch = false; }
+        /// <summary>A pack model fitted to <paramref name="height"/> (no wider than <paramref name="width"/>) by the dressing tool; it has
+        /// no part node of its own: the whole instance shows or hides.</summary>
+        public FoodExtra(string prefab, Fill from, float height, float width, bool stretch = false)
+        { this.prefab = prefab; part = null; this.from = from; half = Vector3.zero; this.height = height; this.width = width; this.stretch = stretch; }
     }
 
     /// <summary>
@@ -43,6 +49,14 @@ public class HamletStoresDisplay : MonoBehaviour
         new FoodExtra("Prefab_SmallCrate01_color01", "Mod_SmallCrate01", Fill.Medium, new Vector3(0.39f, 0.34f, 0.39f)),
         new FoodExtra("Prefab_BigBarrel_color01", "Mod_BigBarrel", Fill.Full, new Vector3(0.45f, 0.51f, 0.45f)),
         new FoodExtra("Prefab_SmallCrate02_color01", "Mod_SmallCrate02", Fill.Full, new Vector3(0.37f, 0.32f, 0.37f)),
+        // props_swap: Ata Khani crates and barrel, clay jars (grain, oil, water), wicker baskets (height, width in m)
+        new FoodExtra("Box_A_01", Fill.Medium, 0.6f, 0.65f),
+        new FoodExtra("Basket_01_light", Fill.Medium, 0.45f, 0.42f),
+        new FoodExtra("pot1", Fill.Medium, 0.5f, 0.45f),
+        new FoodExtra("Box_B_01", Fill.Full, 0.34f, 0.8f),
+        new FoodExtra("Barrel_B_02", Fill.Full, 0.8f, 0.56f, true),
+        new FoodExtra("pot5", Fill.Full, 0.55f, 0.45f),
+        new FoodExtra("Basket_03_dark", Fill.Full, 0.36f, 0.5f),
     };
     static readonly float[] WoodpileScale = { 0f, 0.65f, 1f };   // by Fill
 
@@ -156,8 +170,12 @@ public class HamletStoresDisplay : MonoBehaviour
             bool shown = fill == Fill.Full || (fill == Fill.Medium && i % 2 == 0);
             Show(props.baskets[i], shown ? 1f : 0f);
         }
-        // Extras have no collider of their own (non-solid data): only their mesh node is scaled.
+        // Extras have no collider of their own (non-solid data): only their mesh node is scaled, or the whole
+        // instance hidden (pack models fitted at dress time: their mesh is on the prefab root).
         foreach (Prop p in props.extras)
-            p.renderer.SetPartScale(p.instance, p.part, fill >= p.from ? Vector3.one : Vector3.zero);
+        {
+            if (string.IsNullOrEmpty(p.part)) p.renderer.SetInstanceHidden(p.instance, fill < p.from);
+            else p.renderer.SetPartScale(p.instance, p.part, fill >= p.from ? Vector3.one : Vector3.zero);
+        }
     }
 }

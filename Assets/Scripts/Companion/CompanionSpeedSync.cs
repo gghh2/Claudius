@@ -29,7 +29,7 @@ public class CompanionSpeedSync : MonoBehaviour
         companion = GetComponent<CompanionController>();
         
         // Trouve le joueur
-        playerController = FindFirstObjectByType<PlayerControllerCC>();
+        playerController = PlayerRegistry.Local;
         
         if (playerController != null && autoSyncSpeed)
         {
@@ -46,7 +46,7 @@ public class CompanionSpeedSync : MonoBehaviour
         // compagnon plus lent que prévu. On retente tant qu'il n'est pas trouvé.
         if (playerController == null)
         {
-            playerController = FindFirstObjectByType<PlayerControllerCC>();
+            playerController = PlayerRegistry.Local;
             if (playerController != null && autoSyncSpeed) SyncWithPlayer();
             return;
         }
@@ -81,7 +81,7 @@ public class CompanionSpeedSync : MonoBehaviour
     {
         if (playerController == null)
         {
-            playerController = FindFirstObjectByType<PlayerControllerCC>();
+            playerController = PlayerRegistry.Local;
         }
         
         if (playerController != null && companion != null)

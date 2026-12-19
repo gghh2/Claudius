@@ -80,6 +80,8 @@ public static class HamletHunts
             if (!p.Members.Contains(hunter)) p.Members.Add(hunter);
             return p;
         }
+        // Storm or downpour (SPEC_meteo §4.4): nobody sets off; the day is not used up, they may go once it eases.
+        if (WeatherSystem.HuntsHeldBack) return null;
         int day = DayOf(now);
         if (consideredDay.TryGetValue(zone, out int d) && d == day) return null;
         consideredDay[zone] = day;

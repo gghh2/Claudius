@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>Why a hamlet's opinion of the traveller changed (SPEC_reputation).</summary>
-public enum ReputationReason { Quest, SoldShortage, Gift, Gossip, RaidDefence, WoundedHealed, Vigil, Theft, Decay, Console }
+public enum ReputationReason { Quest, SoldShortage, Gift, Gossip, RaidDefence, WoundedHealed, Vigil, Theft, Decay, Console, Livestock }
 
 /// <summary>Standing of the traveller in a hamlet, from the score (see <see cref="HamletReputation.TierOf(float)"/>).</summary>
 public enum ReputationTier { Wary, Cold, Neutral, Liked, OneOfUs }
@@ -184,6 +184,8 @@ public static class HamletReputation
     public static float Add(string hamletId, float amount, ReputationReason reason, string sourceFact = null, string witness = null)
     {
         if (string.IsNullOrEmpty(hamletId) || Mathf.Approximately(amount, 0f)) return 0f;
+        // Network client: the host's reputation is the truth (ReputationRequests); the expected change is returned.
+        if (ReputationRequests.Forward(ReputationRequests.Op.Add, hamletId, amount, reason, 0f, sourceFact, witness)) return amount;
         CatchUp();
         if (IsMarket(hamletId))
         {
@@ -208,6 +210,13 @@ public static class HamletReputation
     public static float AddCapped(string hamletId, float amount, ReputationReason reason, float dailyCap, string sourceFact, string witness)
     {
         if (string.IsNullOrEmpty(hamletId) || amount <= 0f) return 0f;
+        if (ReputationRequests.Forward(ReputationRequests.Op.AddCapped, hamletId, amount, reason, dailyCap, sourceFact, witness))
+        {
+            // Expected change, from the host's copy of today's gains (read only here).
+            float done = gains.TryGetValue(hamletId, out DailyGain mirror) && mirror.day == Today
+                ? (reason == ReputationReason.Gift ? mirror.gift : mirror.sold) : 0f;
+            return Mathf.Min(amount, Mathf.Max(0f, dailyCap - done));
+        }
         CatchUp();
         if (!gains.TryGetValue(hamletId, out DailyGain g) || g.day != Today) gains[hamletId] = g = new DailyGain { day = Today };
         float before = reason == ReputationReason.Gift ? g.gift : g.sold;
@@ -225,6 +234,7 @@ public static class HamletReputation
     public static void AddBias(string npcName, float amount)
     {
         if (string.IsNullOrEmpty(npcName) || Mathf.Approximately(amount, 0f)) return;
+        if (ReputationRequests.Forward(ReputationRequests.Op.Bias, npcName, amount, ReputationReason.Console, 0f, null, null)) return;
         CatchUp();
         bias.TryGetValue(npcName, out float b);
         bias[npcName] = Mathf.Clamp(b + amount, -BiasLimit, BiasLimit);
@@ -407,6 +417,7 @@ public static class HamletReputation
             case ReputationReason.Vigil: return "veillée";
             case ReputationReason.Theft: return "vol";
             case ReputationReason.Decay: return "oubli";
+            case ReputationReason.Livestock: return "bête du hameau";
             default: return "console";
         }
     }

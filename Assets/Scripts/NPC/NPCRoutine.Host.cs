@@ -8,6 +8,9 @@ using UnityEngine;
 /// « Asseyez-vous » alone sits it down where it stands. The hosting ends when the traveller walks off,
 /// after a while, at nightfall, in a time skip or if it has to flee; the routine then goes on.
 /// Driven from <see cref="Update"/> through <see cref="UpdateHosting"/> (before every other decision).
+/// Led there by « suivez-moi » (F7 BUG-20261218-115303): when the traveller who followed joins it, the dialogue reopens
+/// by itself (once per walk, <see cref="TryReopenTalk"/>) on a resume welcome (<see cref="NPCTalkResume"/>); if he does
+/// not come, the note waits for his next talk.
 /// Seats: every <see cref="FireSeat"/> (vigil markers and the generic chairs, benches, logs of <see cref="SeatIndex"/>),
 /// reserved with <see cref="FireSeat.Claim"/> like the day seats (NPCRoutine.Seats.cs) and the player's: never two
 /// sitters on one seat. Hosting ends any day-seat visit first.
@@ -30,6 +33,9 @@ public partial class NPCRoutine
     const float HostWalkSeconds = 90f;          // real time for the walk
     const float HostSeatedSeconds = 150f;       // real time seated with the traveller
     const float HostGroundRing = 2.2f;          // sits this far from a hamlet fire when no seat is free
+    const float HostReopenSeconds = 120f;       // the dialogue reopens by itself only this long after it sat (real time)
+    const float HostReopenDwell = 0.6f;         // ...once the traveller has stayed this long within HostGiveDistance
+    const float HostReopenDangerMeters = 20f;   // ...and no predator hunts him nor prowls this close
 
     HostPhase hostPhase;
     FireSeat hostSeat;
@@ -43,9 +49,26 @@ public partial class NPCRoutine
     int hostRetries;
     bool hostHasVia;            // the seat is behind a wall: the walk passes through this doorway first
     Vector3 hostVia;
+    bool hostFromWalk;          // led there by « suivez-moi »: the talk picks up once seated (F7 BUG-20261218-115303)
+    bool hostTalkInvited;       // the traveller was told « je vous écoute » (or handed the gift, or talks already)
+    Transform hostGuest;        // who was invited (the one who talked): followed, waited for, talked to again
+    bool hostGuestGiven;        // a guest was named: when it is gone (a network client left), the hosting ends
+    bool hostReopenPending;     // led here to talk: the dialogue may still reopen by itself (once per walk)
+    float hostSeatedAt;         // real time it sat
+    float hostCloseSince = -1f; // real time the guest came within HostGiveDistance
+    bool hostResumeAsked;       // NPCTalkResume asked at the arrival, not used by a talk yet
+
+    /// <summary>The traveller it hosts: the one who was invited, else the local player (old callers).</summary>
+    Transform HostGuest => hostGuest != null ? hostGuest : player;
+
+    /// <summary>Said once the traveller joins it at the seat it led him to.</summary>
+    const string HostTalkLine = "Voilà, on sera mieux ici. Asseyez-vous, je vous explique.";
 
     /// <summary>True while it is walking the traveller to a seat or sitting with him.</summary>
     public bool IsHosting => hostPhase != HostPhase.None;
+
+    /// <summary>Seated with the traveller where it led him: « suivez-moi » again must not start a new walk.</summary>
+    public bool IsSeatedWithGuest => hostPhase == HostPhase.Seated;
 
     /// <summary>Can it take the traveller somewhere now (day, free, not on the road nor at the vigil)?</summary>
     public bool CanHostNow =>
@@ -129,11 +152,13 @@ public partial class NPCRoutine
     /// <summary>
     /// « Suivez-moi » : after the dialogue is closed, walks to a seat near by and sits; hands
     /// <paramref name="giftId"/> (an <see cref="NPCGifts"/> offer, or null) over once the traveller is close.
-    /// False (nothing started) when there is no seat nor fire within reach or it cannot leave now.
+    /// <paramref name="guest"/>: the traveller who talked (followed, waited for, talked to again); null = the local player.
+    /// False (nothing started) when there is no seat nor fire within reach or it cannot leave now, or when it already
+    /// sits with him.
     /// </summary>
-    public bool StartHostWalk(string giftId)
+    public bool StartHostWalk(string giftId, Transform guest = null)
     {
-        if (!CanHostNow) return false;
+        if (!CanHostNow || IsSeatedWithGuest) return false;
         EndHosting();
         FireSeat seat = NearestFreeSeat(transform.position, HostSeatRadius);
         hostHasVia = false;
@@ -157,7 +182,12 @@ public partial class NPCRoutine
             hostSpot = NPCTravel.DryPointNear(hostFireFocus + away * HostGroundRing, 0.5f);
         }
         StopOwnActivity();
+        hostGuest = guest;
+        hostGuestGiven = guest != null;
         hostGiftId = giftId;
+        hostFromWalk = true;
+        hostTalkInvited = false;
+        hostReopenPending = false;
         hostPhase = HostPhase.WaitDialogue;
         hostDeadline = Time.realtimeSinceStartup + HostPendingSeconds;
         hostRetries = 0;
@@ -167,12 +197,20 @@ public partial class NPCRoutine
         return true;
     }
 
-    /// <summary>« Asseyez-vous » : sits down at once, on a seat within a few metres or on the ground, facing the traveller.</summary>
-    public bool StartHostSitHere()
+    /// <summary>
+    /// « Asseyez-vous » : sits down at once, on a seat within a few metres or on the ground, facing the traveller.
+    /// <paramref name="guest"/>: the traveller who talked (a network client's avatar on the host); null = the local player.
+    /// </summary>
+    public bool StartHostSitHere(Transform guest = null)
     {
+        if (IsSeatedWithGuest) return true;   // already sitting with him: nothing to do (no stand-up and sit again)
         if (!CanHostNow) return false;
         EndHosting();
         StopOwnActivity();
+        hostGuest = guest;
+        hostGuestGiven = guest != null;
+        hostFromWalk = false;
+        hostTalkInvited = true;   // sat down in the middle of the talk: nothing to announce
         FireSeat seat = NearestFreeSeat(transform.position, HostNearSeatRadius);
         if (seat != null && seat.Claim(gameObject)) hostSeat = seat;
         hostHasFire = false;
@@ -195,13 +233,15 @@ public partial class NPCRoutine
     bool UpdateHosting()
     {
         if (hostPhase == HostPhase.None) return false;
+        if (hostGuestGiven && hostGuest == null) { EndHosting(); return false; }   // its guest left the session (lot mp_requetes_3)
         if (movement.IsFleeing || IsNight() || (GameClock.Instance != null && GameClock.Instance.IsSkipping)
             || (Time.realtimeSinceStartup > hostDeadline && !movement.IsInDialogue))   // never stands up mid-talk
         {
             EndHosting();
             return false;
         }
-        float playerDistance = player != null ? WorldRouteGraph.FlatDistance(transform.position, player.position) : 0f;
+        Transform guest = HostGuest;
+        float playerDistance = guest != null ? WorldRouteGraph.FlatDistance(transform.position, guest.position) : 0f;
 
         switch (hostPhase)
         {
@@ -228,7 +268,7 @@ public partial class NPCRoutine
                 }
                 if (hostWaiting)
                 {
-                    if (player != null) FaceTowards(player.position);
+                    if (guest != null) FaceTowards(guest.position);
                     if (playerDistance <= HostResumeDistance) { hostWaiting = false; HostWalk(); }
                     return true;
                 }
@@ -246,8 +286,21 @@ public partial class NPCRoutine
                 return true;
 
             case HostPhase.Seated:
-                if (movement.IsInDialogue) return true;   // stays seated through the talk (SeatedForTalk)
-                if (hostGiftId != null && playerDistance <= HostGiveDistance) GiveHostGift();
+                if (movement.IsInDialogue) { hostTalkInvited = true; hostReopenPending = false; hostResumeAsked = false; return true; }   // stays seated through the talk (SeatedForTalk)
+                if (playerDistance <= HostGiveDistance)
+                {
+                    if (hostCloseSince < 0f) hostCloseSince = Time.realtimeSinceStartup;
+                    if (hostGiftId != null) { GiveHostGift(); hostTalkInvited = true; }
+                    // Led here to talk (F7 BUG-20261218-115303): the dialogue reopens by itself on the resume welcome;
+                    // when it cannot right now (a panel open, a beast about...), the bubble says it, the reopen waits.
+                    if (TryReopenTalk(guest, out bool reopenWaits)) hostTalkInvited = true;
+                    else if (!hostTalkInvited && !reopenWaits)
+                    {
+                        hostTalkInvited = true;
+                        SpeechBubbles.Show(transform, HostTalkLine, 4f);
+                    }
+                }
+                else hostCloseSince = -1f;
                 if (playerDistance > HostLeaveDistance)
                 {
                     if (hostFarSince < 0f) hostFarSince = Time.realtimeSinceStartup;
@@ -295,7 +348,8 @@ public partial class NPCRoutine
         else
         {
             Vector3 here = transform.position;
-            Vector3 look = hostHasFire ? hostFireFocus : player != null ? player.position : here + transform.forward;
+            Transform guest = HostGuest;
+            Vector3 look = hostHasFire ? hostFireFocus : guest != null ? guest.position : here + transform.forward;
             Vector3 to = look - here;
             to.y = 0f;
             Quaternion facing = to.sqrMagnitude > 0.01f ? Quaternion.LookRotation(to) : transform.rotation;
@@ -310,10 +364,88 @@ public partial class NPCRoutine
             daySeatExitUntil = Time.time + DaySeatExitSeconds;
         }
         Current = State.Linger;   // SeatedForTalk: a dialogue does not stand it up
-        SetAttention(player, false);
+        SetAttention(HostGuest, false);
+        hostReopenPending = hostFromWalk;
+        hostSeatedAt = Time.realtimeSinceStartup;
+        hostCloseSince = -1f;
+        if (hostFromWalk) NoteHostArrival();
         hostPhase = HostPhase.Seated;
         hostDeadline = Time.realtimeSinceStartup + HostSeatedSeconds;
         hostFarSince = -1f;
+    }
+
+    /// <summary>
+    /// Seated where « suivez-moi » led (F7 BUG-20261218-115303): its next talk with the traveller (a new conversation,
+    /// the dialogue was closed for the walk) resumes the one it had, instead of greeting or saying it all again.
+    /// </summary>
+    void NoteHostArrival()
+    {
+        hostFromWalk = false;
+        if (AIDialogueManager.Instance == null || string.IsNullOrEmpty(NpcName)) return;
+        AIDialogueManager.Instance.InjectContextForNPC(NpcName,
+            "Vous êtes maintenant assis avec le voyageur, là où vous l'aviez invité à vous suivre pour parler. Reprenez la " +
+            "conversation là où vous l'aviez laissée : dites-lui tout de suite ce que vous vouliez lui dire (ou demander), " +
+            "sans le saluer de nouveau, sans le faire attendre et sans lui proposer d'aller ailleurs.");
+        NPCTalkResume.Request(NpcName);
+        hostResumeAsked = true;
+    }
+
+    /// <summary>
+    /// Led here by « suivez-moi » and the traveller who followed has joined it: reopens the dialogue with him, once per
+    /// walk, through the same path as his E (<see cref="NPC.TryOpenDialogueWith"/>). Only within
+    /// <see cref="HostReopenSeconds"/> of sitting, after <see cref="HostReopenDwell"/> close by, with no panel open, and
+    /// neither in danger (a predator on him or near, the alarm) nor in the water nor dying. True when it opened;
+    /// <paramref name="waits"/>: not yet, only because he has just come close (no bubble meanwhile).
+    /// </summary>
+    bool TryReopenTalk(Transform guest, out bool waits)
+    {
+        waits = false;
+        if (!hostReopenPending || guest == null) return false;
+        float now = Time.realtimeSinceStartup;
+        if (now - hostSeatedAt > HostReopenSeconds) { hostReopenPending = false; return false; }   // too late: the note waits
+        if (hostCloseSince < 0f || now - hostCloseSince < HostReopenDwell) { waits = true; return false; }
+        if (IsAlarmed || movement.IsFleeing) return false;
+        // A network client's avatar (host): his own machine reopens the dialogue, the talk resumes here (lot mp_requetes_3).
+        if (NetNpcHosting.IsRemoteGuest(guest, out ulong client))
+        {
+            if (DangerNear(guest)) return false;
+            hostReopenPending = false;
+            return NetNpcHosting.AskReopen(client, NpcName);
+        }
+        if (PlayerRespawn.IsProtectedFor(guest) || PlayerDeathFlow.IsRunning) return false;
+        PlayerSwimming swimming = guest.GetComponent<PlayerSwimming>();
+        if (swimming != null && swimming.IsInWater) return false;
+        if (DangerNear(guest)) return false;
+        UnifiedUIManager ui = UnifiedUIManager.Current;
+        if (ui != null && ui.IsShowingPanel) return false;
+        if (DialogueUI.Instance == null || DialogueUI.Instance.IsDialogueOpen()) return false;
+        NPC self = npc != null ? npc : GetComponent<NPC>();
+        hostReopenPending = false;   // one try per walk, even a failed one (no AI configured: no error panel every frame)
+        if (self == null || !self.TryOpenDialogueWith(guest)) return false;
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
+            Debug.Log($"[NPC] {NpcName} : le voyageur l'a rejoint, la conversation reprend.");
+        return true;
+    }
+
+    /// <summary>A live predator pursuing <paramref name="guest"/>, or hunting / prowling within <see cref="HostReopenDangerMeters"/>.</summary>
+    static bool DangerNear(Transform guest)
+    {
+        HuntTarget target = guest.GetComponent<HuntTarget>();
+        IReadOnlyList<CreatureBrain> brains = CreatureBrain.Active;
+        float maxSq = HostReopenDangerMeters * HostReopenDangerMeters;
+        for (int i = 0; i < brains.Count; i++)
+        {
+            CreatureBrain b = brains[i];
+            if (b == null || !b.isActiveAndEnabled) continue;
+            CreatureLife life = b.Life;
+            if (life != null && life.IsDead) continue;
+            if (target != null && b.IsPursuing(target)) return true;
+            if (!b.IsThreat) continue;
+            Vector3 d = b.transform.position - guest.position;
+            d.y = 0f;
+            if (d.sqrMagnitude <= maxSq) return true;
+        }
+        return false;
     }
 
     void GiveHostGift()
@@ -321,10 +453,12 @@ public partial class NPCRoutine
         string giftId = hostGiftId;
         hostGiftId = null;
         NPC self = npc != null ? npc : GetComponent<NPC>();
-        NPCGifts.Outcome outcome = NPCGifts.TryGive(self, giftId, out string note, out string toast);
+        PlayerIdentity guest = PlayerIdentity.Of(HostGuest);   // the traveller it hosts gets the gift (ADR 0003)
+        NPCGifts.Outcome outcome = NPCGifts.TryGive(guest, self, giftId, out string note, out string toast);
+        // Injected (pending note), not AddSystemNote: the resumed talk is a new conversation, it must know (suivez_moi_reprise).
         if (AIDialogueManager.Instance != null && !string.IsNullOrEmpty(note) && self != null)
-            AIDialogueManager.Instance.AddSystemNote(self.npcName, note);
-        if (!string.IsNullOrEmpty(toast) && NotificationManager.Instance != null) NotificationManager.Instance.ShowSuccess(toast);
+            AIDialogueManager.Instance.InjectContextForNPC(self.npcName, note);
+        if (!string.IsNullOrEmpty(toast)) RequestFeedback.Success(guest, toast);
         SpeechBubbles.Show(transform, outcome == NPCGifts.Outcome.Given ? "Tenez, c'est pour vous." : "Ah… je n'en ai plus, finalement.", 4f);
     }
 
@@ -334,6 +468,14 @@ public partial class NPCRoutine
         if (hostPhase == HostPhase.None && hostSeat == null) return;
         bool wasSeated = hostPhase == HostPhase.Seated;
         hostPhase = HostPhase.None;
+        hostFromWalk = false;
+        // Hosting over without the talk: no « vous êtes assis ensemble » welcome any more (the pending note stays).
+        if (hostResumeAsked) NPCTalkResume.Cancel(NpcName);
+        hostResumeAsked = false;
+        hostReopenPending = false;
+        hostGuest = null;
+        hostGuestGiven = false;
+        hostCloseSince = -1f;
         hostGiftId = null;
         hostWaiting = false;
         FireSeat seat = hostSeat;

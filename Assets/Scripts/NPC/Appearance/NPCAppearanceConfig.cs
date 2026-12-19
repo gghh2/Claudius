@@ -27,6 +27,8 @@ public class NPCAppearanceConfig : ScriptableObject
     public string[] guardRoleKeywords = { "garde", "securite", "soldat", "milic", "mercenaire", "sentinelle", "chasseur", "gardien", "patrouill" };
     [Range(0f, 1f)] public float facialHairChance = 0.4f;
     [Range(0f, 1f)] public float baldChance = 0.1f;
+    [Tooltip("Chance that a woman NPC wears long hair (shoulder length or braid); never bald nor bearded")]
+    [Range(0f, 1f)] public float femaleLongHairChance = 0.5f;
     [Tooltip("Chance that each armour piece picks its own colour instead of the outfit colour")]
     [Range(0f, 1f)] public float mixedColourChance = 0.25f;
     [Tooltip("Global body scale (the player body uses it too)")]

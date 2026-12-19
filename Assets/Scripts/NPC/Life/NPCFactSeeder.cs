@@ -83,6 +83,7 @@ public static class NPCFactSeeder
             case HamletResource.Food: return "les vivres manquent";
             case HamletResource.Firewood: return "le bois manque";
             case HamletResource.Hides: return "les peaux manquent";
+            case HamletResource.Fodder: return "le fourrage manque";
             default: return "les herbes manquent";
         }
     }
@@ -94,6 +95,7 @@ public static class NPCFactSeeder
             case HamletResource.Food: return "des vivres";
             case HamletResource.Firewood: return "du bois";
             case HamletResource.Hides: return "des peaux";
+            case HamletResource.Fodder: return "du foin";
             default: return "des herbes";
         }
     }

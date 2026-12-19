@@ -2,8 +2,12 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>Resources a hamlet keeps in store (SPEC_survie §1.5, Lot 1 of the NPC plan).</summary>
-public enum HamletResource { Food, Firewood, Hides, Herbs }
+/// <summary>
+/// Resources a hamlet keeps in store (SPEC_survie §1.5, Lot 1 of the NPC plan). Fodder (hay, user decision of
+/// 2026-12-16) only in a hamlet with a pen (<see cref="DomesticPen"/>): elsewhere its capacity is 0. New values go
+/// at the end (the saves store the names, the arrays are indexed by value).
+/// </summary>
+public enum HamletResource { Food, Firewood, Hides, Herbs, Fodder }
 
 /// <summary>
 /// The stores of one hamlet (<see cref="NPCHamlet"/>), keyed by its zone id: the single source of
@@ -13,7 +17,8 @@ public enum HamletResource { Food, Firewood, Hides, Herbs }
 /// Every change goes through <see cref="Add"/> / <see cref="TryTake"/> with a source reason, and is
 /// published on <see cref="Changed"/>: the seam for the NPC day log and the fact exchange (Lot 3).
 /// Producers: the chores (<see cref="ChoreYield"/>). Consumers: the hamlet fire
-/// (<see cref="HamletStoresKeeper"/>), the NPC meals (Lot 2).
+/// (<see cref="HamletStoresKeeper"/>), the NPC meals (Lot 2), the beasts of the pen (fodder, DomesticPen.Feed.cs).
+/// A resource of capacity 0 (fodder without a pen) is never short (<see cref="Level01"/> = 1) and never listed.
 /// </summary>
 public class HamletStores
 {
@@ -23,6 +28,8 @@ public class HamletStores
     const int FoodPerHome = 6, MinHomes = 4;
     const int FirewoodCapacity = 30;   // about 5 nights of fire
     const int HidesCapacity = 15, HerbsCapacity = 15;
+    /// <summary>Bales of hay of a hamlet with a pen (a beast eats about one a day, DomesticPen.Feed.cs).</summary>
+    public const int FodderCapacity = 20;
     const float ShortLevel = 0.2f, LowLevel = 0.4f;
 
     static readonly Dictionary<string, HamletStores> registry = new Dictionary<string, HamletStores>();
@@ -46,6 +53,13 @@ public class HamletStores
         capacity[(int)HamletResource.Firewood] = FirewoodCapacity;
         capacity[(int)HamletResource.Hides] = HidesCapacity;
         capacity[(int)HamletResource.Herbs] = HerbsCapacity;
+        capacity[(int)HamletResource.Fodder] = DomesticPen.AnyIn(zoneId) ? FodderCapacity : 0;
+    }
+
+    /// <summary>Raises the capacity of <paramref name="res"/> to <paramref name="value"/> (a pen found after the stores were built).</summary>
+    public void EnsureCapacity(HamletResource res, int value)
+    {
+        if (capacity[(int)res] < value) capacity[(int)res] = value;
     }
 
     // ───────────────────────── Registry ─────────────────────────
@@ -99,7 +113,8 @@ public class HamletStores
 
     public int Amount(HamletResource res) => amount[(int)res];
     public int Capacity(HamletResource res) => capacity[(int)res];
-    public float Level01(HamletResource res) => capacity[(int)res] > 0 ? (float)amount[(int)res] / capacity[(int)res] : 0f;
+    /// <summary>Fill level 0..1; 1 for a resource the hamlet does not keep (capacity 0: nothing lacks).</summary>
+    public float Level01(HamletResource res) => capacity[(int)res] > 0 ? (float)amount[(int)res] / capacity[(int)res] : 1f;
     public bool Has(HamletResource res) => amount[(int)res] > 0;
 
     /// <summary>
@@ -163,6 +178,7 @@ public class HamletStores
         var parts = new List<string>();
         foreach (HamletResource r in Resources)
         {
+            if (capacity[(int)r] <= 0) continue;
             float level = Level01(r);
             if (level < ShortLevel) parts.Add(ShortText(r));
             else if (level < LowLevel) parts.Add(LowText(r));
@@ -177,6 +193,7 @@ public class HamletStores
             case HamletResource.Food: return "les vivres manquent";
             case HamletResource.Firewood: return "le bois manque";
             case HamletResource.Hides: return "les peaux manquent";
+            case HamletResource.Fodder: return "le fourrage manque";
             default: return "les herbes manquent";
         }
     }
@@ -188,6 +205,7 @@ public class HamletStores
             case HamletResource.Food: return "les vivres sont bas";
             case HamletResource.Firewood: return "le bois commence à manquer";
             case HamletResource.Hides: return "il reste peu de peaux";
+            case HamletResource.Fodder: return "il reste peu de foin pour les bêtes";
             default: return "il reste peu d'herbes";
         }
     }
@@ -200,6 +218,7 @@ public class HamletStores
             case HamletResource.Food: return "vivres";
             case HamletResource.Firewood: return "bois";
             case HamletResource.Hides: return "peaux";
+            case HamletResource.Fodder: return "fourrage";
             default: return "herbes";
         }
     }

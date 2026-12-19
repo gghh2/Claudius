@@ -1,415 +1,150 @@
 using UnityEngine;
-using System.Linq;
-using TMPro;
 
+/// <summary>
+/// Quest hand-in, in the dialogue (BUG-20261215-215040 / 215244): no key of its own and no world text.
+/// - Above the NPC: a small « ? » marker (in its name label, constant screen size, see
+///   <see cref="NPCNameDisplay.SetQuestMarker"/>) while the player can hand in a quest here:
+///   objectives done for a quest this NPC gave, every item of a FETCH, or the parcel of a
+///   DELIVERY this NPC is the recipient of.
+/// - Talking to it (E) opens the dialogue with a « Rendre la mission » button
+///   (<see cref="NPC"/> → <see cref="DialogueUI.ShowQuestTurnInButton"/>); FETCH and DELIVERY keep
+///   their own buttons, which take the items / the parcel.
+/// The completion itself (journal, reward, sound, scripted line) is <see cref="CompleteInDialogue"/>.
+/// </summary>
 public class NPCQuestTurnIn : MonoBehaviour
 {
-    [Header("Quest Turn-In Settings")]
-    public float interactionRange = 3f;
-    public KeyCode turnInKey = KeyCode.F;
-    
-    [Header("Visual Feedback")]
-    public GameObject turnInPromptPrefab; // Optionnel : UI custom
-    public Vector3 promptOffset = new Vector3(0, 3f, 0);
-    
-    [Header("Debug")]
-    public bool debugMode = true;
-    
-    private NPC npcScript;
-    private Transform player;
-    private bool playerInRange = false;
-    private bool hasCompletableQuest = false;
-    private JournalQuest currentCompletableQuest = null;
-    
-    // UI Prompt
-    private GameObject promptDisplay;
-    private TextMeshPro promptText;
-    private Camera mainCamera;
-    
+    /// <summary>Seconds between two checks of the marker (inventory and journal are polled, not observed).</summary>
+    const float RefreshInterval = 0.5f;
+
+    NPC npc;
+    NPCNameDisplay label;
+    float nextRefresh;
+    bool shown;
+
     void Start()
     {
-        npcScript = GetComponent<NPC>();
-        mainCamera = Camera.main;
-        
-        // Trouve le joueur
-        PlayerControllerCC playerController = FindFirstObjectByType<PlayerControllerCC>();
-        if (playerController != null)
-        {
-            player = playerController.transform;
-        }
-        
-        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-            Debug.Log($"🔄 NPCQuestTurnIn configuré pour {npcScript.npcName}");
+        npc = GetComponent<NPC>();
+        label = GetComponent<NPCNameDisplay>();
+        nextRefresh = Random.value * RefreshInterval; // spread the NPCs over the interval
     }
-    
+
     void Update()
     {
-        CheckPlayerDistance();
-        
-        // Interaction avec F pour rendre la quête
-        if (playerInRange && hasCompletableQuest && Input.GetKeyDown(turnInKey) && !UIInputUtils.IsTypingInInputField())
-        {
-            TryTurnInQuest();
-        }
+        if (Time.unscaledTime < nextRefresh) return;
+        nextRefresh = Time.unscaledTime + RefreshInterval;
+        bool ready = npc != null && (FindReadyQuest(npc) != null || HasDeliveryReady(npc));
+        if (ready == shown) return;
+        shown = ready;
+        if (label == null) label = GetComponent<NPCNameDisplay>();
+        if (label != null) label.SetQuestMarker(ready);
+        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
+            Debug.Log($"[QUEST] Marqueur de rendu {(ready ? "affiché" : "retiré")} : {npc.npcName}");
     }
-    
-    void CheckPlayerDistance()
+
+    void OnDisable()
     {
-        if (player == null) return;
-        
-        float distance = Vector3.Distance(transform.position, player.position);
-        
-        if (distance <= interactionRange && !playerInRange)
-        {
-            playerInRange = true;
-            CheckForCompletableQuest();
-        }
-        else if (distance > interactionRange && playerInRange)
-        {
-            playerInRange = false;
-            HideTurnInPrompt();
-            hasCompletableQuest = false;
-            currentCompletableQuest = null;
-        }
+        shown = false;
+        if (label != null) label.SetQuestMarker(false);
     }
-    
-    void CheckForCompletableQuest()
+
+    // ───────────────────────── Rules ─────────────────────────
+
+    /// <summary>
+    /// A quest this NPC gave that the player can hand in now, else null. FETCH: every item carried
+    /// (hunted meat counts, see <see cref="FetchItems"/>). DELIVERY is handed to its recipient, never
+    /// to the giver (<see cref="HasDeliveryReady"/>). Other types: every objective done.
+    /// </summary>
+    public static JournalQuest FindReadyQuest(NPC giver)
     {
-        if (QuestJournal.Instance == null || PlayerInventory.Instance == null) 
+        if (giver == null || QuestJournal.Instance == null) return null;
+        foreach (JournalQuest q in QuestJournal.Instance.GetActiveQuests())
         {
-            if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                Debug.LogWarning("⚠️ QuestJournal ou PlayerInventory manquant");
-            return;
-        }
-        
-        // Cherche une quête active avec ce NPC
-        var activeQuests = QuestJournal.Instance.GetActiveQuests();
-        var npcQuest = activeQuests.FirstOrDefault(q => q.giverNPCName == npcScript.npcName);
-        
-        if (npcQuest != null)
-        {
-            if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                Debug.Log($"🔍 Vérification quête: {npcQuest.questTitle} - Type: {npcQuest.questType}");
-            
-            bool canTurnIn = false;
-            
-            // Vérifie selon le type de quête
-            switch (npcQuest.questType)
+            if (q.giverNPCName != giver.npcName) continue;
+            switch (q.questType)
             {
                 case QuestType.FETCH:
-                    // NOUVEAU: Les quêtes FETCH sont gérées par le dialogue avec bouton
-                    // On n'affiche plus le prompt [F] pour ces quêtes
-                    canTurnIn = false;
-                    
-                    if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                    {
-                        string objectName = !string.IsNullOrEmpty(npcQuest.objectName)
-                            ? npcQuest.objectName
-                            : ExtractObjectNameFromDescription(npcQuest.description);
-                        int currentCount = PlayerInventory.Instance.GetItemQuantity(objectName, npcQuest.questId);
-                        Debug.Log($"📦 Quête FETCH détectée - Gérée par dialogue: {currentCount}/{npcQuest.maxProgress} {objectName}");
-                    }
+                    if (!string.IsNullOrEmpty(q.objectName) && FetchItems.Has(q.objectName, q.maxProgress, q.questId)) return q;
                     break;
-
-                case QuestType.EXPLORE:
-                case QuestType.TALK:
-                case QuestType.INTERACT:
-                case QuestType.OBSERVE:
-                case QuestType.GUIDED:
-                    // Ces quêtes sont complétées automatiquement lors de l'action
-                    // Vérifier la progression
-                    canTurnIn = npcQuest.currentProgress >= npcQuest.maxProgress;
-
-                    if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                        Debug.Log($"📍 Progression: {npcQuest.currentProgress}/{npcQuest.maxProgress}");
-                    break;
-
                 case QuestType.DELIVERY:
-                case QuestType.ESCORT:
-                    // Pour l'instant, traiter comme FETCH
-                    string deliveryItem = !string.IsNullOrEmpty(npcQuest.objectName)
-                        ? npcQuest.objectName
-                        : ExtractObjectNameFromDescription(npcQuest.description);
-                    canTurnIn = PlayerInventory.Instance.HasItemsForQuest(
-                        deliveryItem,
-                        1,
-                        npcQuest.questId
-                    );
+                    break;
+                case QuestType.HUNT:   // the beast is dead and the player carries its trophy (HuntQuestRules)
+                    if (q.AreObjectivesComplete && HuntQuestRules.HasProof(q)) return q;
+                    break;
+                default:
+                    if (q.AreObjectivesComplete) return q;
                     break;
             }
-            
-            if (canTurnIn)
-            {
-                hasCompletableQuest = true;
-                currentCompletableQuest = npcQuest;
-                ShowTurnInPrompt(npcQuest);
-                
-                if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                    Debug.Log($"✅ Quête peut être rendue: {npcQuest.questTitle}");
-            }
-            else
-            {
-                hasCompletableQuest = false;
-                currentCompletableQuest = null;
-                HideTurnInPrompt();
-                
-                if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                    Debug.Log($"❌ Quête non complétée: {npcQuest.questTitle}");
-            }
         }
-        else
-        {
-            hasCompletableQuest = false;
-            currentCompletableQuest = null;
-            HideTurnInPrompt();
-        }
+        return null;
     }
-    
-    void ShowTurnInPrompt(JournalQuest quest)
+
+    /// <summary>This NPC is the recipient of a DELIVERY and the player carries the parcel.</summary>
+    public static bool HasDeliveryReady(NPC recipient)
     {
-        // Crée le prompt visuel si pas encore fait
-        if (promptDisplay == null)
+        if (recipient == null || PlayerRegistry.LocalInventory == null || QuestManager.Instance == null) return false;
+        QuestObject qo = recipient.GetComponent<QuestObject>();
+        if (qo == null || !qo.isDeliveryTarget) return false;
+        ActiveQuest quest = QuestManager.Instance.activeQuests.Find(q => q.questId == qo.questId);
+        return quest != null && quest.questData != null
+               && PlayerRegistry.LocalInventory.HasItemsForQuest(quest.questData.objectName, 1, qo.questId);
+    }
+
+    // ───────────────────────── Hand-in ─────────────────────────
+
+    /// <summary>
+    /// Hands in a quest with nothing to take from the inventory (every type but FETCH and DELIVERY):
+    /// journal (reward, giver memory, hamlet stores, guided start next step) and sound; returns the
+    /// giver's line for the dialogue. Null when the quest is no longer ready.
+    /// </summary>
+    public static string CompleteInDialogue(NPC giver, string questId)
+    {
+        if (giver == null || QuestJournal.Instance == null) return null;
+        JournalQuest quest = QuestJournal.Instance.GetQuest(questId);
+        if (quest == null || quest.status != QuestStatus.InProgress || quest.giverNPCName != giver.npcName
+            || quest.questType == QuestType.FETCH || quest.questType == QuestType.DELIVERY || !quest.AreObjectivesComplete)
+            return null;
+        // HUNT: the proof (the beast's trophy) is handed over with the report; none carried, nothing handed in.
+        if (quest.questType == QuestType.HUNT && !HuntQuestRules.TryTakeProof(quest)) return null;
+
+        string line = CompletionMessage(giver, quest);
+        QuestJournal.Instance.CompleteQuest(questId);
+        if (QuestManager.Instance != null)
         {
-            CreateTurnInPrompt();
+            QuestManager.Instance.PlayQuestCompleteSoundPublic();
+            QuestManager.Instance.CleanupCompletedQuest(questId);
         }
-        
-        if (promptText != null)
-        {
-            // NOUVEAU: Formate le titre de la quête
-            string formattedTitle = TextFormatter.FormatName(quest.questTitle);
-            promptText.text = $"[F] Rendre la quête\n\"{formattedTitle}\"";
-            promptText.color = Color.green;
-        }
-        
-        if (promptDisplay != null)
-        {
-            promptDisplay.SetActive(true);
-        }
-        
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-            Debug.Log($"💫 [F] pour rendre: {quest.questTitle}");
+            Debug.Log($"[QUEST] Mission rendue dans le dialogue : {quest.questTitle} ({quest.questType}) à {giver.npcName}");
+        return line;
     }
-    
-    void HideTurnInPrompt()
+
+    static string CompletionMessage(NPC giver, JournalQuest quest)
     {
-        if (promptDisplay != null)
-        {
-            promptDisplay.SetActive(false);
-        }
-    }
-    
-    void CreateTurnInPrompt()
-    {
-        promptDisplay = new GameObject($"{gameObject.name}_TurnInPrompt");
-        promptDisplay.transform.SetParent(transform);
-        promptDisplay.transform.localPosition = promptOffset;
-        
-        promptText = promptDisplay.AddComponent<TextMeshPro>();
-        promptText.text = "[F] Rendre la quête";
-        promptText.fontSize = 4f;
-        promptText.alignment = TextAlignmentOptions.Center;
-        promptText.horizontalAlignment = HorizontalAlignmentOptions.Center;
-        promptText.verticalAlignment = VerticalAlignmentOptions.Middle;
-        promptText.color = Color.green;
-        promptText.fontStyle = FontStyles.Bold;
-        promptText.outlineWidth = 0.3f;
-        promptText.outlineColor = Color.black;
-        
-        promptDisplay.SetActive(false);
-    }
-    
-    void TryTurnInQuest()
-    {
-        if (currentCompletableQuest == null)
-        {
-            Debug.LogWarning("⚠️ Pas de quête à rendre");
-            return;
-        }
-        
-        // NOUVEAU: Vérification supplémentaire - ignore les quêtes FETCH
-        if (currentCompletableQuest.questType == QuestType.FETCH)
-        {
-            if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                Debug.Log("🚫 Les quêtes FETCH sont gérées par le dialogue avec bouton");
-            return;
-        }
-        
-        bool success = false;
-        
-        // Traite selon le type de quête
-        switch (currentCompletableQuest.questType)
-        {
-            case QuestType.FETCH:
-            case QuestType.DELIVERY:
-                string objectName = ExtractObjectNameFromDescription(currentCompletableQuest.description);
-                int quantity = currentCompletableQuest.questType == QuestType.FETCH ? 
-                    currentCompletableQuest.maxProgress : 1;
-                
-                if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                    Debug.Log($"🎯 Tentative de rendu: {objectName} x{quantity}");
-                
-                // Retire les objets de l'inventaire
-                success = PlayerInventory.Instance.RemoveItem(
-                    objectName, 
-                    quantity, 
-                    currentCompletableQuest.questId
-                );
-                break;
-                
-            case QuestType.EXPLORE:
-            case QuestType.TALK:
-            case QuestType.INTERACT:
-            case QuestType.OBSERVE:
-            case QuestType.GUIDED: // a hide is taken by GuidedStartDirector on completion
-                // Ces quêtes n'ont pas d'objets à retirer
-                success = true;
-                
-                if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                    Debug.Log($"🎯 Rendu de quête {currentCompletableQuest.questType}");
-                break;
-                
-            case QuestType.ESCORT:
-                // TODO: Vérifier que l'escorte est terminée
-                success = true;
-                break;
-        }
-        
-        if (success)
-        {
-            // Complete la quête dans le journal
-            QuestJournal.Instance.CompleteQuest(currentCompletableQuest.questId);
-            
-            // Play quest complete sound
-            if (QuestManager.Instance != null)
-            {
-                QuestManager.Instance.PlayQuestCompleteSoundPublic();
-            }
-            
-            // Nettoie la quête active dans le QuestManager
-            if (QuestManager.Instance != null)
-            {
-                QuestManager.Instance.CleanupCompletedQuest(currentCompletableQuest.questId);
-            }
-            
-            // Affiche le message de succès
-            ShowQuestCompletionMessage(currentCompletableQuest);
-            
-            // Reset
-            hasCompletableQuest = false;
-            currentCompletableQuest = null;
-            HideTurnInPrompt();
-            
-            if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                Debug.Log($"🎉 QUÊTE RENDUE AVEC SUCCÈS: {currentCompletableQuest.questTitle}");
-        }
-        else
-        {
-            Debug.LogError("❌ Erreur lors du retrait des objets de l'inventaire");
-        }
-    }
-    
-    void ShowQuestCompletionMessage(JournalQuest quest)
-    {
-        string completionMessage = GetCompletionMessage(quest);
-        
-        // Ouvre automatiquement le dialogue pour afficher le message
-        if (DialogueUI.Instance != null)
-        {
-            if (!DialogueUI.Instance.IsDialogueOpen())
-            {
-                DialogueUI.Instance.StartDialogue(npcScript.GetNPCData());
-            }
-            
-            DialogueUI.Instance.ShowText(completionMessage);
-        }
-        else
-        {
-            if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                Debug.Log($"💬 {completionMessage}");
-        }
-    }
-    
-    string GetCompletionMessage(JournalQuest quest)
-    {
-        // NOUVEAU: Formate les noms pour l'affichage
-        string formattedNPCName = TextFormatter.FormatName(npcScript.npcName);
+        string who = TextFormatter.FormatName(giver.npcName);
         if (quest.questType == QuestType.OBSERVE)
-            return ObserveQuestRules.CompletionMessage(formattedNPCName, quest.objectName);
+            return ObserveQuestRules.CompletionMessage(who, quest.objectName);
         if (quest.questType == QuestType.GUIDED)
-            return GuidedStartDirector.CompletionLine(formattedNPCName, quest);
-        string objectName = ExtractObjectNameFromDescription(quest.description);
-        string formattedObjectName = TextFormatter.FormatName(objectName);
-        
-        switch (npcScript.npcRole.ToLower())
+            return GuidedStartDirector.CompletionLine(who, quest);
+        if (quest.questType == QuestType.HUNT)
+            return HuntQuestRules.CompletionMessage(who, quest.objectName);
+        if (quest.questType == QuestType.EXPLORE)   // BUG-20261218-105415: the player reports what he saw
+        {
+            string place = string.IsNullOrEmpty(quest.zoneName) ? "là-bas" : $"jusqu'à « {QuestZone.DisplayNameFor(quest.zoneName)} »";
+            return $"{who}: Merci d'être allé {place} et d'être revenu m'en parler. Voilà qui m'aide, prenez ceci pour la peine.";
+        }
+
+        string role = giver.npcRole != null ? giver.npcRole.ToLowerInvariant() : "";
+        switch (role)
         {
             case "marchand":
-                return $"{formattedNPCName}: Parfait ! Vous avez récupéré tout ce que je demandais. " +
-                       $"Voici votre récompense bien méritée ! Ces {formattedObjectName} " +
-                       $"vont me rapporter gros sur le marché.";
-            
+                return $"{who}: Parfait ! C'est exactement ce que je demandais. Voici votre récompense bien méritée.";
             case "scientifique":
-                return $"{formattedNPCName}: Excellent travail ! Ces spécimens de {formattedObjectName} " +
-                       $"vont enrichir mes recherches sur cette planète. Merci, voyageur ! " +
-                       $"Vos efforts contribuent à l'avancement de nos connaissances.";
-            
+                return $"{who}: Excellent travail ! Cela va enrichir mes recherches sur cette planète. Merci, voyageur !";
             case "garde":
             case "garde impérial": // legacy role of older saves
-                return $"{formattedNPCName}: Mission accomplie avec brio, voyageur ! " +
-                       $"Vous avez récupéré les {formattedObjectName} comme demandé. " +
-                       $"La colonie n'oubliera pas votre aide.";
-            
+                return $"{who}: Mission accomplie avec brio, voyageur ! La colonie n'oubliera pas votre aide.";
             default:
-                return $"{formattedNPCName}: Merci infiniment ! Vous avez accompli exactement ce que je demandais. " +
-                       $"Ces {formattedObjectName} me sont très précieux. " +
-                       $"C'est un travail formidable !";
+                return $"{who}: Merci infiniment ! Vous avez accompli exactement ce que je demandais.";
         }
-    }
-    
-    // Extrait le nom de l'objet de la description de la quête
-    string ExtractObjectNameFromDescription(string description)
-    {
-        // La description est maintenant formatée, donc on doit chercher avec une casse insensible
-        // Format attendu: "Trouvez X objet name dans zone"
-        string[] words = description.Split(' ');
-        
-        for (int i = 0; i < words.Length - 2; i++)
-        {
-            if (words[i].ToLower() == "trouvez" && int.TryParse(words[i + 1], out _))
-            {
-                // Reconstitue le nom de l'objet (peut être sur plusieurs mots)
-                string objectName = "";
-                for (int j = i + 2; j < words.Length; j++)
-                {
-                    if (words[j].ToLower() == "dans")
-                        break;
-                    
-                    if (!string.IsNullOrEmpty(objectName))
-                        objectName += "_";
-                    objectName += words[j].ToLower();
-                }
-                
-                if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-                    Debug.Log($"[EXTRACT] Description: '{description}' -> Objet: '{objectName}'");
-                return objectName;
-            }
-        }
-        
-        // Fallback si le format n'est pas reconnu
-        if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
-            Debug.LogWarning($"⚠️ Format de description non reconnu: {description}");
-        
-        return "objet_inconnu";
-    }
-    
-    // Visualisation dans l'éditeur
-    void OnDrawGizmosSelected()
-    {
-        // Rayon d'interaction
-        Gizmos.color = hasCompletableQuest ? Color.green : Color.yellow;
-        Gizmos.DrawWireSphere(transform.position, interactionRange);
-        
-        // Position du prompt
-        Gizmos.color = Color.cyan;
-        Gizmos.DrawWireCube(transform.position + promptOffset, Vector3.one * 0.3f);
     }
 }

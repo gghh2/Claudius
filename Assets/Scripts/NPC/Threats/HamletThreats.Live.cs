@@ -264,13 +264,16 @@ public static partial class HamletThreats
     static void TryShout(LiveRaid r)
     {
         Vector3 nearest = Vector3.zero;
+        CreatureBrain nearestRaider = null;
         float best = float.MaxValue;
         foreach (CreatureBrain b in r.Raiders)
         {
             float d = Flat(b.transform.position - r.Center);
-            if (d < best) { best = d; nearest = b.transform.position; }
+            if (d < best) { best = d; nearest = b.transform.position; nearestRaider = b; }
         }
-        if (best > HamletRaidConfig.ShoutMeters) return;
+        // The night watcher sees them coming from farther (HamletNightWatch: at the fire, farther up a tower).
+        bool spotted = HamletNightWatch.TrySpot(r.ZoneId, nearest, out NPCRoutine watcher);
+        if (best > HamletRaidConfig.ShoutMeters && !spotted) return;
         r.shouted = true;
         NPCRoutine shouter = null;
         float shouterDistance = float.MaxValue;
@@ -283,9 +286,15 @@ public static partial class HamletThreats
             if (response != null) response.Scare(nearest);
             if (d < shouterDistance) { shouterDistance = d; shouter = v; }
         }
-        if (shouter != null)
+        if (spotted && best > HamletRaidConfig.ShoutMeters)
+            SpeechBubbles.Show(watcher.transform, r.Kind == ThreatKind.Bear ? "Alerte ! Un ours approche !" : "Alerte ! Des raptors approchent !", 4f);
+        else if (shouter != null)
             SpeechBubbles.Show(shouter.transform, r.Kind == ThreatKind.Bear ? "Un ours ! Aux réserves !" : "Des raptors ! Ils sont aux réserves !", 4f);
         if (r.Raiders.Count > 0) FaunaAlarm.Raise(nearest, 40f);   // birds take off; below the scaring radius
+        // The awake hunters and guards come out against them (after the others were sent indoors).
+        HamletDefence.Alarm(nearestRaider, r.Hamlet);
+        // The sleepers wake: the closest from the noise, then the hamlet from the shout (HamletAlarm).
+        HamletAlarm.Raise(r.Hamlet, nearest, nearestRaider);
     }
 
     /// <summary>A shot, a torch or a blow: the whole pack runs away from <paramref name="from"/>.</summary>
@@ -368,6 +377,7 @@ public static partial class HamletThreats
             RaidEvents.RaiseRaid(key, r.Species, food, hides);
             string news = RaidNews(who, bear, place, food, hides, bitten).Replace("Cette nuit, ", "");
             Toast(char.ToUpperInvariant(news[0]) + news.Substring(1));
+            NetVisualFx.ShareToast(char.ToUpperInvariant(news[0]) + news.Substring(1), NotificationType.Warning, null, 0f);   // the clients too (mp_visuel)
         }
         else if (r.Scared && r.ScaredByPlayer)
         {

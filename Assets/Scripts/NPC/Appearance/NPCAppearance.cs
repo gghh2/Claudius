@@ -28,6 +28,75 @@ public class NPCAppearance : MonoBehaviour
     /// <summary>Top of the head above the GameObject pivot (m).</summary>
     public float HeadTop { get; private set; }
 
+    /// <summary>
+    /// What the body draw depends on (lot mp_pnj_tenue): the seed (name), a woman, a guard (helmet odds). The same look
+    /// gives the same body on every machine (same config, same code). Packed in a long for the network.
+    /// </summary>
+    public struct Look : System.IEquatable<Look>
+    {
+        public int Seed;
+        public bool Female;
+        public bool Guard;
+
+        const long ValidBit = 1L << 40;
+
+        /// <summary>Never 0 (0 = no look in a network payload).</summary>
+        public long Pack() => ValidBit | (Guard ? 1L << 33 : 0L) | (Female ? 1L << 32 : 0L) | (long)(Seed & 0x7FFFFFFF);
+
+        public static bool TryUnpack(long code, out Look look)
+        {
+            look = default;
+            if ((code & ValidBit) == 0) return false;
+            look.Seed = (int)(code & 0x7FFFFFFF);
+            look.Female = (code & (1L << 32)) != 0;
+            look.Guard = (code & (1L << 33)) != 0;
+            return true;
+        }
+
+        public bool Equals(Look o) => Seed == o.Seed && Female == o.Female && Guard == o.Guard;
+        public override bool Equals(object obj) => obj is Look o && Equals(o);
+        public override int GetHashCode() => Pack().GetHashCode();
+        public override string ToString() => $"seed {Seed}, {(Female ? "woman" : "man")}{(Guard ? ", guard" : "")}";
+    }
+
+    bool built;
+    bool hasForcedLook;
+    Look forcedLook;
+
+    /// <summary>The look of the built body; before Start, the one Start will draw (current name, role, description).</summary>
+    public Look CurrentLook => built ? BuiltLook : hasForcedLook ? forcedLook : ComputeLook();
+
+    /// <summary>The look the body was built with (valid once built).</summary>
+    public Look BuiltLook { get; private set; }
+
+    /// <summary>
+    /// Network client (lot mp_pnj_tenue): the host's look wins over the one drawn here, at Start or, if the body is
+    /// already built with another look, now. The host keeps the body it built (the look of the role it had then).
+    /// True when the body was built again.
+    /// </summary>
+    public bool ApplyLook(Look look)
+    {
+        hasForcedLook = true;
+        forcedLook = look;
+        if (!built || look.Equals(BuiltLook)) return false;
+        Build();
+        return true;
+    }
+
+    /// <summary>The look drawn from the NPC itself: as in solo.</summary>
+    Look ComputeLook()
+    {
+        NPC npc = GetComponent<NPC>();
+        string seedText = !string.IsNullOrEmpty(seedOverride) ? seedOverride : (npc != null ? npc.npcName : name);
+        NPCAppearanceConfig config = NPCAppearanceConfig.Load();
+        return new Look
+        {
+            Seed = ModularCharacterAssembler.StableHash(seedText),
+            Female = NPCGender.IsFemale(npc),
+            Guard = config != null && npc != null && ModularCharacterAssembler.IsGuard(npc.npcRole, config)
+        };
+    }
+
     void Start()
     {
         Build();
@@ -43,11 +112,19 @@ public class NPCAppearance : MonoBehaviour
             return;
         }
 
-        if (Model != null) Destroy(Model.gameObject);
+        if (Model != null)
+        {
+            // Built again (a network client given the host's look): out of the hierarchy now, so nothing finds the old body.
+            Transform old = Model;
+            Model = null;
+            old.gameObject.SetActive(false);
+            old.SetParent(null, false);
+            Destroy(old.gameObject);
+        }
 
         NPC npc = GetComponent<NPC>();
-        string seedText = !string.IsNullOrEmpty(seedOverride) ? seedOverride : (npc != null ? npc.npcName : name);
-        var rng = new System.Random(ModularCharacterAssembler.StableHash(seedText));
+        Look look = hasForcedLook ? forcedLook : ComputeLook();
+        var rng = new System.Random(look.Seed);
 
         float feetOffset = HideLegacyBodyAndGetFeetOffset();
         float scale = config.bodyScale * Mathf.Lerp(config.scaleRange.x, config.scaleRange.y, (float)rng.NextDouble());
@@ -59,7 +136,14 @@ public class NPCAppearance : MonoBehaviour
         body.transform.localScale = Vector3.one * scale;
         Model = body.transform;
 
-        List<Renderer> kept = ModularCharacterAssembler.Assemble(body.transform, rng, config, npc != null ? npc.npcRole : "");
+        bool female = look.Female;
+        // Helmet odds from the look (same as from the role in solo): the client draws the host's helmet.
+        float helmetChance = look.Guard ? config.guardHelmetChance : config.helmetChance;
+        List<Renderer> kept = ModularCharacterAssembler.Assemble(body.transform, rng, config, npc != null ? npc.npcRole : "",
+                                                                 helmetChanceOverride: helmetChance, female: female);
+        built = true;
+        BuiltLook = look;
+        CharacterBodyShape.Apply(body.transform, female); // same skeleton and height, the woman's shape (lot perso_femme)
 
         float top = ModularCharacterAssembler.Top(kept);
         HeadTop = float.IsNaN(top) ? 1.8f : top - transform.position.y;
@@ -89,7 +173,7 @@ public class NPCAppearance : MonoBehaviour
         StartCoroutine(AlignSoles(body.transform, -feetOffset));
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
-            Debug.Log($"[NPC] {name} : body built (seed '{seedText}', scale {scale:F2}, {kept.Count} parts, head top {HeadTop:F2} m).");
+            Debug.Log($"[NPC] {name} : body built ({look}, scale {scale:F2}, {kept.Count} parts, head top {HeadTop:F2} m).");
     }
 
     // ───────────────────────── Body ─────────────────────────

@@ -8,12 +8,14 @@ using UnityEngine;
 /// water is refused (the paths themselves are trusted: fords are dressed for walking).
 /// A trip that starts or ends on a pontoon (<see cref="PontoonWalkway"/>) goes by its ramp.
 /// Local obstacles stay the job of the feelers and the watchdog of <see cref="NPCMovement"/>.
+/// Inside a hamlet of the NavMesh pilot (<see cref="NPCNavPilot"/>), the NavMesh plans the way instead.
 /// </summary>
 public static class NPCTravel
 {
     const float DirectMaxDistance = 35f;   // shorter trips go straight
     const float PathMaxAccess = 45f;       // max distance from an end to the network
     const float PathDetourFactor = 2.5f;   // a path route this much longer than the straight line is not worth it
+    const float RetryDetourFactor = 4f, RetryDetourSlack = 80f;   // a retry (preferPath) still refuses a path tour longer than this (BUG-20261218-143145)
     const float LongTripDistance = 60f;    // beyond this the paths are taken whenever they pass close (cross-country is slow)
     const float WaterSampleStep = 3f;
     const float RouteStartSkip = 6f;       // route points this close to the start are skipped (no back-and-forth)
@@ -25,6 +27,10 @@ public static class NPCTravel
     /// </summary>
     public static List<Vector3> Plan(Vector3 from, Vector3 to, bool preferPath = false)
     {
+        // NavMesh pilot: both ends in a baked hamlet with a full path between them, the NavMesh finds the way
+        // (NPCMovement turns the leg into NavMesh corners). No path graph, no pontoon detour, no water test.
+        if (NPCNavPilot.CanWalk(from, to)) return new List<Vector3> { to };
+
         // Pontoons: on and off a deck only by its ramp (a deck edge is a wall from below, a drop from above).
         PontoonWalkway off = PontoonWalkway.At(from, out bool fromRamp);
         PontoonWalkway on = PontoonWalkway.At(to, out bool toRamp);
@@ -64,8 +70,10 @@ public static class NPCTravel
         if (path != null && path.Count > 0)
         {
             TrimStart(path, from);
+            float length = path.Count > 0 ? Length(from, path, to) : 0f;
             if (path.Count > 0 && IsDryLine(from, path[0]) && IsDryLine(path[path.Count - 1], to)
-                && (preferPath || !directDry || direct > LongTripDistance || Length(from, path, to) <= direct * PathDetourFactor))
+                && (preferPath ? length <= direct * RetryDetourFactor + RetryDetourSlack   // blocked 20 m from the tree: no 400 m tour back by the hamlet
+                               : !directDry || direct > LongTripDistance || length <= direct * PathDetourFactor))
             {
                 path.Add(to);
                 return path;
@@ -128,5 +136,61 @@ public static class NPCTravel
         float length = WorldRouteGraph.FlatDistance(from, path[0]) + WorldRouteGraph.FlatDistance(path[path.Count - 1], to);
         for (int i = 1; i < path.Count; i++) length += WorldRouteGraph.FlatDistance(path[i - 1], path[i]);
         return length;
+    }
+
+    // ───────── Reachability (BUG-20261218-140632) ─────────
+
+    const float ApproachStep = 1.5f;          // body tests this far apart along the last leg (m)
+    const float ApproachSideStep = 1.3f;      // a trunk in the way is walked around this far to one side (m)
+    static readonly Collider[] bodyOverlap = new Collider[16];
+
+    /// <summary>
+    /// True if a walker can get from <paramref name="from"/> to <paramref name="to"/>: a dry route exists
+    /// (<see cref="Plan"/>) and its last leg, off the paths (the forest, the bushes), is not barred by a wall of
+    /// trunks or rocks (<see cref="WalkableLine"/>). Chore and work spots are picked with it: an NPC no longer
+    /// sets off for a spot deep in the jungle where it gets stuck against the giants.
+    /// </summary>
+    public static bool CanReach(Vector3 from, Vector3 to)
+    {
+        List<Vector3> route = Plan(from, to);
+        if (route == null || route.Count == 0) return false;
+        Vector3 legStart = route.Count >= 2 ? route[route.Count - 2] : from;
+        return WalkableLine(legStart, to);
+    }
+
+    /// <summary>
+    /// True if a walker can go straight from <paramref name="a"/> to <paramref name="b"/>: at each step a body-sized
+    /// capsule is free, or free a step to either side (one trunk is walked around; a wall of them is not). People,
+    /// animals and loose things (rigidbodies) are ignored.
+    /// </summary>
+    public static bool WalkableLine(Vector3 a, Vector3 b)
+    {
+        Vector3 d = b - a;
+        d.y = 0f;
+        float length = d.magnitude;
+        if (length < 0.5f) return true;
+        Vector3 side = Vector3.Cross(Vector3.up, d / length) * ApproachSideStep;
+        int steps = Mathf.Max(1, Mathf.CeilToInt(length / ApproachStep));
+        for (int i = 1; i <= steps; i++)
+        {
+            Vector3 p = Vector3.Lerp(a, b, i / (float)steps);
+            if (BodyFree(p) || BodyFree(p + side) || BodyFree(p - side)) continue;
+            return false;
+        }
+        return true;
+    }
+
+    static bool BodyFree(Vector3 p)
+    {
+        p.y = WorldRouteGraph.GroundHeight(p, p.y);
+        int n = Physics.OverlapCapsuleNonAlloc(p + Vector3.up * 0.65f, p + Vector3.up * 1.6f, 0.4f, bodyOverlap,
+                                               Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            Collider c = bodyOverlap[i];
+            if (c.attachedRigidbody != null || c is CharacterController) continue;
+            return false;
+        }
+        return true;
     }
 }

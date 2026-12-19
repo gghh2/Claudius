@@ -51,7 +51,13 @@ public class NPCThreatResponse : MonoBehaviour
     float lastThreatTime = float.NegativeInfinity;
     Vector3 threatPosition;
 
-    public bool IsFleeing => movement != null && movement.IsFleeing;
+    public bool IsFleeing => movement != null && movement.IsFleeing && !Defending;
+
+    /// <summary>
+    /// Fighting a beast for the hamlet (<see cref="NPCDefender"/> drives the body): no flight from it,
+    /// and a bite makes it step back instead of running away.
+    /// </summary>
+    public bool Defending { get; set; }
 
     Vector3 Center => body != null ? body.bounds.center : transform.position + Vector3.up * 0.5f;
 
@@ -76,6 +82,7 @@ public class NPCThreatResponse : MonoBehaviour
         if (Time.time < nextCheckTime) return;
         nextCheckTime = Time.time + checkInterval;
         if (movement.IsInDialogue) return;
+        if (Defending) { lastThreatTime = float.NegativeInfinity; return; }
 
         if (FindThreat(out Vector3 threat, out CreatureBrain threatCreature))
         {
@@ -93,6 +100,12 @@ public class NPCThreatResponse : MonoBehaviour
     /// <summary>Fuite immediate loin de <paramref name="from"/> (ex. mordu par une creature).</summary>
     public void Scare(Vector3 from)
     {
+        if (Defending)
+        {
+            NPCDefender defender = GetComponent<NPCDefender>();
+            if (defender != null && defender.enabled) { defender.OnBitten(from); return; }
+            Defending = false;
+        }
         threatPosition = from;
         lastThreatTime = Time.time;
         if (!movement.IsInDialogue) Flee();

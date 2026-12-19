@@ -11,11 +11,12 @@ using UnityEngine;
 ///   menace bilan simule [jours]     dry run of the rules over N nights on the live hamlets (nothing changes)
 ///   menace blesses                  the wounded villagers; menace soigne &lt;nom&gt; heals one
 ///   menace expo                     hamlets ranked by exposure (palisade candidates)
+///   menace cible &lt;hameau&gt;           the next night's try falls on that hamlet (test of the wake, F7 raid)
 ///   menace off | on                 stops / restarts the raids
 /// </summary>
 public static class HamletThreatConsole
 {
-    const string Usage = "Usage : menace | menace simule <hameau> [force] | menace raid <hameau> [ours] [pille] | menace bilan [simule [jours]] | menace blesses | menace soigne <nom> | menace expo | menace off|on";
+    const string Usage = "Usage : menace | menace simule <hameau> [force] | menace raid <hameau> [ours] [pille] | menace cible <hameau> | menace bilan [simule [jours]] | menace blesses | menace soigne <nom> | menace expo | menace off|on";
 
     public static string Run(string[] args)
     {
@@ -47,6 +48,13 @@ public static class HamletThreatConsole
                 return $"Personne de blessé ne s'appelle {name}";
             case "expo":
                 return Exposure();
+            case "cible":
+            {
+                if (args.Length < 2) return Usage;
+                NPCHamlet h = FindHamlet(args[1]);
+                if (h == null) return $"Hameau inconnu : {args[1]}";
+                return HamletThreats.ForceNextNight(h);
+            }
             case "raid":
             {
                 if (args.Length < 2) return Usage;

@@ -17,6 +17,7 @@ public partial class NPCRoutine
     /// <summary>Free to set off with a party now (awake, idle, not needed by the player, fit).</summary>
     public bool AvailableForHunt =>
         errandsEnabled && started && hunt == null && Current != State.Away && IsInterruptible() && !nightFlag
+        && lookoutPhase == LookoutPhase.None   // not up a watchtower or on its way (NPCRoutine.Lookout.cs, DayWatch.cs)
         && !IsQuestBound() && (Needs == null || (!Needs.FatigueCritical && !Needs.IsWeakened && !Needs.IsWounded));
 
     /// <summary>On a hunt (walking out or out of sight).</summary>
@@ -121,13 +122,14 @@ public partial class NPCRoutine
         UpdateHuntGear();
     }
 
-    /// <summary>The spear is on the back while hunting or bringing the game home (NPCBackGear).</summary>
-    void UpdateHuntGear()
-    {
-        bool show = hunt != null || walkingBackFromHunt || carriedMeat > 0f || carriedHides > 0f;
-        NPCBackGear gear = BackGearRack(show);
-        if (gear != null) gear.Set(BackItem.Spear, show);
-    }
+    /// <summary>
+    /// The spear is on the back while hunting or bringing the game home (NPCBackGear); with the guards' and hunters'
+    /// own arms (NPCRoutine.Arms.cs, one place sets the back spear).
+    /// </summary>
+    void UpdateHuntGear() => ApplyBackArms();
+
+    /// <summary>Hunting, or bringing the game home: the hunt's spear on the back.</summary>
+    bool HuntSpearShown => hunt != null || walkingBackFromHunt || carriedMeat > 0f || carriedHides > 0f;
 
     /// <summary>The back gear of this NPC's body, added when first needed (<paramref name="need"/>); null otherwise.</summary>
     NPCBackGear BackGearRack(bool need)

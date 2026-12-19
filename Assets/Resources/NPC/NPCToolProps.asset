@@ -32,6 +32,35 @@ MonoBehaviour:
     gripOffset: {x: 0, y: 0, z: 0.03}
     gripEuler: {x: 90, y: 90, z: 0}
     scale: 0.5
+  broom:
+    prefab: {fileID: 5317508617724735889, guid: 38d1f175409165443ba83b93603c8f6e, type: 3}
+    gripOffset: {x: -0, y: -0.000000057779562, z: -0.96938014}
+    gripEuler: {x: 90, y: 0, z: 0}
+    scale: 1
+  rake:
+    prefab: {fileID: 6224733266723035895, guid: 77c8fdf6626977a4ab4348da8ff99e85, type: 3}
+    gripOffset: {x: 0.06756634, y: -0.000000056713745, z: -0.9514987}
+    gripEuler: {x: 90, y: 0, z: 0}
+    scale: 1
+  pitchfork:
+    prefab: {fileID: 5199384780881426581, guid: 6134b32c8d8602a48b13183afaa4ef03, type: 3}
+    gripOffset: {x: -0.046759013, y: -0.000000053099797, z: -0.8908667}
+    gripEuler: {x: 90, y: 0, z: 0}
+    scale: 1
+  scythe:
+    prefab: {fileID: 2649784652027080775, guid: ee5820ed07d85634a8e3ce390f32301e, type: 3}
+    gripOffset: {x: -0.019259796, y: -0.33297732, z: -1.0449998}
+    gripEuler: {x: 90, y: 0, z: 0}
+    scale: 1
+  hammer:
+    prefab: {fileID: 1938380444274381254, guid: dcffa9b32e7daaf42b3fabb8387634a5, type: 3}
+    gripOffset: {x: -0.00006424007, y: 0.0016200203, z: 0.07291885}
+    gripEuler: {x: -0, y: 180, z: 90}
+    scale: 0.14937854
+  pickUpLow: {fileID: 7400000, guid: b0312e52b48093c4b9018d8e62b83821, type: 2}
+  pickUpHigh: {fileID: 7400000, guid: 2d02fd7da5dfffc47870bb4eb0bbcbda, type: 2}
+  smithWork: {fileID: 7400000, guid: e7937971002e10547a161cd769898b1e, type: 2}
+  wheelWork: {fileID: 7400000, guid: 2c63df5bb88363d4c808fbeeed1e1625, type: 2}
   rod:
     prefab: {fileID: 5564063219907456966, guid: 7a1983136b93eb148b49f38d2eb1b7b8, type: 3}
     gripOffset: {x: 0, y: 0, z: 0}

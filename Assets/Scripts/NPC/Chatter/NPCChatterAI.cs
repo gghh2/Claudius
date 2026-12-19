@@ -6,16 +6,17 @@ using System.Text.RegularExpressions;
 using UnityEngine;
 
 /// <summary>
-/// Phase B of the NPC chatter (lot 3b): ONE cheap AI call writes the two lines (speaker, then the
-/// listener's reply) from both NPCs' role and description and the news they swap. Goes through
+/// Phase B of the NPC chatter (lot 3b): ONE cheap AI call writes the whole exchange (2 to 4 lines,
+/// speaker and listener in turn) from both NPCs' role and description, the news they swap and the
+/// true facts of their day (<see cref="NPCChatterTopics.Facts"/>): one call per exchange, never per line. Goes through
 /// <see cref="AIService.Provider"/> (Ollama or OpenAI). Limits: one call in flight, a global
 /// cooldown, a timeout; any failure or odd output returns null and the caller uses the templates.
 /// </summary>
 public static class NPCChatterAI
 {
     public const float CooldownSeconds = 45f;
-    public const float TimeoutSeconds = 8f;
-    const int MaxTokens = 70;
+    public const float TimeoutSeconds = 10f;
+    const int MaxTokens = 150;   // up to 4 lines of 14 words
     const float Temperature = 0.85f;
     const int MaxLineLength = 110;
     const int MaxDescriptionLength = 160;
@@ -45,13 +46,23 @@ public static class NPCChatterAI
     /// </summary>
     public static IEnumerator Request(NPC speaker, NPC listener, IReadOnlyList<NPCFact> speakerTold,
                                       IReadOnlyList<NPCFact> listenerTold, Action<NPCChatterTemplates.Exchange?> onDone)
+        => Request(speaker, listener, speakerTold, listenerTold, null, 2, onDone);
+
+    /// <summary>
+    /// Asks <paramref name="lines"/> lines (2 to 4) about the news, else about <paramref name="facts"/>
+    /// (true facts of the day, see <see cref="NPCChatterTopics.Facts"/>).
+    /// </summary>
+    public static IEnumerator Request(NPC speaker, NPC listener, IReadOnlyList<NPCFact> speakerTold,
+                                      IReadOnlyList<NPCFact> listenerTold, string facts, int lines,
+                                      Action<NPCChatterTemplates.Exchange?> onDone)
     {
+        lines = Mathf.Clamp(lines, 2, 4);
         inFlight = true;
         nextAllowedTime = Time.unscaledTime + CooldownSeconds;
         var messages = new List<OpenAIMessage>
         {
-            new OpenAIMessage("system", SystemPrompt(speaker.npcName, listener.npcName)),
-            new OpenAIMessage("user", UserPrompt(speaker, listener, speakerTold, listenerTold)),
+            new OpenAIMessage("system", SystemPrompt(speaker.npcName, listener.npcName, lines)),
+            new OpenAIMessage("user", UserPrompt(speaker, listener, speakerTold, listenerTold, facts)),
         };
         AIResponse response = null;
         bool done = false;
@@ -70,21 +81,28 @@ public static class NPCChatterAI
         if (done && response != null && response.success) result = Parse(response.text, speaker.npcName, listener.npcName);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.AI))
             Debug.Log($"[Chatter] IA {speaker.npcName} -> {listener.npcName} ({Time.unscaledTime - started:F1} s) : " +
-                      (result.HasValue ? $"« {result.Value.first} » / « {result.Value.reply} »"
+                      (result.HasValue ? $"« {result.Value.first} » / « {result.Value.reply} »" + (result.Value.third != null ? $" / « {result.Value.third} »" : "") + (result.Value.fourth != null ? $" / « {result.Value.fourth} »" : "")
                                        : $"repli sur les phrases simples ({(done ? response?.error ?? "sortie invalide" : "délai dépassé")})"));
         onDone(result);
     }
 
-    static string SystemPrompt(string a, string b) =>
-        $"Tu écris deux répliques très courtes entre deux colons qui se croisent, dans un monde rustique " +
-        $"(feux de bois, outils simples, aucune technologie). Réponds EXACTEMENT sur deux lignes :\n" +
-        $"A: réplique de {a}\nB: réponse de {b}\n" +
-        "Chaque réplique : 14 mots au plus, en français familier (tutoiement), sans grossièreté, sans guillemets, sans nom de planète. " +
-        "A annonce sa nouvelle en clair : on doit comprendre de quoi et d'où il parle sans autre contexte. " +
-        "B réagit à ce que dit A (et glisse sa propre nouvelle s'il en a une). N'invente pas d'autre nouvelle.\n" +
-        WorldGrounding.ChatterBlock();
+    static string SystemPrompt(string a, string b, int lines)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"Tu écris une courte conversation de {lines} répliques entre deux colons qui se croisent, dans un monde rustique ")
+          .Append("(feux de bois, outils simples, aucune technologie). Ils parlent chacun leur tour, A puis B. Réponds EXACTEMENT sur ")
+          .Append(lines).Append(" lignes, sans rien d'autre :\n");
+        for (int i = 0; i < lines; i++)
+            sb.Append(i % 2 == 0 ? "A: réplique de " + a : "B: réponse de " + b).Append('\n');
+        sb.Append("Chaque réplique : 14 mots au plus, en français familier (tutoiement), sans grossièreté, sans guillemets, sans nom de planète. ")
+          .Append("Chaque réplique répond à la précédente : une question, une réaction, un conseil, un projet pour demain. ")
+          .Append("La première annonce le sujet en clair : on doit comprendre de quoi et d'où il parle sans autre contexte. ")
+          .Append("Ne parle QUE des faits donnés dans le message ; n'invente aucune autre nouvelle, aucun nom de personne, aucun lieu.\n")
+          .Append(WorldGrounding.ChatterBlock());
+        return sb.ToString();
+    }
 
-    static string UserPrompt(NPC speaker, NPC listener, IReadOnlyList<NPCFact> speakerTold, IReadOnlyList<NPCFact> listenerTold)
+    static string UserPrompt(NPC speaker, NPC listener, IReadOnlyList<NPCFact> speakerTold, IReadOnlyList<NPCFact> listenerTold, string facts)
     {
         var sb = new StringBuilder();
         sb.Append("A = ").Append(Describe(speaker)).Append('\n');
@@ -96,10 +114,14 @@ public static class NPCChatterAI
             sb.Append("B apprend à A : ").Append(listenerTold[0].text).Append('\n');
         if ((speakerTold == null || speakerTold.Count == 0) && (listenerTold == null || listenerTold.Count == 0))
         {
-            string day = DayHighlight(listener.npcName);
-            sb.Append("Pas de nouvelle : simple bavardage");
-            if (day != null) sb.Append(" (aujourd'hui, B ").Append(day).Append(')');
-            sb.Append('\n');
+            if (!string.IsNullOrEmpty(facts)) sb.Append("Pas de nouvelle ; faits vrais du jour : ").Append(facts).Append('\n');
+            else
+            {
+                string day = DayHighlight(listener.npcName);
+                sb.Append("Pas de nouvelle : simple bavardage");
+                if (day != null) sb.Append(" (aujourd'hui, B ").Append(day).Append(')');
+                sb.Append('\n');
+            }
         }
         return sb.ToString();
     }
@@ -108,7 +130,8 @@ public static class NPCChatterAI
     {
         string d = npc.npcDescription ?? "";
         if (d.Length > MaxDescriptionLength) d = d.Substring(0, MaxDescriptionLength) + "…";
-        return string.IsNullOrEmpty(d) ? $"{npc.npcName}, {npc.npcRole}" : $"{npc.npcName}, {npc.npcRole} : {d}";
+        string who = $"{npc.npcName} ({(NPCGender.IsFemale(npc) ? "femme" : "homme")})";
+        return string.IsNullOrEmpty(d) ? $"{who}, {npc.npcRole}" : $"{who}, {npc.npcRole} : {d}";
     }
 
     /// <summary>The freshest day-log line of <paramref name="npcName"/>, or null.</summary>
@@ -123,26 +146,44 @@ public static class NPCChatterAI
     static readonly Regex LinePrefix = new Regex(@"^\s*(?:[-*]\s*)?([^:：]{1,40}?)\s*[:：]\s*(.+)$");
 
     /// <summary>
-    /// « A: … » / « B: … » (or the NPCs' names as prefixes, which small models often use) → the
-    /// two lines; failing that, the first two non-empty lines. Null when the output does not fit.
+    /// « A: … » / « B: … » (or the NPCs' names as prefixes, which small models often use) → up to four
+    /// lines, A and B in turn; failing that, the first non-empty lines. Null when fewer than two lines fit.
+    /// A line that does not fit ends the exchange there (the lines before it are kept).
     /// </summary>
     public static NPCChatterTemplates.Exchange? Parse(string raw, string speakerName, string listenerName)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
-        string first = null, reply = null;
+        var tagged = new List<string>();
         var plain = new List<string>();
+        bool anyTag = false;
         foreach (string l in raw.Split('\n'))
         {
             if (string.IsNullOrWhiteSpace(l)) continue;
             Match m = LinePrefix.Match(l);
             string who = m.Success ? m.Groups[1].Value.Trim() : null;
-            if (who != null && IsSpeaker(who, "A", speakerName)) { if (first == null) first = StripSpeaker(Clean(m.Groups[2].Value), speakerName); }
-            else if (who != null && IsSpeaker(who, "B", listenerName)) { if (reply == null) reply = StripSpeaker(Clean(m.Groups[2].Value), listenerName); }
+            bool isA = who != null && IsSpeaker(who, "A", speakerName);
+            bool isB = !isA && who != null && IsSpeaker(who, "B", listenerName);
+            if (isA || isB)
+            {
+                anyTag = true;
+                // Turns must alternate: A, B, A, B. A second line of the same speaker ends it.
+                if ((tagged.Count % 2 == 0) != isA) break;
+                tagged.Add(StripSpeaker(Clean(m.Groups[2].Value), isA ? speakerName : listenerName));
+            }
             else plain.Add(Clean(l));
+            if (tagged.Count == 4) break;
         }
-        if (first == null && reply == null && plain.Count == 2) { first = plain[0]; reply = plain[1]; }
-        if (!Fits(first) || !Fits(reply)) return null;
-        return new NPCChatterTemplates.Exchange { first = first, reply = reply };
+        // Untagged output: only a clean 2 to 4 lines (a preamble « Voici… » would shift the turns).
+        if (!anyTag && (plain.Count < 2 || plain.Count > 4)) return null;
+        List<string> lines = anyTag ? tagged : plain;
+        int kept = 0;
+        while (kept < lines.Count && kept < 4 && Fits(lines[kept])) kept++;
+        if (kept < 2) return null;
+        return new NPCChatterTemplates.Exchange
+        {
+            first = lines[0], reply = lines[1],
+            third = kept > 2 ? lines[2] : null, fourth = kept > 3 ? lines[3] : null,
+        };
     }
 
     // « A = Zara » / « B - Mehdi » (the letter echoed with the name, a 7B habit).

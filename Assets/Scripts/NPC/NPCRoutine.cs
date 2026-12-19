@@ -164,7 +164,7 @@ public partial class NPCRoutine : MonoBehaviour
         movement = GetComponent<NPCMovement>();
         movement.AutoWander = false;
         errandsEnabled = GetComponent<TravellingMerchant>() == null;
-        PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC pc = PlayerRegistry.Local;
         if (pc != null) player = pc.transform;
 
         walkSpeed = Random.Range(walkSpeedRange.x, walkSpeedRange.y);
@@ -188,12 +188,14 @@ public partial class NPCRoutine : MonoBehaviour
         // movement itself is frozen in NPCMovement.
         if (TimeSkipDirector.IsLapsing) return;
         CheckDaySeat(); // NPCRoutine.Seats.cs
+        CheckSeatedWalk();
         NPCWorldEvents.Poll();
         HamletHunts.Poll();
 
         // Indoors for the night: nothing else runs (movement paused, body hidden).
         if (Current == State.Sheltered)
         {
+            if (UpdateShelteredWatch()) return; // the night watch: out at midnight, or in for the morning rest (NPCRoutine.NightWatch.cs)
             if (!IsNight()) LeaveShelter();
             return;
         }
@@ -203,6 +205,8 @@ public partial class NPCRoutine : MonoBehaviour
             UpdateAway();
             return;
         }
+        // The guard post's lookout on its tower, or on its way up / down (NPCRoutine.Lookout.cs).
+        if (UpdateLookout()) return;
 
         // A merchant on the road, the player talking to us, or a creature chasing us: hands off.
         if (movement.RoutineSuspended) return;
@@ -220,7 +224,10 @@ public partial class NPCRoutine : MonoBehaviour
         // A halted merchant wanders around its village.
         if (!errandsEnabled) { home = movement.WanderCenter; anchor = home; }
 
+        if (UpdateAlarm()) return; // woken by an attack on the hamlet: stands watch (NPCRoutine.Alarm.cs)
+        if (UpdateNightWatch()) return; // the hamlet's night watch and its morning rest (NPCRoutine.NightWatch.cs)
         if (CheckGreeting()) return;
+        if (UpdateLightingRound()) return; // the evening round of the hamlet lights (NPCRoutine.Lighting.cs)
         if (IsNight())
         {
             if (Current != State.GoHome && Current != State.Rest)
@@ -242,6 +249,8 @@ public partial class NPCRoutine : MonoBehaviour
                 if (StartTravel(Errand.Home, home, homeZone, travelSpeed, State.Travel)) return;
             }
         }
+
+        if (UpdateStormCover()) return; // taking cover from a storm, or waiting under it (NPCRoutine.Weather.cs)
 
         switch (Current)
         {
@@ -323,9 +332,37 @@ public partial class NPCRoutine : MonoBehaviour
         else Enter(State.Stroll);
     }
 
-    /// <summary>Small turns on the spot from time to time.</summary>
+    /// <summary>Sitting or lying (on a seat, on the ground): the body keeps the way it faces.</summary>
+    bool Posed => animator != null && animator.Pose != BodyPose.Stand;
+
+    /// <summary>
+    /// A walk asked of a seated body (BUG-20261215-215130): a trip, a chat or a rescue that changes the state
+    /// without <see cref="Enter"/> left the pose on. The body is frozen while seated: it did not move, and the walk
+    /// turned it on the spot towards each direction it tried. It stands up first.
+    /// </summary>
+    void CheckSeatedWalk()
+    {
+        if (sheltered || !Posed || !movement.HasDestination) return;
+        napping = false;
+        SetPose(BodyPose.Stand);
+    }
+
+    /// <summary>Turns at once towards <paramref name="point"/> (before sitting down: a seated body does not turn).</summary>
+    void SnapFacing(Vector3 point)
+    {
+        Vector3 to = point - transform.position;
+        to.y = 0f;
+        if (to.sqrMagnitude < 0.01f) return;
+        Quaternion rotation = Quaternion.LookRotation(to);
+        Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb != null) rb.rotation = rotation;
+        transform.rotation = rotation;
+    }
+
+    /// <summary>Small turns on the spot from time to time (standing only).</summary>
     void LookAround()
     {
+        if (Posed) return;
         if (Time.time >= nextLookTime)
         {
             nextLookTime = Time.time + Random.Range(3f, 7f);
@@ -343,6 +380,7 @@ public partial class NPCRoutine : MonoBehaviour
         RefreshAgenda();
         bool questBound = IsQuestBound();
         if (DecideUrgentNeeds(questBound, out bool needWalk)) return needWalk; // NPCRoutine.Needs.cs
+        if (DecideWeatherShelter(questBound, out bool rainWalk)) return rainWalk; // storm, downpour (NPCRoutine.Weather.cs)
         if (DecideHunt(questBound, out bool huntWalk)) return huntWalk;        // NPCRoutine.Hunt.cs
 
         // Still busy at the current place?
@@ -408,6 +446,9 @@ public partial class NPCRoutine : MonoBehaviour
         List<QuestZone> markets = NPCWorkplaces.ZonesOfType(QuestZoneType.Market, home, NPCWorkplaces.MaxCommute);
         marketZone = markets.Count > 0 ? markets[0] : null;
         marketPlanned = marketZone != null && marketZone != workZone && marketZone != homeZone && Random.value < MarketChanceToday; // NPCRoutine.Trade.cs
+        // The guard post's lookout keeps its tower all day (BUG-20261218-104902): the market trip (180 m away, drawn
+        // again at each load as nothing of the agenda is saved) took it off the tower most afternoons. Others shop.
+        if (IsLookoutRole()) marketPlanned = false;
         marketDone = false;
 
         friend = Random.value < friendVisitChance ? PickFriend() : null;
@@ -449,6 +490,7 @@ public partial class NPCRoutine : MonoBehaviour
         LeaveChat();
         SetAttention(null, false);
         if (errand != Errand.Watch) ReleaseWatch();
+        if (Posed && !sheltered) { napping = false; SetPose(BodyPose.Stand); } // seated for a meal or a nap: up before the walk
         travelErrand = errand;
         travelTarget = target;
         travelZone = zone;
@@ -489,6 +531,7 @@ public partial class NPCRoutine : MonoBehaviour
         if (errand == Errand.Watch) ReleaseWatch();
         if (errand == Errand.Meal || errand == Errand.Drink) NeedErrandFailed(errand);
         if (errand == Errand.Hunt) DropOutOfHunt();             // NPCRoutine.Hunt.cs
+        if (errand == Errand.Chore) LumberUnreachable();        // NPCRoutine.Lumber.cs: that tree is given up
         if (errand == Errand.Home) DeliverCarriedFood();        // what it carried is not lost on the way
         PublishGaveUp(errand); // NPCRoutine.Happenings.cs
         QuestZone here = NPCWorkplaces.NearestSettlement(transform.position);
@@ -657,8 +700,10 @@ public partial class NPCRoutine : MonoBehaviour
         countedAsWatcher = false;
     }
 
+    /// <summary>Turns little by little towards <paramref name="point"/> (standing only: see <see cref="Posed"/>).</summary>
     void FaceTowards(Vector3 point)
     {
+        if (Posed) return;
         Vector3 to = point - transform.position;
         to.y = 0f;
         if (to.sqrMagnitude < 0.01f) return;
@@ -731,10 +776,12 @@ public partial class NPCRoutine : MonoBehaviour
     /// <summary>Stops and turns to a player coming close after a while away. True while greeting.</summary>
     bool CheckGreeting()
     {
+        player = PlayerRegistry.NearestTransform(transform.position);   // world: greets the nearest player (ADR 0003)
         if (player == null) return false;
         bool near = (player.position - transform.position).sqrMagnitude < greetDistance * greetDistance;
         bool busy = Current == State.Chat || Current == State.GoHome || Current == State.Travel || Current == State.Watch
-                    || daySeated; // seated on a chair or a log: a nod is enough, it stays seated
+                    || daySeated  // seated on a chair or a log: a nod is enough, it stays seated
+                    || Posed;     // seated on the ground or lying (vigil, meal, nap): the same, the head glances
         bool greet = near && !playerWasNear && Time.time - lastPlayerNearTime > greetCooldown && !busy;
         if (near) lastPlayerNearTime = Time.time;
         playerWasNear = near;
@@ -811,6 +858,10 @@ public partial class NPCRoutine : MonoBehaviour
     public string DescribeActivity()
     {
         if (!errandsEnabled || movement == null) return null;
+        string cover = DescribeStormCover(); // NPCRoutine.Weather.cs
+        if (cover != null) return cover;
+        string dayWatch = DescribeDayWatch(); // NPCRoutine.DayWatch.cs
+        if (dayWatch != null) return dayWatch;
         bool onTheWay = Current == State.Travel || Current == State.GoHome;
         string place = ZoneLabel(onTheWay ? travelZone : anchorZone);
         string doing;
@@ -839,8 +890,10 @@ public partial class NPCRoutine : MonoBehaviour
             default:
                 doing = onTheWay ? (Current == State.GoHome ? "vous rentriez chez vous pour la nuit"
                                     : CarriesGame(out _, out _) ? "vous rentriez de la chasse avec votre part du gibier" : "vous rentriez chez vous")
+                    : OnNightWatch ? (WatchesFromTower ? "vous montez la garde de nuit en haut de la tour de guet du hameau" : "vous montez la garde de nuit au feu du hameau pendant que les autres dorment")
                     : Current == State.Rest && inVigil ? "vous veillez au coin du feu du hameau avec les voisins"
                     : Current == State.Rest && nightSpot == NightSpot.Gathering ? "vous dormez près du feu du hameau"
+                    : Current == State.Rest && nightSpot == NightSpot.Tent ? "vous dormez dans la tente des passants du hameau, sur un couchage prêté pour la nuit"
                     : Current == State.Rest ? "vous êtes chez vous pour la nuit" : "vous êtes chez vous";
                 break;
         }

@@ -17,3 +17,12 @@ MonoBehaviour:
   chopWood: {fileID: 7400000, guid: e7937971002e10547a161cd769898b1e, type: 2}
   gather: {fileID: 7400000, guid: 32b8435ab5a7a2d4092c4c55812b035e, type: 2}
   fish: {fileID: 7400000, guid: e09fb7759e51daf42a847ec84a4a5547, type: 2}
+  sweep: {fileID: 7400000, guid: fbd035f5d5e435943bb5869e62ce50c4, type: 2}
+  rake: {fileID: 7400000, guid: fbd035f5d5e435943bb5869e62ce50c4, type: 2}
+  hay: {fileID: 7400000, guid: 1b6d9e76d250a25428828f183ff25e8b, type: 2}
+  scythe: {fileID: 7400000, guid: e7937971002e10547a161cd769898b1e, type: 2}
+  spearThrust: {fileID: 7400000, guid: 62d989d61c51af740aa5ebfad8ecd249, type: 2}
+  climbUp: {fileID: 7400000, guid: c23267b83ba376840962d5fd69dcb0ba, type: 2}
+  climbDown: {fileID: 7400000, guid: 29187230ba7d9fc47998ca159c2461fd, type: 2}
+  climbIdle: {fileID: 7400000, guid: ada3901478adee044b3c3db40d20c6cf, type: 2}
+  lookout: {fileID: 7400000, guid: 2a4d11dbfbcb0d0459cebb07070ad413, type: 2}

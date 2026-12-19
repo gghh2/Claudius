@@ -30,7 +30,7 @@ public static class HamletThreatConfig
     // ───────── Guard (multiplies the chance a try gets into the stores) ─────────
 
     public const float FireGuard = 0.85f;       // the hamlet fire burns (it has firewood)
-    public const float VigilGuard = 0.7f;       // someone still awake at the fire (never at RaidHour, kept for M3)
+    public const float VigilGuard = 0.7f;       // the hamlet keeps a night watch (HamletNightWatch: a fit guard or hunter)
     public const float HunterGuard = 0.9f;      // per hunter home and fit...
     public const float MinHunterGuard = 0.7f;   // ...at most this much together
     public const float PalisadeGuard = 0.75f;    // a palisade faces the wild (PalisadedHamlets)

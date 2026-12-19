@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// Hand tools of the chores (<see cref="ChoreKind"/>): axe (wood), sickle (vegetable beds), scraper
-/// (hides), basket (picking, left hand). Axe, sickle and basket are real models when
+/// (hides), basket (picking, left hand); broom, rake, pitchfork and scythe (corvees2: long handles held
+/// through the fist, head below it). Axe, sickle and basket are real models when
 /// <see cref="NPCToolProps"/> has them (some packs are not in the repository); otherwise, and for
 /// the scraper, they are built from primitives.
 /// <see cref="Attach"/> parents one to the hand bone, oriented from the hand's own bones (knuckle
@@ -32,6 +33,11 @@ public static class NPCChoreTools
             case ChoreKind.Hides: return Model("ChoreTool_Scraper", Props?.scraper) ?? Scraper();
             case ChoreKind.Gather: return Model("ChoreTool_Basket", Props?.basket) ?? Basket();
             case ChoreKind.Fish: return RodModel() ?? Rod();
+            // Long tools (corvees2), handle through the fist, head below it (−Z).
+            case ChoreKind.Sweep: return Model("ChoreTool_Broom", Props?.broom) ?? LongTool("ChoreTool_Broom", new Vector3(0.3f, 0.06f, 0.3f));
+            case ChoreKind.Rake: return Model("ChoreTool_Rake", Props?.rake) ?? LongTool("ChoreTool_Rake", new Vector3(0.45f, 0.08f, 0.04f));
+            case ChoreKind.Hay: return Model("ChoreTool_Pitchfork", Props?.pitchfork) ?? LongTool("ChoreTool_Pitchfork", new Vector3(0.22f, 0.02f, 0.3f));
+            case ChoreKind.Scythe: return Model("ChoreTool_Scythe", Props?.scythe) ?? LongTool("ChoreTool_Scythe", new Vector3(0.012f, 0.6f, 0.08f));
             default: return null;
         }
     }
@@ -171,6 +177,16 @@ public static class NPCChoreTools
         Part(root, PrimitiveType.Cylinder, Wood(), new Vector3(0f, 0f, 0.24f), new Vector3(90f, 0f, 0f), new Vector3(0.035f, 0.36f, 0.035f));
         Part(root, PrimitiveType.Cube, Metal(), new Vector3(0f, 0.06f, 0.56f), Vector3.zero, new Vector3(0.025f, 0.15f, 0.09f));
         Part(root, PrimitiveType.Cube, Metal(), new Vector3(0f, -0.02f, 0.56f), Vector3.zero, new Vector3(0.04f, 0.05f, 0.07f));
+        root.SetActive(false);
+        return root;
+    }
+
+    /// <summary>A long-handled tool from primitives: a 1.6 m pole through the fist, a head of <paramref name="head"/> at its low end.</summary>
+    static GameObject LongTool(string name, Vector3 head)
+    {
+        var root = new GameObject(name);
+        Part(root, PrimitiveType.Cylinder, Wood(), new Vector3(0f, 0f, -0.1f), new Vector3(90f, 0f, 0f), new Vector3(0.035f, 0.8f, 0.035f));
+        Part(root, PrimitiveType.Cube, head.x > 0.2f && head.z > 0.2f ? Wicker() : Metal(), new Vector3(0f, head.y * 0.5f, -0.9f), Vector3.zero, head);
         root.SetActive(false);
         return root;
     }

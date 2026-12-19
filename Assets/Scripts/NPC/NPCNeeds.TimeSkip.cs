@@ -42,9 +42,11 @@ public partial class NPCNeeds
             float midHour = (((t + next) * 0.5f) % 1440f) / 60f;
             bool asleep = IsNightHour(midHour);
             float hours = (next - t) / 60f;
+            float midMinute = (t + next) * 0.5f;
             foreach (NPCNeeds n in all)
             {
-                n.LiveHour(hours, asleep);
+                // The night watchers sleep other hours: up in their shift, the morning rest after the second (HamletNightWatch).
+                n.LiveHour(hours, n.Routine != null ? HamletNightWatch.SkipAsleep(n.Routine, midMinute, asleep) : asleep);
                 if (n.RunsOwnMeals) n.Routine.AbstractForage(t, next);
             }
             HamletHunts.AbstractStep(t, next);   // a skipped dawn: the hamlets short of food hunt

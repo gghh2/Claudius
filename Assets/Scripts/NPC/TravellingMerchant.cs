@@ -103,7 +103,7 @@ public class TravellingMerchant : MonoBehaviour, INPCDialogueContext, ITimeSkipL
     {
         Collider solid = GetComponents<Collider>().FirstOrDefault(c => c != null && !c.isTrigger);
         if (solid != null) groundOffset = Mathf.Max(0.05f, transform.position.y - solid.bounds.min.y) + 0.02f;
-        PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC pc = PlayerRegistry.Local;
         if (pc != null) player = pc.transform;
         EnterState();
     }
@@ -193,7 +193,8 @@ public class TravellingMerchant : MonoBehaviour, INPCDialogueContext, ITimeSkipL
         if (resting)
         {
             wasHeldUp = false;
-            if (NowMinutes >= restUntilMinutes) Depart();
+            // Asleep in the passers' tent: it leaves in the morning, when the tent is emptied.
+            if (NowMinutes >= restUntilMinutes && !PassersTent.Holds(gameObject)) Depart();
             return;
         }
 
@@ -370,6 +371,7 @@ public class TravellingMerchant : MonoBehaviour, INPCDialogueContext, ITimeSkipL
 
     bool CanTeleportUnseen()
     {
+        Transform player = PlayerRegistry.NearestTransform(transform.position);   // world: every player far (ADR 0003)
         if (player != null && (player.position - transform.position).sqrMagnitude
             > TravellingMerchantConfig.TeleportMinPlayerDistance * TravellingMerchantConfig.TeleportMinPlayerDistance)
             return true;

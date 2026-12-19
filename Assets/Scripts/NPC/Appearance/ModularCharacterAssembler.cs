@@ -31,8 +31,10 @@ public static class ModularCharacterAssembler
     /// </summary>
     /// <param name="helmetChanceOverride">Helmet odds; negative = from config and role.</param>
     /// <param name="immediate">DestroyImmediate (edit mode) instead of Destroy.</param>
+    /// <param name="female">A woman (lot perso_femme): never bald nor bearded, long hair at <see cref="NPCAppearanceConfig.femaleLongHairChance"/>.
+    /// A man never draws the long hair types, so the men keep the look they had before those types existed.</param>
     public static List<Renderer> Assemble(Transform root, System.Random rng, NPCAppearanceConfig config,
-                                          string role, float helmetChanceOverride = -1f, bool immediate = false)
+                                          string role, float helmetChanceOverride = -1f, bool immediate = false, bool female = false)
     {
         var keep = new HashSet<GameObject>();
 
@@ -53,8 +55,17 @@ public static class ModularCharacterAssembler
         if (!helmet)
         {
             int hairColour = rng.Next(1, 6);
-            if (rng.NextDouble() >= config.baldChance) AddPick(keep, FindDeep(root, "HAIRS"), rng, hairColour);
-            if (rng.NextDouble() < config.facialHairChance) AddPick(keep, FindDeep(root, "FACE HAIRS"), rng, hairColour);
+            bool notBald = rng.NextDouble() >= config.baldChance;
+            if (!female)
+            {
+                if (notBald) AddPick(keep, FindDeep(root, "HAIRS"), rng, hairColour, t => !CharacterAppearance.IsLongHair(t));
+            }
+            else
+            {
+                bool longHair = rng.NextDouble() < config.femaleLongHairChance;
+                AddPick(keep, FindDeep(root, "HAIRS"), rng, hairColour, t => CharacterAppearance.IsLongHair(t) == longHair);
+            }
+            if (rng.NextDouble() < config.facialHairChance && !female) AddPick(keep, FindDeep(root, "FACE HAIRS"), rng, hairColour);
             AddPick(keep, FindDeep(root, "EYEBROWS"), rng, hairColour);
             AddPick(keep, FindDeep(root, "EYES"), rng, 0);
             AddPick(keep, FindDeep(root, "NOSES"), rng, 0);
@@ -84,7 +95,8 @@ public static class ModularCharacterAssembler
         return kept;
     }
 
-    static void AddPick(HashSet<GameObject> keep, Transform category, System.Random rng, int preferredColour)
+    static void AddPick(HashSet<GameObject> keep, Transform category, System.Random rng, int preferredColour,
+                        System.Predicate<int> allowType = null)
     {
         // Always draw the same numbers, found or not, so one missing category
         // does not reshuffle the rest of the character.
@@ -107,6 +119,11 @@ public static class ModularCharacterAssembler
             parts.Add(part);
             if (!types.Contains(part.type)) types.Add(part.type);
         }
+        if (allowType != null && types.Exists(allowType)) // none allowed (prefab without the long hair): any type
+        {
+            types.RemoveAll(t => !allowType(t));
+            parts.RemoveAll(p => !allowType(p.type));
+        }
         if (parts.Count == 0) return;
         types.Sort();
 
@@ -127,7 +144,8 @@ public static class ModularCharacterAssembler
         return null;
     }
 
-    static bool IsGuard(string role, NPCAppearanceConfig config)
+    /// <summary>The role is a guard (helmet odds), read by NPCAppearance.Look too (lot mp_pnj_tenue).</summary>
+    public static bool IsGuard(string role, NPCAppearanceConfig config)
     {
         if (string.IsNullOrEmpty(role) || config.guardRoleKeywords == null) return false;
         string r = RemoveAccents(role.ToLowerInvariant());

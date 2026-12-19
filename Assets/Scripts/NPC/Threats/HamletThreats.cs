@@ -57,6 +57,7 @@ public static partial class HamletThreats
         history.Clear();
         NPCInjuries.Clear();
         ResetLive();
+        ResetWakeDraws();
         Nights = Tries = Raids = FoodStolen = HidesStolen = Injuries = DefenceKills = 0;
         StatsSinceMinute = NPCDayLogs.Now;
     }
@@ -83,6 +84,7 @@ public static partial class HamletThreats
         if (lastNight == NoNight) lastNight = NightIndex(skip.FromMinutes);
         int night = NightIndex(skip.ToMinutes);
         while (lastNight < night) { lastNight++; ResolveNight(lastNight, false); }
+        drawnNights.Clear();   // drawn ahead for this skip (HamletThreats.Wake.cs); the night that woke the player is kept
         FlushNews();
     }
 
@@ -93,12 +95,14 @@ public static partial class HamletThreats
         List<NPCHamlet> hamlets;
         List<ThreatSite> sites = BuildSites(night, live, out hamlets);
         if (sites.Count == 0) return;
-        NightOutcome o = HamletThreatRules.ResolveNight(sites, night, rng);
+        // Drawn ahead at the start of a time skip (HamletThreats.Wake.cs), else now.
+        if (!TakeDrawnNight(night, live, sites, out NightOutcome o, out bool forceLive))
+            o = HamletThreatRules.ResolveNight(sites, night, rng);
         if (!o.attempted) return;
-        // The awake player is there: the raid is played in front of him (lot M3), never simulated.
-        if (live && sites[o.site].live)
+        // The awake player is there (or was woken by it): the raid is played in front of him (lot M3), never simulated.
+        if (live && (sites[o.site].live || forceLive))
         {
-            if (liveRaid == null) StartLive(hamlets[o.site], sites[o.site], o, night);
+            if (liveRaid == null && !StartLive(hamlets[o.site], sites[o.site], o, night) && forceLive) Apply(hamlets[o.site], sites[o.site], o, night, true);
             return;
         }
         Apply(hamlets[o.site], sites[o.site], o, night, live);
@@ -133,7 +137,6 @@ public static partial class HamletThreats
         raptorOf.Clear();
         bearOf.Clear();
         EcosystemModel model = EcosystemManager.Instance != null ? EcosystemManager.Instance.Model : null;
-        Vector3? player = live ? PlayerPosition() : null;
 
         foreach (NPCHamlet h in NPCHamlet.All)
         {
@@ -160,11 +163,11 @@ public static partial class HamletThreats
                 hides = store.Amount(HamletResource.Hides), hidesCapacity = store.Capacity(HamletResource.Hides),
                 hidesFloor = ShopStock.Floor(store, HamletResource.Hides),
                 fire = HamletStoresKeeper.FireCanBurn(h),
-                vigil = false,   // RaidHour is past the bedtime of every villager
+                vigil = HamletNightWatch.HasWatch(key),   // a guard or a hunter keeps the night watch (HamletNightWatch)
                 hunters = hunters,
                 palisade = HamletThreatConfig.HasPalisade(key),
                 respiteUntilNight = respiteUntil.TryGetValue(key, out int until) ? until : int.MinValue,
-                live = player.HasValue && Flat(player.Value - c) < HamletThreatConfig.LivePlayerRadius,
+                live = live && NearestPlayerPosition(c) is Vector3 player && Flat(player - c) < HamletThreatConfig.LivePlayerRadius,
             });
             hamlets.Add(h);
         }
@@ -191,12 +194,18 @@ public static partial class HamletThreats
 
     static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
 
-    static PlayerControllerCC player;
-
+    /// <summary>The local player (the news toast is shown on this screen).</summary>
     static Vector3? PlayerPosition()
     {
-        if (player == null) player = UnityEngine.Object.FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC player = PlayerRegistry.Local;
         return player != null ? player.transform.position : (Vector3?)null;
+    }
+
+    /// <summary>World: the player nearest the hamlet (ADR 0003; solo: the only one; on a host, the clients' avatars too).</summary>
+    static Vector3? NearestPlayerPosition(Vector3 near)
+    {
+        Transform player = PlayerAnchors.NearestTransform(near);
+        return player != null ? player.position : (Vector3?)null;
     }
 
     // ───────────────────────── Outcome ─────────────────────────
@@ -269,7 +278,18 @@ public static partial class HamletThreats
         if (hides > 0) parts.Add($"{hides} peau{(hides > 1 ? "x" : "")}");
         string loot = parts.Count > 0 ? string.Join(", ", parts.ToArray()) : "presque rien";
         return $"Cette nuit, {who} {(bear ? "a" : "ont")} pillé les réserves de {place} : {loot}."
-               + (bitten != null ? $" {TextFormatter.FormatName(bitten)} a été mordu." : "");
+               + (bitten != null ? " " + BittenLine(bitten) : "");
+    }
+
+    /// <summary>
+    /// « Y a été mordue. » after the NPC's gender (BACKLOG: accord en genre); unknown: « Y porte une morsure. »,
+    /// which needs no agreement.
+    /// </summary>
+    static string BittenLine(string bitten)
+    {
+        string who = TextFormatter.FormatName(bitten);
+        char g = NPCInjuries.GenderOf(bitten);
+        return g == 'n' ? who + " porte une morsure." : who + " a été " + NPCInjuries.Agreed(g, "mordu") + ".";
     }
 
     /// <summary>The predators ate: the hunger of their territory drops (like a carcass).</summary>
@@ -326,6 +346,7 @@ public static partial class HamletThreats
     static void News(bool live, NPCHamlet hamlet, string text)
     {
         if (!live) { pendingNews.Add(text); return; }
+        if (hamlet != null) NetVisualFx.ShareToast(text, NotificationType.Warning, Center(hamlet), HamletThreatConfig.ToastRadius);   // clients' players near (mp_visuel)
         Vector3? p = PlayerPosition();
         if (p.HasValue && hamlet != null && Flat(p.Value - Center(hamlet)) < HamletThreatConfig.ToastRadius) Toast(text);
     }
@@ -334,7 +355,9 @@ public static partial class HamletThreats
     {
         if (pendingNews.Count == 0) return;
         // Several raids while away: the last one, then the count (« 3 raids en votre absence. »).
-        Toast(pendingNews.Count == 1 ? pendingNews[0] : pendingNews[pendingNews.Count - 1] + $" {pendingNews.Count} raids en votre absence.");
+        string text = pendingNews.Count == 1 ? pendingNews[0] : pendingNews[pendingNews.Count - 1] + $" {pendingNews.Count} raids en votre absence.";
+        Toast(text);
+        NetVisualFx.ShareToast(text, NotificationType.Warning, null, 0f);   // every client's player was away too (mp_visuel)
         pendingNews.Clear();
     }
 
@@ -495,9 +518,15 @@ public class HamletThreatsRunner : MonoBehaviour, ITimeSkipListener
     {
         GameClock clock = GameClock.Instance;
         if (clock == null || clock.IsSkipping || HamletStoresKeeper.Instance == null) return;
+        if (NetSession.IsClientOnly) return;   // the host's raids: news, bubbles and shouts relayed (NetVisualFx, mp_visuel)
         HamletThreats.TickLive(clock.TotalMinutes);
         HamletThreats.TickLiveRaid();
+        HamletAlarm.Tick();
     }
 
-    public void OnTimeSkipped(TimeSkip skip) => HamletThreats.CatchUp(skip);
+    public void OnTimeSkipped(TimeSkip skip)
+    {
+        if (NetSession.IsClientOnly) return;   // the host draws the nights (mp_visuel)
+        HamletThreats.CatchUp(skip);
+    }
 }

@@ -234,7 +234,7 @@ public class CompanionController : MonoBehaviour
         // Trouve le joueur
         if (player == null)
         {
-            playerController = FindFirstObjectByType<PlayerControllerCC>();
+            playerController = PlayerRegistry.Local;
             if (playerController != null)
             {
                 player = playerController.transform;

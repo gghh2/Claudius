@@ -30,6 +30,7 @@ public class NPC : MonoBehaviour
     private bool playerInRange = false;
     private bool promptShown = false;
     private bool promptFirstPerson; // view the prompt was last shown for
+    private bool promptPad;         // device the prompt's keys were named for
     private Renderer npcRenderer;
 
     void Awake()
@@ -75,7 +76,7 @@ public class NPC : MonoBehaviour
 
     void Start()
     {
-        player = FindFirstObjectByType<PlayerControllerCC>().transform;
+        player = PlayerRegistry.Local.transform;
         npcRenderer = GetComponent<Renderer>();
         
         // Applique la couleur du PNJ
@@ -111,23 +112,25 @@ public class NPC : MonoBehaviour
             NPCInteractionFocus.SetInRange(this, inRange);
         }
 
-        // First person: the NPC under the reticle is the target (InteractionAim shows its prompt).
+        // The NPC under the reticle is the target, in both views (BUG-20261217-222842). First person: its line
+        // under the reticle; third person: its name label carries the prompt.
         bool firstPerson = InteractionAim.FirstPerson;
-        if (playerInRange && firstPerson) InteractionAim.Offer(this, BuildPromptLine());
+        if (playerInRange) InteractionAim.Offer(this, firstPerson ? BuildPromptLine() : null);
 
-        // Only the focused NPC (closest in range, or aimed in first person) shows the prompt and takes E.
+        // Only the focused NPC (in range and aimed) shows the prompt and takes E.
         bool focused = playerInRange && NPCInteractionFocus.Current == this;
-        if (focused != promptShown || firstPerson != promptFirstPerson)
+        if (focused != promptShown || firstPerson != promptFirstPerson || focused && promptPad != GameInput.UsingPad)
         {
             promptShown = focused;
             promptFirstPerson = firstPerson;
+            promptPad = GameInput.UsingPad;   // « [E] Parler » / « [B] Parler » (BUG-20261218-151911)
             // The overhead « [E] Parler » would sit in the face in first person: the line under the reticle replaces it.
             ShowInteractionPrompt(focused && !firstPerson);
         }
 
         // Interaction avec E - SEULEMENT si aucun dialogue n'est ouvert
         // (not the press that just sat the player at a fire: one E, one action)
-        if (focused && Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField() && !PlayerFireSeat.TookInteractThisFrame)
+        if (focused && GameInput.Down(GameAction.Interact, KeyCode.E) && !UIInputUtils.IsTypingInInputField() && PlayerRegistry.LocalFireSeat?.TookInteractThisFrame != true)
         {
             if (DialogueUI.Instance != null && !DialogueUI.Instance.IsDialogueOpen())
             {
@@ -140,10 +143,13 @@ public class NPC : MonoBehaviour
     string BuildPromptLine()
     {
         var shopComp = GetComponent<Shop>();
-        bool hasShop = shopComp != null && shopComp.catalog != null && shopComp.catalog.Count > 0;
+        bool hasShop = shopComp != null && shopComp.IsTrading;   // catalogue, and not locked (guided-start mentor)
+        bool buys = !hasShop && shopComp != null && shopComp.Buys; // buys its trade's goods (BUG-20261217-221533)
         var qo = GetComponent<QuestObject>();
         string verb = qo != null && qo.isDeliveryTarget ? "Livrer à " : "Parler à ";
-        return verb + TextFormatter.FormatName(npcName) + " (E)" + (hasShop ? "   ·   Boutique (B)" : "");
+        string shopKey = GameInput.Label(GameAction.Shop, "B");
+        return verb + TextFormatter.FormatName(npcName) + " (" + GameInput.Label(GameAction.Interact, "E") + ")"
+               + (hasShop ? $"   ·   Boutique ({shopKey})" : buys ? $"   ·   Vendre ({shopKey})" : "");
     }
 
     void ShowInteractionPrompt(bool show)
@@ -158,23 +164,24 @@ public class NPC : MonoBehaviour
             // [B] only when the shop has at least one item (an empty Shop
             // component is still waiting for its AI catalogue).
             var shopComp = GetComponent<Shop>();
-            bool hasShop = shopComp != null && shopComp.catalog != null && shopComp.catalog.Count > 0;
-            string suffix = hasShop ? "   [B] Boutique" : "";
+            bool hasShop = shopComp != null && shopComp.IsTrading;   // catalogue, and not locked (guided-start mentor)
+            bool buys = !hasShop && shopComp != null && shopComp.Buys; // buys its trade's goods (BUG-20261217-221533)
+            string shopKey = GameInput.Bracket(GameAction.Shop), talkKey = GameInput.Bracket(GameAction.Interact);
+            string suffix = hasShop ? $"   {shopKey} Boutique" : buys ? $"   {shopKey} Vendre" : "";
 
             // Delivery target: merge the tag here to avoid a double prompt
-            // with QuestObject.
+            // with QuestObject. In French: « [E] Livrer à Nom » (was « [DELIVER TO] [E] Parler »).
             var qo = GetComponent<QuestObject>();
             bool isDeliveryTarget = qo != null && qo.isDeliveryTarget;
-            string prefix = isDeliveryTarget ? "[DELIVER TO] " : "";
+            string formattedName = TextFormatter.FormatName(npcName);
 
             if (nameDisplay != null)
             {
-                nameDisplay.SetPrompt($"{prefix}[E] Parler{suffix}");
+                nameDisplay.SetPrompt(isDeliveryTarget ? $"{talkKey} Livrer à {formattedName}{suffix}" : $"{talkKey} Parler{suffix}");
             }
             else
             {
-                string formattedName = TextFormatter.FormatName(npcName);
-                InteractionPrompt.Show($"Appuyez sur E pour parler à {prefix}{formattedName}{suffix}", transform, new Vector3(0, 2f, 0));
+                InteractionPrompt.Show($"Appuyez sur {GameInput.Label(GameAction.Interact, "E")} pour {(isDeliveryTarget ? "livrer à" : "parler à")} {formattedName}{suffix}", transform, new Vector3(0, 2f, 0));
             }
         }
         else
@@ -188,6 +195,20 @@ public class NPC : MonoBehaviour
                 InteractionPrompt.HideIfCaller(transform);
             }
         }
+    }
+
+    /// <summary>
+    /// Opens the dialogue with <paramref name="guest"/> without his E, through the very path of E (<see cref="StartDialogue"/>:
+    /// delivery, hand-ins, then <see cref="DialogueUI.StartDialogue"/> and UnifiedUIManager): « suivez-moi » then the
+    /// talk picks up once he joins the NPC (NPCRoutine.Host, F7 BUG-20261218-115303). Only for the traveller of this
+    /// screen (the dialogue panel is his), never while a dialogue is open. True when it opened.
+    /// </summary>
+    public bool TryOpenDialogueWith(Transform guest)
+    {
+        if (guest == null || player == null || guest != player) return false;   // another traveller: not this screen's panel
+        if (DialogueUI.Instance == null || DialogueUI.Instance.IsDialogueOpen()) return false;
+        StartDialogue();
+        return DialogueUI.Instance.IsDialogueOpen();
     }
 
     void StartDialogue()
@@ -226,7 +247,17 @@ public class NPC : MonoBehaviour
             // Le dialogue sera géré par CheckForFetchQuestCompletion
             return;
         }
-        
+
+        // Case 3: any other quest of this NPC with every objective done (GUIDED, EXPLORE, TALK, INTERACT,
+        // OBSERVE, ESCORT): handed in from the dialogue, « Rendre la mission » button (no key of its own).
+        JournalQuest ready = NPCQuestTurnIn.FindReadyQuest(this);
+        if (ready != null && ready.questType != QuestType.FETCH && DialogueUI.Instance != null)
+        {
+            DialogueUI.Instance.StartDialogue(GetNPCData());
+            StartCoroutine(ShowTurnInButtonDelayed(ready.questId));
+            return;
+        }
+
         // Cas normal: Dialogue IA standard
         if (DialogueUI.Instance != null)
         {
@@ -248,8 +279,8 @@ public class NPC : MonoBehaviour
         string giverName = activeQuest.giverNPCName;
         
         // Vérifie si le joueur a le colis
-        bool hasPackage = PlayerInventory.Instance != null && 
-                         PlayerInventory.Instance.HasItemsForQuest(packageName, 1, questObj.questId);
+        bool hasPackage = PlayerRegistry.LocalInventory != null && 
+                         PlayerRegistry.LocalInventory.HasItemsForQuest(packageName, 1, questObj.questId);
         
         if (DialogueUI.Instance != null)
         {
@@ -267,7 +298,7 @@ public class NPC : MonoBehaviour
     
     bool CheckForFetchQuestCompletion()
     {
-        if (QuestJournal.Instance == null || PlayerInventory.Instance == null) return false;
+        if (QuestJournal.Instance == null || PlayerRegistry.LocalInventory == null) return false;
         
         var activeQuests = QuestJournal.Instance.GetActiveQuests();
         
@@ -336,6 +367,12 @@ public class NPC : MonoBehaviour
         // Configure le bouton de rendu
         DialogueUI.Instance.ShowFetchQuestButton(questId, objectName, quantity);
     }
+
+    IEnumerator ShowTurnInButtonDelayed(string questId)
+    {
+        yield return null; // same as FETCH: the dialogue panel is set up first
+        if (DialogueUI.Instance != null) DialogueUI.Instance.ShowQuestTurnInButton(this, questId);
+    }
     
     string ExtractObjectNameFromDescription(string description)
     {
@@ -378,11 +415,12 @@ public class NPC : MonoBehaviour
         {
             name = npcName,
             role = npcRole,
-            description = npcDescription,
+            description = NPCGender.DescribeForPrompt(this), // « Une femme. … » / « Un homme. … »: right French agreements (lot perso_femme)
             // hasShop = true uniquement si le catalogue est NON VIDE.
             // Sinon le prompt IA et l'analyse d'intention SHOP n'ont pas
             // de sens (rien a vendre).
-            hasShop = shopComp != null && shopComp.catalog != null && shopComp.catalog.Count > 0
+            hasShop = shopComp != null && shopComp.IsTrading,  // + not locked: no shop prompt, catalogue or [SHOP] intent
+            buysGoods = shopComp != null && shopComp.Buys       // buys the traveller's goods (even a locked mentor)
         };
     }
     
@@ -412,4 +450,7 @@ public class NPCData
     /// boutique sur demande explicite du joueur).
     /// </summary>
     public bool hasShop;
+    /// <summary>True if this NPC buys the traveller's goods (<see cref="ShopBuyers"/>): the chat knows what it
+    /// buys, and an offer to sell opens the « Vendre » tab (BUG-20261217-221533).</summary>
+    public bool buysGoods;
 }

@@ -59,6 +59,7 @@ public class TravellingMerchantManager : MonoBehaviour
 
     IEnumerator SpawnWhenReady()
     {
+        if (NetNpcSync.ClientReceivesPopulation) yield break;   // network client: the host's merchants arrive with its NPCs (lot mp_pnj)
         yield return new WaitForSecondsRealtime(StartDelay);
         if (TravellingMerchantConfig.MerchantCount <= 0) yield break;
 

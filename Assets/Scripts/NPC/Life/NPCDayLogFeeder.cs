@@ -109,6 +109,12 @@ public static class NPCDayLogFeeder
             case ChoreKind.Woodpile: return "à fendre des bûches";
             case ChoreKind.Hides: return "au tannage des peaux";
             case ChoreKind.Fish: return "à la pêche";
+            case ChoreKind.Sweep: return "à balayer";
+            case ChoreKind.Rake: return "à ratisser le potager";
+            case ChoreKind.Hay: return "à la fourche, au foin";
+            case ChoreKind.Scythe: return "à faucher les hautes herbes";
+            case ChoreKind.Smith: return "à la forge, au marteau";
+            case ChoreKind.Wheelwright: return "à réparer une roue de charrette";
             default: return "à sa corvée";
         }
     }
@@ -120,6 +126,7 @@ public static class NPCDayLogFeeder
             case HamletResource.Food: return $"de quoi faire {units} repas";
             case HamletResource.Firewood: return $"{units} brassées de bois";
             case HamletResource.Hides: return units == 1 ? "une peau" : $"{units} peaux";
+            case HamletResource.Fodder: return units == 1 ? "une botte de foin" : $"{units} bottes de foin";
             default: return $"{units} bottes d'herbes";
         }
     }

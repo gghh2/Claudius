@@ -8,8 +8,8 @@ using UnityEngine;
 ///     claimed once, searched at run time near its home point), and goes in (hidden until
 ///     morning); without a free home, to the gathering point of the nearest
 ///     <see cref="NPCHamlet"/>, where it rests around the fire; else to its home point;
-///   - the first NPC reaching its hamlet at dusk lights it (<see cref="NPCHamlet.SetLit"/>),
-///     the first one up in the morning hands it back to daylight;
+///   - the hamlet is dark at dusk until a villager back home lights the fire, then the lanterns
+///     one by one (NPCRoutine.Lighting.cs); the first one up in the morning hands it back to daylight;
 ///   - walking in the dark, it carries a lantern (<see cref="NPCLanterns"/>, pooled lights);
 ///   - evening vigil: before its bedtime (a random hour between <see cref="BedHourMin"/> and
 ///     <see cref="BedHourMax"/>), an NPC of a hamlet first joins the fire: it sits on a free
@@ -19,7 +19,7 @@ using UnityEngine;
 /// </summary>
 public partial class NPCRoutine
 {
-    enum NightSpot { Outside, Home, Gathering }
+    enum NightSpot { Outside, Home, Gathering, Tent }   // Tent: a berth of the passers' tent (NPCRoutine.PassersTent.cs)
 
     const float NightOnLevel = 0.55f;   // WorldDaylight.Night above this: night (go home)
     const float NightOffLevel = 0.3f;   // below this: morning (hysteresis)
@@ -99,13 +99,52 @@ public partial class NPCRoutine
         }
     }
 
-    /// <summary>Night with hysteresis on the darkness (no flicker at dusk).</summary>
+    /// <summary>
+    /// Night with hysteresis on the darkness (no flicker at dusk). An NPC far from its night spot
+    /// starts its night earlier, in the evening (<see cref="HomewardEvening"/>, BACKLOG 948): the
+    /// night then holds until the morning dawn.
+    /// </summary>
     bool IsNight()
     {
         float night = WorldDaylight.Night;
-        if (nightFlag) { if (night <= NightOffLevel) nightFlag = false; }
-        else if (night >= NightOnLevel) nightFlag = true;
+        // Started early in the evening, the night holds until the morning (the trip shortens as it walks home).
+        if (nightFlag) { if (night <= NightOffLevel && !EveningHours()) nightFlag = false; }
+        else if (night >= NightOnLevel || HomewardEvening()) nightFlag = true;
         return nightFlag;
+    }
+
+    // Evening walk home (BACKLOG 948, « trajets du soir trop longs »): one game minute per real second and
+    // a hurry of ~2 m/s make 350 m of commute (NPCWorkplaces.MaxCommute) more than two game hours. Leaving
+    // at full dark, most NPCs reached the fire long after the vigil had begun (10 still on the road at 0:30).
+    const float ArriveHomeByHour = 19.25f;   // aim: home or at the fire by then
+    const float EarliestLeaveHour = 17.5f;   // never before 17:30 (user, 2026-12-16): a far NPC may arrive after dark, lantern in hand (WantsLantern)
+    const float RouteDetourFactor = 1.4f;    // trails wind: straight line x this
+    const float HomewardMarginMinutes = 20f;
+    float homewardCheckTime = -1f;
+    bool homewardCached;
+
+    /// <summary>From <see cref="EarliestLeaveHour"/> to midnight (false without a clock).</summary>
+    static bool EveningHours() => GameClock.Instance != null && GameClock.Instance.HourOfDay >= EarliestLeaveHour;
+
+    /// <summary>
+    /// Evening (after <see cref="EarliestLeaveHour"/>) and time to leave so as to reach the night spot by
+    /// <see cref="ArriveHomeByHour"/>, at the hurry pace, from where the NPC stands. Re-evaluated once a second.
+    /// False in the morning: the morning hysteresis of <see cref="IsNight"/> is unchanged.
+    /// </summary>
+    bool HomewardEvening()
+    {
+        if (GameClock.Instance == null || !errandsEnabled || IsQuestBound()) return false;
+        if (Time.time < homewardCheckTime) return homewardCached;
+        homewardCheckTime = Time.time + 1f;
+        float hour = GameClock.Instance.HourOfDay;
+        if (hour < EarliestLeaveHour) return homewardCached = false;
+        if (hour >= ArriveHomeByHour) return homewardCached = true;
+        Vector3 target = myHome != null ? myHome.Door : HomeHamlet != null ? HomeHamlet.GatheringPoint : home;
+        float metres = WorldRouteGraph.FlatDistance(transform.position, target) * RouteDetourFactor;
+        float pace = Mathf.Max(0.5f, hurrySpeed);
+        // Game minutes of the walk at the clock's speed over it (day 0.2 -> night 0.6 min/s around 18:00).
+        float tripMinutes = GameClock.Instance.GameMinutesOver(metres / pace) + HomewardMarginMinutes;
+        return homewardCached = hour >= ArriveHomeByHour - tripMinutes / 60f;
     }
 
     /// <summary>Picks where to spend the night and walks there.</summary>
@@ -158,6 +197,30 @@ public partial class NPCRoutine
         return true;
     }
 
+    // ───────────────────────── Rising for a fight (HamletDefence) ─────────────────────────
+
+    bool roseFromVigil;
+
+    /// <summary>Awake and seated at the hamlet fire for the evening vigil, or standing there on its night watch (not asleep,
+    /// not indoors): may stand up / go to fight.</summary>
+    public bool CanRiseForDefence => inVigil && (Posed || OnNightWatch) && !sheltered && !napping;
+
+    /// <summary>Stands up from the vigil for a fight (<see cref="NPCDefender"/>): seat freed, body free to move.</summary>
+    public void RiseForDefence()
+    {
+        if (!CanRiseForDefence) return;
+        roseFromVigil = true;
+        AbandonVigil();
+    }
+
+    /// <summary>The fight is over: one that rose from the vigil goes back to the fire (or to bed past bedtime).</summary>
+    public void AfterDefence()
+    {
+        if (!roseFromVigil) return;
+        roseFromVigil = false;
+        if (IsNight() && Current == State.Rest && !sheltered) StartNight();
+    }
+
     /// <summary>Gave up reaching the fire: frees the seat, rests where it stands.</summary>
     void AbandonVigil()
     {
@@ -195,7 +258,7 @@ public partial class NPCRoutine
                 nightHamlet = myHome.Hamlet;
                 target = myHome.Door;
             }
-            else
+            else if (!TryPassersTent(ref target)) // no bed: a berth of the passers' tent first (NPCRoutine.PassersTent.cs)
             {
                 NPCHamlet hamlet = NPCHamlet.Nearest(home);
                 if (hamlet != null && WorldRouteGraph.FlatDistance(hamlet.GatheringPoint, home) <= HamletSearchRadius)
@@ -211,11 +274,14 @@ public partial class NPCRoutine
             restSpot = target;
             if (nightHamlet != null && VigilGoesOn()) target = PickVigilSpot();
         }
+        else if (!errandsEnabled) TryPassersTent(ref target); // a halted merchant sleeps in the passers' tent
         return target;
     }
 
-    /// <summary>The evening is still young and the hamlet fire has wood (none left: everyone goes to bed).</summary>
-    bool VigilGoesOn() => BeforeBedtime() && HamletStores.FireCanBurn(nightHamlet);
+    /// <summary>The evening is still young and the hamlet fire has wood (none left: everyone goes to bed); or this villager keeps
+    /// the night watch now (NPCRoutine.NightWatch.cs: up past bedtime until midnight, or from midnight to the morning).</summary>
+    bool VigilGoesOn() => (BeforeBedtime() && HamletStores.FireCanBurn(nightHamlet) && !WeatherSystem.VigilRainedOut) // no vigil in the rain (SPEC_meteo §4.3)
+                          || WatchVigilHolds();
 
     /// <summary>Tonight's bedtime drawn once per night; true while the evening is still young.</summary>
     bool BeforeBedtime()
@@ -294,9 +360,9 @@ public partial class NPCRoutine
         {
             Vector3 here = transform.position;
             float groundY = GroundYUnder(here);
+            SnapFacing(nightFocus); // towards the fire, once: seated, the body no longer turns
             SetPose(BodyPose.SitGround);
             PlaceFeetAt(new Vector3(here.x, groundY, here.z), transform.rotation);
-            FaceTowards(nightFocus);
         }
         vigilTurnEnd = Time.time + Random.Range(0.5f, 3f);
         TakeSupperAtFire(); // NPCRoutine.Needs.cs
@@ -386,15 +452,16 @@ public partial class NPCRoutine
 
     void LieDown()
     {
+        if (LieInTent()) return; // NPCRoutine.PassersTent.cs
         if (nightSpot == NightSpot.Gathering) SetPose(BodyPose.Lie);
         else SetPose(BodyPose.Stand);
     }
 
-    /// <summary>Reached its night spot: lights the hamlet if still dark, goes in or rests outside.</summary>
+    /// <summary>Reached its night spot: lights what is still dark in its hamlet, then goes in or rests outside.</summary>
     void ArriveForNight()
     {
         SetAnchor(transform.position, homeZone, Errand.Home);
-        if (nightHamlet != null && nightHamlet.Lit != true) nightHamlet.SetLit(true);
+        if (TryStartLightingRound()) return; // the fire and the lanterns first, by hand (NPCRoutine.Lighting.cs)
         if (inVigil)
         {
             Enter(State.Rest);
@@ -414,26 +481,33 @@ public partial class NPCRoutine
     {
         if (!IsNight()) { WakeUp(); return; }
         if (UpdateStranded()) return; // NPCRoutine.Stranded.cs
+        if (CheckVigilLighting()) return; // a light still dark: gets up and lights it (NPCRoutine.Lighting.cs)
         if (inVigil)
         {
             if (!VigilGoesOn()) { EndVigil(); return; }
-            UpdateVigil();
-            if (vigilSeat == null && hasNightFocus && animator != null && animator.Pose == BodyPose.SitGround) FaceTowards(nightFocus);
+            UpdateVigil(); // head and chest only (NPCAnimator look-at): the body faces the fire since it sat down
             return;
         }
         if (hasNightFocus) FaceTowards(nightFocus);
         else LookAround();
     }
 
-    /// <summary>Morning: the hamlet goes back to daylight lighting, the day starts.</summary>
+    /// <summary>
+    /// Morning: the day starts. Nothing left lit in its hamlet: back to daylight now; lanterns still lit: it goes to
+    /// put them out by hand first (NPCRoutine.Lighting.cs), one hour after sunrise at the latest (HamletNightLighting).
+    /// </summary>
     void WakeUp()
     {
-        if (nightHamlet != null && nightHamlet.Lit == true) nightHamlet.SetLit(null);
+        EndLightingRound();
+        lightSkipped.Clear();
+        if (nightHamlet != null) nightHamlet.TryEndNight();
+        douseOnWake = nightHamlet != null && nightHamlet.Lit.HasValue;
         hasNightFocus = false;
         inVigil = false;
         bedHour = -1f;
         ClearStrand();
         ReleaseSeat();
+        ReleaseTentBerth(); // NPCRoutine.PassersTent.cs
         SetAttention(null, false);
         SetPose(BodyPose.Stand);
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
@@ -441,6 +515,7 @@ public partial class NPCRoutine
         Enter(State.Idle);
         TakeBreakfast(); // NPCRoutine.Needs.cs
         nextDecisionTime = Time.time + Random.Range(0.5f, 6f); // not the whole village at once
+        BeginMorningRest(); // the second watcher of the night goes back in to sleep (NPCRoutine.NightWatch.cs)
     }
 
     // ───────────────────────── Indoors ─────────────────────────

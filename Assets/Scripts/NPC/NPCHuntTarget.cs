@@ -21,7 +21,7 @@ public class NPCHuntTarget : HuntTarget
     public override bool IsPlayer => false;
 
     public override bool IsHuntable =>
-        Time.timeScale > 0f && (movement == null || !movement.IsInDialogue);
+        !GamePause.IsPaused && (movement == null || !movement.IsInDialogue);
 
     /// <summary>Pieds (bas du collider) : meme reference que les creatures.</summary>
     public override Vector3 Position

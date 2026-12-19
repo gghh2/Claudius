@@ -28,6 +28,8 @@ public partial class NPCRoutine
         bool onTheWay = Current == State.Travel || Current == State.GoHome;
         Errand errand = onTheWay ? travelErrand : CurrentErrand;
 
+        string watch = NightWatchLabel(); // NPCRoutine.NightWatch.cs
+        if (watch != null) return watch;
         if (napping) return "Sieste";
         if (Time.time < needsBusyUntil) return errand == Errand.Drink ? "Boit" : "Mange";
 
@@ -39,6 +41,7 @@ public partial class NPCRoutine
                 if (inVigil) return "Veillée au feu";
                 if (nightFlag)
                     return nightSpot == NightSpot.Gathering ? "Dort près du feu"
+                         : nightSpot == NightSpot.Tent ? "Dort sous la tente des passants"
                          : nightSpot == NightSpot.Home ? "Chez soi (nuit)" : "Dort dehors";
                 return "Se repose";
             case State.Chat: return "Discute" + Suffix(DoingLabel(errand));
@@ -64,7 +67,7 @@ public partial class NPCRoutine
             case Errand.Work: return "Va au travail" + Suffix(ZoneLabel(travelZone));
             case Errand.Market: return "Va au marché";
             case Errand.VisitFriend: return "Va voir " + NameOf(friend);
-            case Errand.Chore: return "Va à sa corvée : " + ChoreName(choreKind);
+            case Errand.Chore: return "Va à sa corvée : " + ChoreName(choreKind) + ToolTabSuffix();
             case Errand.Meal: return "Va manger au feu";
             case Errand.Drink: return "Va boire";
             case Errand.Hunt: return "Part chasser";
@@ -82,7 +85,7 @@ public partial class NPCRoutine
             case Errand.VisitFriend: return "Chez " + NameOf(friend);
             case Errand.Chore:
                 return "Corvée : " + ChoreName(choreKind) + (choreKind == ChoreKind.Fish ? FishStocks.TabSuffix(NpcName) : "")
-                       + (choreBout ? "" : " (pause)");
+                       + (choreBout ? "" : " (pause)") + ToolTabSuffix();
             case Errand.Meal: return "Repas au feu";
             case Errand.Drink: return "À l'eau";
             case Errand.Hunt: return "Chasse";
@@ -108,6 +111,12 @@ public partial class NPCRoutine
             case ChoreKind.Woodcut: return "abattage";
             case ChoreKind.Gather: return "cueillette";
             case ChoreKind.Fish: return "pêche";
+            case ChoreKind.Sweep: return "balayage";
+            case ChoreKind.Rake: return "ratissage";
+            case ChoreKind.Hay: return "foin (fourche)";
+            case ChoreKind.Scythe: return "fauche";
+            case ChoreKind.Smith: return "forge (enclume)";
+            case ChoreKind.Wheelwright: return "charronnage (roue)";
             default: return "travaux";
         }
     }

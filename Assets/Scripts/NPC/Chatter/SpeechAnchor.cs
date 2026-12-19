@@ -2,15 +2,13 @@ using UnityEngine;
 
 /// <summary>
 /// Where a speech bubble sits above an NPC: just over the head as it is NOW (the head bone,
-/// so a villager seated at the fire gets it lower), and never under the visible name label
-/// (<see cref="NPCNameDisplay"/>), which stays at standing height: the bubble stacks above it.
+/// so a villager seated at the fire gets it lower). The name label (<see cref="NPCNameDisplay"/>) is on
+/// screen now: the bubble steps above it in screen units (<see cref="SpeechBubble"/>), see <see cref="Label"/>.
 /// </summary>
 public class SpeechAnchor
 {
     /// <summary>Gap between the top of the head and the bottom of the bubble.</summary>
     public const float HeadClearance = 0.3f;
-    /// <summary>Gap between the name label and the bottom of the bubble.</summary>
-    public const float LabelClearance = 0.15f;
     /// <summary>Fallback when the model has neither a humanoid head nor renderers.</summary>
     const float DefaultHeight = 2.2f;
 
@@ -20,6 +18,8 @@ public class SpeechAnchor
     readonly NPCNameDisplay label;
 
     public Transform Root => root;
+    /// <summary>The speaker's name label, or null.</summary>
+    public NPCNameDisplay Label => label;
 
     public SpeechAnchor(Transform npc)
     {
@@ -35,10 +35,7 @@ public class SpeechAnchor
     {
         Vector3 pos = root.position;
         float top = HeadTop();
-        Vector3 p = new Vector3(pos.x, top + HeadClearance, pos.z);
-        if (label != null && label.TryGetLabelTop(out Vector3 labelTop) && labelTop.y + LabelClearance > p.y)
-            p.y = labelTop.y + LabelClearance;
-        return p;
+        return new Vector3(pos.x, top + HeadClearance, pos.z);
     }
 
     float HeadTop()

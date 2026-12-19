@@ -5,7 +5,8 @@ using UnityEngine;
 /// does not walk the skipped hours, it is placed where its routine puts it at the
 /// arrival hour, then its day goes on from there:
 ///   - night: its night spot (<see cref="PickNightSpot"/>: its home's door and inside,
-///     or the hamlet fire, or its home point), the hamlet lit as on a normal dusk;
+///     or the hamlet fire, or its home point), its hamlet lit at once (fire and lanterns: someone was home
+///     all evening; HamletNightLighting leaves dark the hamlets nobody is back in);
 ///   - day: today's agenda (redrawn if the day changed), at its workplace, at the market
 ///     or at home; a planned friend visit is dropped.
 /// A merchant on the road is left to <see cref="TravellingMerchant"/> (order 190).
@@ -20,8 +21,10 @@ public partial class NPCRoutine : ITimeSkipListener
         if (!started || movement == null || GameClock.Instance == null) return;
         if (movement.RoutineSuspended) return;   // merchant on the road: TravellingMerchant places it
 
+        EndLookoutForSkip(); // a lookout up its tower or on the ladder: down, placed afresh (NPCRoutine.NightWatch.cs)
         LeaveChat();
         ReleaseWatch();
+        ReleaseStormCover(); // the storm is sought again after the skip if it still rages (NPCRoutine.Weather.cs)
         SetAttention(null, false);
         if (movement.IsFleeing) movement.StopFleeing();
         movement.ClearDestination();
@@ -37,7 +40,8 @@ public partial class NPCRoutine : ITimeSkipListener
         // Fresh night state from the refreshed daylight (no hysteresis carried over the jump).
         nightFlag = WorldDaylight.Night >= NightOnLevel;
         if (nightFlag) SnapToNight();
-        else SnapToDay();
+        else if (!SnapToMorningRest()) SnapToDay(); // the night watcher sleeps its morning rest (NPCRoutine.NightWatch.cs)
+        SyncLanternAfterSkip(); // its lantern in hand at night, on its hook by day (NPCRoutine.Lantern.cs)
         nextDecisionTime = Time.time + Random.Range(0.5f, DecisionInterval * 2f);
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.NPC))
@@ -46,17 +50,21 @@ public partial class NPCRoutine : ITimeSkipListener
 
     void SnapToNight()
     {
-        if (Current == State.Sheltered) return; // already in for the night
+        if (Current == State.Sheltered && !WatchPullsOutOfShelter()) return; // already in for the night
+        if (Current == State.Sheltered) RestoreFromShelter();               // its night watch now: at the fire (NightWatch.cs)
         Vector3 target = PickNightSpot();
         TeleportTo(target);
         travelErrand = Errand.Home;
-        ArriveForNight(); // anchor, hamlet lit, indoors or resting outside
+        EndLightingRound();
+        if (nightHamlet != null) nightHamlet.LightAllNow(); // lit during the skipped evening (no round to walk)
+        ArriveForNight(); // anchor, indoors or resting outside
     }
 
     void SnapToDay()
     {
         if (Current == State.Sheltered || Current == State.Away) RestoreFromShelter();
-        if (nightHamlet != null && nightHamlet.Lit == true) nightHamlet.SetLit(null);
+        EndLightingRound();
+        if (nightHamlet != null && nightHamlet.Lit.HasValue) nightHamlet.SetLit(null);
         hasNightFocus = false;
 
         RefreshAgenda();

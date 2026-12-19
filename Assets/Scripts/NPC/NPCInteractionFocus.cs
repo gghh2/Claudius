@@ -2,11 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Picks the single NPC the player is interacting with: the closest one in
-/// interaction range, preferring those in front of the camera. Only this NPC
-/// shows "[E] Parler / [B] Boutique" and answers the E key, so NPCs standing
-/// together no longer stack prompts or compete for the key.
-/// In first person it is the NPC under the reticle (<see cref="InteractionAim"/>).
+/// Picks the single NPC the player is interacting with. Only this NPC shows
+/// "[E] Parler / [B] Boutique" (with its name) and answers the E key, so NPCs
+/// standing together no longer stack prompts or compete for the key.
+/// It is the NPC under the aim point (<see cref="InteractionAim"/>), in first and third person alike
+/// (BUG-20261217-222842): the reticle decides, among the NPCs in interaction range and every other
+/// interactable (a seat, the fire, a node), so E never talks to one NPC while another thing is aimed.
+/// Its name shows (<see cref="NPCNameDisplay"/>); with none in reach, the NPC looked at farther away
+/// (<see cref="NPCLookTarget"/>, same aim ray) shows its name without a prompt.
 /// </summary>
 public static class NPCInteractionFocus
 {
@@ -22,7 +25,7 @@ public static class NPCInteractionFocus
         computedFrame = -1;
     }
 
-    /// <summary>True if at least one NPC is in range (other names fade a bit).</summary>
+    /// <summary>True if an NPC is the interaction target (other E users give way).</summary>
     public static bool Any => Current != null;
 
     /// <summary>The focused NPC this frame, or null.</summary>
@@ -34,31 +37,9 @@ public static class NPCInteractionFocus
             computedFrame = Time.frameCount;
             current = null;
             InRange.RemoveWhere(n => n == null || !n.isActiveAndEnabled);
-            if (InteractionAim.FirstPerson)
-            {
-                Component aimed = InteractionAim.Target;
-                NPC npc = aimed != null ? aimed.GetComponent<NPC>() : null;
-                if (npc != null && InRange.Contains(npc)) current = npc;
-                return current;
-            }
-            float best = float.MaxValue;
-            Camera cam = Camera.main;
-            PlayerControllerCC player = Object.FindFirstObjectByType<PlayerControllerCC>();
-            Vector3 origin = player != null ? player.transform.position : (cam != null ? cam.transform.position : Vector3.zero);
-
-            InRange.RemoveWhere(n => n == null || !n.isActiveAndEnabled);
-            foreach (NPC npc in InRange)
-            {
-                float score = (npc.transform.position - origin).sqrMagnitude;
-                if (cam != null)
-                {
-                    Vector3 toNpc = npc.transform.position - cam.transform.position;
-                    if (Vector3.Dot(cam.transform.forward, toNpc) < 0f) score *= 4f; // behind the camera
-                }
-                if (score < best) { best = score; current = npc; }
-            }
-            // A fire seat clearly looked at wins over the NPC: one prompt, one action for E (BUG-20261214-194636).
-            if (current != null && PlayerFireSeat.SeatClearlyAimedOver(current)) current = null;
+            Component aimed = InteractionAim.Target;
+            NPC npc = aimed != null ? aimed.GetComponent<NPC>() : null;
+            if (npc != null && InRange.Contains(npc)) current = npc;
             return current;
         }
     }

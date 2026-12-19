@@ -57,6 +57,7 @@ public class NPCAnimator : MonoBehaviour
     bool baseCaptured;
     float seatOffset;
     FootPlantIK footIK;
+    Shop shop;
 
     public void Init(NPCAppearanceConfig appearanceConfig)
     {
@@ -82,6 +83,12 @@ public class NPCAnimator : MonoBehaviour
 
     public BodyPose Pose => pose;
 
+    /// <summary>Seat surface height of the current pose (network replication, lot mp_pnj).</summary>
+    public float SeatHeight => seatHeight;
+
+    /// <summary>Who the NPC faces in a dialogue held by a network client (host side, lot mp_pnj); null: the local player.</summary>
+    public Transform DialogueFocus { get; set; }
+
     /// <summary>The root was moved by script (seat snap, teleport): no fake speed spike.</summary>
     public void Teleported()
     {
@@ -96,12 +103,13 @@ public class NPCAnimator : MonoBehaviour
         root = transform.parent != null ? transform.parent : transform;
         movement = root.GetComponent<NPCMovement>();
         routine = root.GetComponent<NPCRoutine>();
+        shop = root.GetComponent<Shop>();
         lastPosition = root.position;
     }
 
     void Start()
     {
-        PlayerControllerCC pc = FindFirstObjectByType<PlayerControllerCC>();
+        PlayerControllerCC pc = PlayerRegistry.Local;
         if (pc != null) player = pc.transform;
     }
 
@@ -119,7 +127,7 @@ public class NPCAnimator : MonoBehaviour
         delta.y = 0f;
         lastPosition = root.position;
 
-        Transform focus = inDialogue ? player : attentionTarget;
+        Transform focus = inDialogue ? (DialogueFocus != null ? DialogueFocus : player) : attentionTarget;
         bool talking = inDialogue || attentionTalking;
 
         float speed = talking ? 0f : delta.magnitude / dt;
@@ -146,10 +154,14 @@ public class NPCAnimator : MonoBehaviour
         if (focus != null && smoothedSpeed < 0.3f && pose == BodyPose.Stand) Face(focus, dt);
 
         float targetWeight = 0f;
+        Transform passer;
         if (focus != null) targetWeight = config.talkLookAtWeight;
-        else if (player != null && config.glanceDistance > 0f
-                 && (player.position - root.position).sqrMagnitude < config.glanceDistance * config.glanceDistance
-                 && IsInFront(player.position))
+        else if (AtCounter())
+            targetWeight = config.talkLookAtWeight; // a keeper looks at the customer at its counter (head and chest)
+        else if (config.glanceDistance > 0f
+                 && (passer = PlayerRegistry.NearestTransform(root.position)) != null   // world: the nearest player (ADR 0003)
+                 && (passer.position - root.position).sqrMagnitude < config.glanceDistance * config.glanceDistance
+                 && IsInFront(passer.position))
             targetWeight = config.talkLookAtWeight * 0.6f;
         lookAtWeight = Mathf.MoveTowards(lookAtWeight, targetWeight, LookAtBlendRate * dt);
     }
@@ -202,6 +214,15 @@ public class NPCAnimator : MonoBehaviour
         root.rotation = Quaternion.Slerp(root.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-TurnSpeed * dt));
     }
 
+    /// <summary>A keeper with something to sell, the player at its counter and not behind it (the head cannot turn that far).</summary>
+    bool AtCounter()
+    {
+        if (shop == null || player == null || !shop.HasCatalog || !shop.PlayerInRange) return false;
+        Vector3 to = player.position - root.position;
+        to.y = 0f;
+        return to.sqrMagnitude > 0.01f && Vector3.Dot(root.forward, to.normalized) > -0.3f;
+    }
+
     bool IsInFront(Vector3 point)
     {
         Vector3 to = point - root.position;
@@ -213,7 +234,7 @@ public class NPCAnimator : MonoBehaviour
     {
         get
         {
-            if (movement != null && movement.IsInDialogue) return player;
+            if (movement != null && movement.IsInDialogue) return DialogueFocus != null ? DialogueFocus : player;
             return attentionTarget != null ? attentionTarget : player;
         }
     }

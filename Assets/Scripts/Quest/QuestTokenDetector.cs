@@ -14,7 +14,8 @@ public enum QuestType
     ESCORT,     // Escorter quelqu'un
     TREASURE,   // Déterrer un trésor à un emplacement aléatoire
     OBSERVE,    // Observer une espèce animale (carnet de faune), cf. ObserveQuestRules
-    GUIDED      // Début de partie guidé : mission scriptée du mentor (GuidedStartDirector), jamais émise par l'IA
+    GUIDED,     // Début de partie guidé : mission scriptée du mentor (GuidedStartDirector), jamais émise par l'IA
+    HUNT        // Abattre la bête qui rôde près d'un hameau et rapporter une preuve, cf. HuntQuestRules (sérialisé par index : ajouter à la fin)
 }
 
 [System.Serializable]
@@ -58,7 +59,9 @@ public class QuestTokenDetector : MonoBehaviour
         // The name stops at the first colon: a trailing « :zone » hint from the model is dropped.
         { QuestType.TREASURE, @"\[QUEST:TREASURE:([^:\]]+)(?::[^\]]*)?\]" },
         // OBSERVE : espèce, zone ou wilderness, comportement facultatif.
-        { QuestType.OBSERVE, ObserveQuestRules.TokenPattern }
+        { QuestType.OBSERVE, ObserveQuestRules.TokenPattern },
+        // HUNT : espèce, hameau où elle rôde. Résolu sur un vrai territoire proche (HuntQuestRules.Resolve).
+        { QuestType.HUNT, HuntQuestRules.TokenPattern }
     };
 
     // Identifiants de zone canoniques (cf. AIDialogueManager / CLAUDE.md).
@@ -78,7 +81,10 @@ public class QuestTokenDetector : MonoBehaviour
         "wilderness", "wild", "nature", "sauvage", "cascade", "chute", "lac", "etang",
         "riviere", "fleuve", "gue", "foret", "jungle", "clairiere", "crete", "belvedere",
         "falaise", "ravin", "combe", "gorge", "grotte", "ossement", "squelette", "carcasse",
-        "prairie", "plateau", "tyran", "raptor"
+        "prairie", "plateau", "tyran", "raptor",
+        // Woods (BUG-20261218-145345: « woodland », « woodcutting_hut » for fresh branches were unknown zones, the
+        // mission silently dropped).
+        "wood", "forest", "bois", "lisiere", "bosquet", "taillis", "fourre", "marais", "swamp", "lake", "river", "meadow"
     };
 
     // Quantité maximale plausible pour une quête FETCH (garde-fou anti-absurde).
@@ -150,8 +156,11 @@ public class QuestTokenDetector : MonoBehaviour
                 {
                     ResolveTargetZone(token, giverPosition, conversationContext);
 
-                    // Validate that the quest can actually be created
-                    if (IsQuestTokenValid(token))
+                    // Validate that the quest can actually be created (HUNT: a real beast near the giver's hamlet)
+                    bool valid = questType == QuestType.HUNT
+                        ? HuntQuestRules.Resolve(token, giverPosition)
+                        : IsQuestTokenValid(token);
+                    if (valid)
                     {
                         detectedQuests.Add(token);
                         
@@ -160,8 +169,8 @@ public class QuestTokenDetector : MonoBehaviour
                     }
                     else
                     {
-                        if (debugMode)
-                            Debug.LogWarning($"Token détecté mais INVALIDE: {token.questType} - {token.description} (zone ou type non supporté)");
+                        // Always logged, like the analysis output: a proposal lost without a word is undiagnosable (BUG-20261218-145345).
+                        Debug.LogWarning($"[QuestAnalysis] Token rejeté : {token.questType} - {token.description} (zone « {token.zoneName} », objet « {token.objectName} »)");
                     }
                 }
             }
@@ -307,6 +316,11 @@ public class QuestTokenDetector : MonoBehaviour
                 case QuestType.OBSERVE:
                     // [QUEST:OBSERVE:velociraptor:gue_riviere:boit] — résolu dans IsQuestTokenValid.
                     ObserveQuestRules.Parse(token, match);
+                    break;
+
+                case QuestType.HUNT:
+                    // [QUEST:HUNT:bear:poste_de_garde] — territoire choisi dans HuntQuestRules.Resolve.
+                    HuntQuestRules.Parse(token, match);
                     break;
             }
 
@@ -505,6 +519,20 @@ public class QuestTokenDetector : MonoBehaviour
                 Debug.LogWarning($"[QUEST] FETCH : aucune zone à plus de {MinFetchZoneDistance:F0} m du donneur, zone proche gardée");
         }
 
+        // An EXPLORE sends the player somewhere new (F7 BUG-20261218-115441: « Explorez l'Ancien labyrinthe », a hamlet
+        // where he stood): never a place people live in, never one next to the giver. None left: the token is rejected.
+        bool explore = token.questType == QuestType.EXPLORE;
+        if (explore)
+        {
+            candidates = candidates.Where(z => !IsInhabited(z)
+                && (!giverPos.HasValue || FlatDistance(z.transform.position, giverPos.Value) >= MinExploreZoneDistance)).ToList();
+            if (candidates.Count == 0)
+            {
+                RejectExplore(token, rawZone, "aucun lieu inhabité assez loin du donneur");
+                return;
+            }
+        }
+
         QuestZone chosen = null;
         string reason = null;
 
@@ -543,12 +571,26 @@ public class QuestTokenDetector : MonoBehaviour
                 if (chosen != null) reason = "type " + token.zoneType.Value + ", la plus proche";
             }
 
-            // 5. Aucune zone de ce type ne supporte l'objet : ancien fallback.
+            // 5. Aucune zone de ce type ne supporte l'objet : ancien fallback (pas pour EXPLORE : « les ruines »
+            //    ne deviennent pas un lieu sauvage au hasard).
+            if (chosen == null && explore)
+            {
+                RejectExplore(token, rawZone, "aucun lieu de ce type inhabité et assez loin");
+                return;
+            }
             if (chosen == null)
             {
                 chosen = ClosestZone(candidates, giverPos);
                 if (chosen != null) reason = "aucune zone " + token.zoneType.Value + " ne supporte " + token.objectType.Value + " — fallback";
             }
+        }
+
+        // A FETCH whose place the AI made up (no known word): the zone named in the talk, else the nearest one that
+        // holds such things (away from the giver), rather than a mission silently lost (BUG-20261218-145345).
+        if (chosen == null && !token.zoneType.HasValue && token.questType == QuestType.FETCH && candidates.Count > 0)
+        {
+            chosen = FindMentionedZone(candidates, context, giverPos) ?? ClosestZone(candidates, giverPos);
+            if (chosen != null) reason = "zone inconnue « " + rawZone + " », repli";
         }
 
         if (chosen == null) return;
@@ -559,6 +601,34 @@ public class QuestTokenDetector : MonoBehaviour
 
         if (GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
             Debug.Log($"[QUEST] Zone résolue : '{rawZone}' → '{chosen.zoneName}' ({chosen.zoneType}) [{reason}]");
+    }
+
+    /// <summary>Minimum distance (m, flat) between an EXPLORE giver and the place to explore.</summary>
+    const float MinExploreZoneDistance = 80f;
+    /// <summary>A hamlet gathering point this close to a zone makes it a lived-in place (m, flat).</summary>
+    const float InhabitedZoneReach = 60f;
+
+    /// <summary>People live there: a hamlet bears its id, or a hamlet's fire stands within reach of it.</summary>
+    static bool IsInhabited(QuestZone zone)
+    {
+        if (zone == null) return false;
+        string key = NormalizeForMatch(zone.zoneName);
+        float reach = Mathf.Max(InhabitedZoneReach, zone.spawnRadius + 20f);
+        foreach (NPCHamlet h in NPCHamlet.All)
+        {
+            if (h == null) continue;
+            if (key.Length > 0 && NormalizeForMatch(HamletStores.KeyOf(h)) == key) return true;
+            if (FlatDistance(h.GatheringPoint, zone.transform.position) <= reach) return true;
+        }
+        return false;
+    }
+
+    /// <summary>No zone for this EXPLORE: the zone type is cleared, so <see cref="IsQuestTokenValid"/> rejects it.</summary>
+    void RejectExplore(QuestToken token, string rawZone, string why)
+    {
+        token.zoneType = null;
+        if (debugMode || GlobalDebugManager.IsDebugEnabled(DebugSystem.Quest))
+            Debug.Log($"[QUEST] EXPLORE '{rawZone}' rejeté : {why}");
     }
 
     static QuestZone FindMentionedZone(List<QuestZone> zones, string context, Vector3? giverPos)
@@ -676,6 +746,8 @@ public class QuestTokenDetector : MonoBehaviour
                 return ObserveQuestRules.Sentence(t, display);
             case QuestType.GUIDED:
                 return t.description ?? string.Empty; // scripted text (GuidedStartSteps)
+            case QuestType.HUNT:
+                return HuntQuestRules.Sentence(t);
             default:
                 return obj ?? target ?? zone ?? string.Empty;
         }

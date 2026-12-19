@@ -39,7 +39,8 @@ public class GuidedStartDirector : MonoBehaviour
     const float ProposalDelay = 1.5f;       // s after the mentor's dialogue opens (her welcome first)
     const float SleepHamletMeters = 120f;
     const float RaidNearMeters = 100f;
-    const float StaleMentorMeters = 80f;     // a mentor found farther from the hamlet is a stale one
+    const float StaleMentorMeters = 80f;
+    const float ArrivalDriftMeters = 25f;       // farther than a sprint in the first seconds: moved by something else     // a mentor found farther from the hamlet is a stale one
     const int MaxRaidAttempts = 3;
 
     static GuidedStartSaveData pendingLoad;
@@ -121,7 +122,8 @@ public class GuidedStartDirector : MonoBehaviour
         while ((EcosystemManager.Instance == null || !EcosystemManager.Instance.Initialized) && Time.realtimeSinceStartup < until)
             yield return null;
 
-        NPCHamlet hamlet = GuidedStartAdapters.PickTeachingHamlet();
+        Vector3 start = GuidedStartAdapters.PlayerStart();
+        NPCHamlet hamlet = GuidedStartAdapters.PickArrivalHamlet(start);   // fixed hamlet (decision 2026-12-16), score as fallback
         if (hamlet == null)
         {
             Debug.LogWarning("[GuidedStart] Aucun hameau utilisable : début guidé annulé.");
@@ -130,7 +132,11 @@ public class GuidedStartDirector : MonoBehaviour
         }
         state.hamletZoneId = HamletStores.KeyOf(hamlet);
         NPCHamlet from = GuidedStartAdapters.NearestOtherHamlet(hamlet);
-        GuidedStartAdapters.PlaceArrival(hamlet, from);
+        Vector3? arrival = GuidedStartAdapters.PlaceArrival(hamlet, from);
+        // Always logged: the one line that tells where a new game put the player.
+        Debug.Log($"[GuidedStart] Arrivée : {HamletLabel.Of(state.hamletZoneId)} (depuis {(from != null ? HamletLabel.Of(HamletStores.KeyOf(from)) : "-")}), " +
+                  $"joueur {start} -> {(arrival.HasValue ? arrival.Value.ToString() : "introuvable")}");
+        if (arrival.HasValue) StartCoroutine(HoldArrival(arrival.Value, hamlet, from));
         GuidedStartAdapters.GiveStarterKit();
         GuidedStartAdapters.ShowArrivalLine(GuidedStartSteps.ArrivalLine(
             from != null ? HamletLabel.Of(HamletStores.KeyOf(from)) : null, HamletLabel.Of(state.hamletZoneId)));
@@ -153,6 +159,21 @@ public class GuidedStartDirector : MonoBehaviour
         startPending = false;
         GuidedStartAdapters.Toast(GuidedStartSteps.BeckonToast);
         if (Debugging) Debug.Log($"[GuidedStart] Mentor {state.mentorName} au hameau {state.hamletZoneId}");
+    }
+
+    /// <summary>
+    /// Something in the scene start-up may still put the player back (a late spawn, a controller): checked twice in
+    /// the first seconds; moved away by more than the player can walk meanwhile -> placed again, with a warning.
+    /// </summary>
+    IEnumerator HoldArrival(Vector3 point, NPCHamlet hamlet, NPCHamlet from)
+    {
+        foreach (float wait in new[] { 0.5f, 2f })
+        {
+            yield return new WaitForSecondsRealtime(wait);
+            if (GuidedStartAdapters.PlayerNear(point, ArrivalDriftMeters)) continue;
+            Debug.LogWarning($"[GuidedStart] Joueur déplacé après l'arrivée ({GuidedStartAdapters.PlayerPosition()}, attendu {point}) : replacé.");
+            GuidedStartAdapters.PlaceArrival(hamlet, from);
+        }
     }
 
     void Update()
@@ -251,7 +272,7 @@ public class GuidedStartDirector : MonoBehaviour
             case GuidedStep.Meal: GuidedStartAdapters.OfferHint("cook"); break;
             case GuidedStep.Fishing:
                 if (GuidedStartAdapters.LendFishingLine())
-                    GuidedStartAdapters.Toast($"{TextFormatter.FormatName(state.mentorName)} vous donne une ligne de pêche");
+                    GuidedStartAdapters.Toast($"{TextFormatter.FormatName(state.mentorName)} vous donne une ligne de pêche ({GameInput.Label(GameAction.WeaponSlots, "touche 4")} pour la prendre en main)");
                 GuidedStartAdapters.OfferHint("fish");
                 break;
             case GuidedStep.Shop: GuidedStartAdapters.OfferHint("shop"); break;
@@ -279,11 +300,11 @@ public class GuidedStartDirector : MonoBehaviour
         }
     }
 
-    static int Count(string item) => PlayerInventory.Instance != null ? PlayerInventory.Instance.GetItemQuantity(item) : 0;
+    static int Count(string item) => PlayerRegistry.LocalInventory != null ? PlayerRegistry.LocalInventory.GetItemQuantity(item) : 0;
 
     static string FindHide()
     {
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = PlayerRegistry.LocalInventory;
         if (inv == null) return null;
         if (inv.GetItemQuantity("peau_lapin") > 0) return "peau_lapin";
         foreach (InventoryItem it in inv.items)
@@ -344,7 +365,7 @@ public class GuidedStartDirector : MonoBehaviour
         if (step == GuidedStep.Hide)
         {
             string hide = FindHide();
-            if (hide != null) PlayerInventory.Instance.RemoveItem(hide, 1);
+            if (hide != null) PlayerRegistry.LocalInventory.RemoveItem(hide, 1);
         }
         state.currentQuestId = null;
         AdvanceFrom(step);
@@ -355,15 +376,19 @@ public class GuidedStartDirector : MonoBehaviour
     void AdvanceFrom(GuidedStep done)
     {
         if (Step != done) return;
-        GuidedStep next = done + 1;
-        while (next < GuidedStep.Done && !IsAvailable(next))
-        {
-            if (Debugging) Debug.Log($"[GuidedStart] Étape {next} sautée (système absent)");
-            next++;
-        }
+        GuidedStep next = NextAvailable(done);
+        if (Debugging && next != done + 1) Debug.Log($"[GuidedStart] Étape(s) sautée(s) entre {done} et {next} (système absent)");
         state.step = (int)next;
         if (Debugging) Debug.Log($"[GuidedStart] Étape suivante : {next}");
         if (next >= GuidedStep.Done) Finish();
+    }
+
+    /// <summary>The step that really follows <paramref name="done"/> (unavailable ones skipped), Done at the end.</summary>
+    static GuidedStep NextAvailable(GuidedStep done)
+    {
+        GuidedStep next = done + 1;
+        while (next < GuidedStep.Done && !IsAvailable(next)) next++;
+        return next;
     }
 
     static bool IsAvailable(GuidedStep step) => step != GuidedStep.Fishing || GuidedStartAdapters.FishingAvailable;
@@ -410,7 +435,7 @@ public class GuidedStartDirector : MonoBehaviour
         sb.Append("Étape en cours : ").Append(GuidedStartSteps.MentorBrief(Step)).Append(' ');
         ActiveQuest q = LiveQuest();
         if (q != null && q.currentProgress >= q.questData.quantity)
-            sb.Append("Il a déjà fait ce qu'il fallait pour cette étape : dites-le-lui, il n'a plus qu'à vous le montrer. ");
+            AppendStepDone(sb);   // BUG-20261217-215047: what he did, nothing to bring, the real next lesson
         else if (q == null && Step > GuidedStep.Talk && Step < GuidedStep.Done)
             sb.Append("Il n'a pas encore accepté cette leçon : proposez-la sans insister, une phrase au plus. ");
         if (Step == GuidedStep.Hide || Step == GuidedStep.Meal)
@@ -429,9 +454,30 @@ public class GuidedStartDirector : MonoBehaviour
         if (smith != null)
             sb.Append("Pour le fer (pointes ferrées, outils), c'est ").Append(TextFormatter.FormatName(smith))
               .Append(", le rétameur du hameau, qui tient la forge. ");
+        sb.Append("Vous ne vendez rien tant que dure l'apprentissage : si on vous demande d'acheter, dites que ce sera pour plus tard " +
+                  "et renvoyez vers un marchand du hameau. ");
         sb.Append("Expliquez avec vos mots, en une ou deux phrases. Ne citez JAMAIS une touche, un bouton, un menu ni une commande, " +
                   "ne promettez aucune récompense et ne proposez pas d'autre mission.");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Step done, before the hand-in (BUG-20261217-215047): the mentor speaks of what he actually did, asks for an
+    /// item only if the step takes one (the hide), and may announce the next lesson only as it really is.
+    /// </summary>
+    void AppendStepDone(StringBuilder sb)
+    {
+        sb.Append("Il vient d'accomplir cette leçon : ").Append(GuidedStartSteps.Accomplished(Step))
+          .Append(". Félicitez-le pour cela, avec vos mots. ");
+        sb.Append(GuidedStartSteps.HandInTakesItem(Step)
+            ? "Il vous rapporte la peau : invitez-le à vous la remettre. "
+            : "Il n'a RIEN à vous remettre ni à vous montrer : ne lui demandez aucun objet, aucun matériau. ");
+        GuidedStep next = NextAvailable(Step);
+        if (next >= GuidedStep.Done)
+            sb.Append("C'était la dernière leçon : ensuite, il saura se débrouiller seul. ");
+        else
+            sb.Append("Leçon suivante, que vous pouvez annoncer en une phrase sans rien exiger d'autre : « ")
+              .Append(GuidedStartSteps.Mission(next)).Append(" ». ");
     }
 
     /// <summary>NPCQuestTurnIn: scripted line when a GUIDED step is handed in.</summary>
@@ -447,6 +493,19 @@ public class GuidedStartDirector : MonoBehaviour
         GuidedStartDirector d = Instance;
         return d != null && d.state.active && token != null && token.questType != QuestType.GUIDED
                && !string.IsNullOrEmpty(giverNPCName) && giverNPCName == d.state.mentorName;
+    }
+
+    /// <summary>
+    /// The ONE decision on the mentor's shop (user decision of 2026-12-16): no shop while the guided start runs
+    /// ([B], « Boutique » tab, prompts, AI [SHOP] intent), her normal shop once it is over (or stopped).
+    /// Read through <see cref="Shop.IsLocked"/> / <see cref="Shop.IsTrading"/> by the shop code.
+    /// A save still waiting for the director counts too.
+    /// </summary>
+    public static bool IsMentorShopLocked(NPC npc)
+    {
+        if (npc == null || string.IsNullOrEmpty(npc.npcName)) return false;
+        GuidedStartSaveData s = Instance != null ? Instance.state : (hasPendingLoad ? pendingLoad : null);
+        return s != null && s.active && s.mentorName == npc.npcName;
     }
 
     // ───────────────────────── Save ─────────────────────────

@@ -142,8 +142,9 @@ public static class QuestManagerHelper
                 questObj.isTreasure = true;
             }
             
-            // Assure qu'il y a un collider
-            if (obj.GetComponent<Collider>() == null)
+            // Assure qu'il y a un collider (the dig spot only: an EXPLORE marker is invisible now,
+            // BUG-20261218-105225, a solid sphere there would be an invisible wall; its trigger is QuestObject's own)
+            if (questObj.isTreasure && obj.GetComponent<Collider>() == null)
             {
                 SphereCollider sphere = obj.AddComponent<SphereCollider>();
                 sphere.radius = 1f;

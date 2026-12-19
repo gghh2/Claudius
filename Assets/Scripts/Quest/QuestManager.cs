@@ -121,6 +121,7 @@ public class QuestManager : MonoBehaviour
             DontDestroyOnLoad(gameObject);
             InitializeAudioSource();
             FaunaNotebook.Observed += OnFaunaObserved;
+            CreatureLife.KilledByHuman += OnCreatureKilledByHuman;
         }
         else
         {
@@ -196,13 +197,13 @@ public class QuestManager : MonoBehaviour
             FinalizeQuestCreation(newQuest, token, giverNPCName);
 
             // Toast uniquement pour les nouvelles quêtes (pas les reload save).
-            if (initialProgress == 0 && NotificationManager.Instance != null)
+            if (initialProgress == 0 && NotificationManager.Instance != null && !QuestNetSync.QuietApply)   // network: notice « X a accepté » instead
             {
                 string title = TextFormatter.FormatDescription(token.description);
                 NotificationManager.Instance.ShowSuccess($"Nouvelle mission : {title}");
             }
 
-            if (initialProgress == 0)
+            if (initialProgress == 0 && !QuestNetSync.QuietApply)   // the shovel goes to the player who accepted
                 LendShovelForTreasure(newQuest);
         }
 
@@ -214,7 +215,7 @@ public class QuestManager : MonoBehaviour
     void LendShovelForTreasure(ActiveQuest quest)
     {
         if (quest.questData.questType != QuestType.TREASURE) return;
-        PlayerEquipment equipment = PlayerEquipment.Instance;
+        PlayerEquipment equipment = PlayerRegistry.LocalEquipment;
         if (equipment == null || !equipment.Grant(EquipmentCatalog.DiggingShovel)) return;
 
         if (NotificationManager.Instance != null)
@@ -257,6 +258,8 @@ public class QuestManager : MonoBehaviour
                 return CreateObserveQuest(quest);
             case QuestType.GUIDED:
                 return true; // scripted mission: nothing to spawn, progress set by GuidedStartDirector
+            case QuestType.HUNT:
+                return CreateHuntQuest(quest);
             default:
                 Debug.LogError($"Type de quête non supporté: {quest.questData.questType}");
                 return false;
@@ -405,8 +408,11 @@ public class QuestManager : MonoBehaviour
             return false;
         }
         
+        if (token.quantity < 1) token.quantity = 1;
+        bool explored = quest.currentProgress >= token.quantity;   // reloaded, to report to the giver
+
         QuestZone targetZone = QuestManagerHelper.GetQuestZone(token, QuestObjectType.Marker, debugMode);
-        if (targetZone == null) return false;
+        if (targetZone == null) return explored;   // explored: the quest only waits for the hand-in, no zone needed
         
         // IMPORTANT: Update the token with the exact zone name
         string exactZoneName = targetZone.zoneName;
@@ -418,7 +424,14 @@ public class QuestManager : MonoBehaviour
         }
         
         quest.SetTargetZone(targetZone);
-        
+
+        // Already explored, to report to the giver (a reloaded save, BUG-20261218-105415): no marker again.
+        if (explored)
+        {
+            debugMode.LogQuest("[EXPLORE] Lieu déjà exploré, à rendre à {0} : pas de marqueur", quest.giverNPCName);
+            return true;
+        }
+
         GameObject marker = targetZone.SpawnQuestObject(markerPrefab, QuestObjectType.Marker);
         if (marker != null)
         {
@@ -543,7 +556,7 @@ public class QuestManager : MonoBehaviour
         QuestZone hostZone = !string.IsNullOrEmpty(token.zoneName) ? QuestZone.FindById(token.zoneName) : null;
         if (hostZone != null && !hostZone.supportedObjects.Contains(QuestObjectType.Marker)) hostZone = null;
         if (hostZone == null && QuestZoneManager.Instance != null)
-            hostZone = QuestZoneManager.Instance.GetRandomZoneForObject(QuestObjectType.Marker);
+            hostZone = QuestZoneManager.Instance.GetRandomTreasureZone(); // wild ruins first
 
         if (hostZone == null)
         {
@@ -680,22 +693,17 @@ public class QuestManager : MonoBehaviour
         ActiveQuest quest = GetActiveQuest(questId);
         if (quest != null)
         {
-            // Rapport d'exploration injecté dans la mémoire IA du donneur
-            // uniquement pour les quêtes EXPLORE — TREASURE utilise la même
-            // mécanique marker mais représente un déterrage, pas un rapport.
-            if (quest.questData.questType == QuestType.EXPLORE
-                && AIDialogueManager.Instance != null
-                && !string.IsNullOrEmpty(quest.giverNPCName))
+            // EXPLORE (BUG-20261218-105415): the place is seen, the quest is not over. The player goes back to the
+            // giver to report (« ? » over it, « Rendre la mission » in the dialogue, NPCQuestTurnIn), the reward
+            // comes then; what he saw is told to the giver's AI then (ExplorationReport via QuestTurnInPrompt).
+            // A quest without a giver has nobody to report to: done on the spot.
+            if (quest.questData.questType == QuestType.EXPLORE && !string.IsNullOrEmpty(quest.giverNPCName))
             {
-                string zone = quest.targetZone != null ? quest.targetZone.zoneName : quest.questData.zoneName;
-                string report = ExplorationReport.Generate(zone);
-                AIDialogueManager.Instance.InjectContextForNPC(quest.giverNPCName, report);
-
-                if (NotificationManager.Instance != null)
-                    NotificationManager.Instance.ShowInfo("Exploration terminée — rapport prêt");
+                MarkExplored(quest);
+                return;
             }
-            else if (quest.questData.questType == QuestType.TREASURE
-                && NotificationManager.Instance != null)
+            if (quest.questData.questType == QuestType.TREASURE
+                && NotificationManager.Instance != null && !QuestNetSync.QuietApply)   // a client's dig: his toast (lot mp_requetes_3)
             {
                 NotificationManager.Instance.ShowSuccess($"Trésor déterré : {TextFormatter.FormatName(quest.questData.objectName)}");
             }
@@ -704,9 +712,96 @@ public class QuestManager : MonoBehaviour
         }
     }
 
+    /// <summary>EXPLORE: every objective done, the quest waits for the report to the giver (journal, HUD marker to the giver).</summary>
+    void MarkExplored(ActiveQuest quest)
+    {
+        if (quest.questData.quantity < 1) quest.questData.quantity = 1;
+        quest.currentProgress = quest.questData.quantity;
+        if (QuestJournal.Instance != null)
+        {
+            JournalQuest journalQuest = QuestJournal.Instance.GetQuest(quest.questId);
+            if (journalQuest != null && journalQuest.maxProgress < 1) journalQuest.maxProgress = 1;   // older quests
+        }
+        debugMode.LogQuest("[EXPLORE] Lieu exploré, à rendre à {0} : {1}", quest.giverNPCName, quest.questData.description);
+        UpdateQuestProgress(quest);   // journal (« À rendre », toast « retournez voir... »), sound, markers
+    }
+
     void OnDestroy()
     {
-        if (Instance == this) FaunaNotebook.Observed -= OnFaunaObserved;
+        if (Instance == this)
+        {
+            FaunaNotebook.Observed -= OnFaunaObserved;
+            CreatureLife.KilledByHuman -= OnCreatureKilledByHuman;
+        }
+    }
+
+    // ───────────────────────── HUNT (HuntQuestRules) ─────────────────────────
+
+    /// <summary>Real seconds between two checks that the beasts of the HUNT quests still live.</summary>
+    const float HuntCheckSeconds = 5f;
+    /// <summary>Checks in a row that must find the beast gone before the quest is cancelled (a load settling).</summary>
+    const int HuntGoneChecks = 3;
+    float nextHuntCheck;
+    readonly Dictionary<string, int> huntGoneCount = new Dictionary<string, int>();
+
+    /// <summary>
+    /// HUNT: nothing to spawn. The beast lives in the ecosystem (territory in targetName); the marker points to
+    /// its territory, the kill comes from <see cref="OnCreatureKilledByHuman"/>.
+    /// </summary>
+    bool CreateHuntQuest(ActiveQuest quest)
+    {
+        quest.questData.quantity = 1;
+        if (quest.currentProgress > 1) quest.currentProgress = 1;
+        debugMode.LogQuest("[QUEST] Quête HUNT : {0} (territoire #{1})", quest.questData.description, quest.questData.targetName);
+        return true;
+    }
+
+    /// <summary>
+    /// An animal killed by a human blow (the player or a hamlet hunter): the HUNT quests whose beast it is are
+    /// done but for the hand-in (the proof, its trophy, comes from butchering the carcass).
+    /// </summary>
+    void OnCreatureKilledByHuman(CreatureLife victim, DamageInfo hit)
+    {
+        foreach (ActiveQuest quest in activeQuests.ToList())
+        {
+            if (quest.isCompleted || quest.questData == null || quest.questData.questType != QuestType.HUNT) continue;
+            if (quest.currentProgress >= quest.questData.quantity || !HuntQuestRules.IsTarget(quest.questData, victim)) continue;
+            quest.currentProgress = quest.questData.quantity;
+            huntGoneCount.Remove(quest.questId);
+            debugMode.LogQuest("[QUEST] Bête de la quête HUNT abattue ({0}) : {1}", hit.source, quest.questData.description);
+            UpdateQuestProgress(quest);   // journal (toast « Bête abattue — dépecez-la... »), sound, markers -> the giver
+        }
+    }
+
+    void Update()
+    {
+        if (Time.unscaledTime < nextHuntCheck) return;
+        nextHuntCheck = Time.unscaledTime + HuntCheckSeconds;
+        CheckHuntTargets();
+    }
+
+    /// <summary>
+    /// A HUNT quest whose beast can no longer be killed (eaten, old age, killed far away by an abstract hunt,
+    /// territory empty) is cancelled cleanly, with a toast: never an impossible quest left in the journal.
+    /// </summary>
+    void CheckHuntTargets()
+    {
+        foreach (ActiveQuest quest in activeQuests.ToList())
+        {
+            if (quest.isCompleted || quest.questData == null || quest.questData.questType != QuestType.HUNT) continue;
+            if (quest.currentProgress >= quest.questData.quantity || !HuntQuestRules.TargetGone(quest.questData))
+            {
+                huntGoneCount.Remove(quest.questId);
+                continue;
+            }
+            huntGoneCount.TryGetValue(quest.questId, out int n);
+            if (++n < HuntGoneChecks) { huntGoneCount[quest.questId] = n; continue; }
+            huntGoneCount.Remove(quest.questId);
+            Debug.Log($"[QUEST] Quête HUNT sans objet (bête disparue) : {quest.questData.description}");
+            if (NotificationManager.Instance != null) NotificationManager.Instance.ShowWarning(HuntQuestRules.GoneNotice(quest));
+            if (QuestJournal.Instance != null) QuestJournal.Instance.CancelQuest(quest.questId);   // also QuestManager.CancelQuest
+            else CancelQuest(quest.questId);
+        }
     }
 
     /// <summary>
@@ -827,9 +922,9 @@ public class QuestManager : MonoBehaviour
         ActiveQuestExtensions.ClearZoneMapping(questId);
         
         // Retire les objets de l'inventaire si nécessaire
-        if (quest.questData.questType == QuestType.DELIVERY && PlayerInventory.Instance != null)
+        if (quest.questData.questType == QuestType.DELIVERY && PlayerRegistry.LocalInventory != null)
         {
-            PlayerInventory.Instance.RemoveQuestItem(quest.questData.objectName, questId);
+            PlayerRegistry.LocalInventory.RemoveQuestItem(quest.questData.objectName, questId);
         }
         
         activeQuests.Remove(quest);
@@ -877,14 +972,14 @@ public class QuestManager : MonoBehaviour
     
     bool AddItemToInventory(string itemName, int quantity, string questId)
     {
-        if (PlayerInventory.Instance != null)
+        if (PlayerRegistry.LocalInventory != null)
         {
-            PlayerInventory.Instance.AddItem(itemName, quantity, questId);
+            PlayerRegistry.LocalInventory.AddItem(itemName, quantity, questId);
             debugMode.LogQuest("[INVENTORY] Objet '{0}' ajouté", itemName);
             return true;
         }
         
-        Debug.LogError("[INVENTORY] PlayerInventory.Instance non trouvé !");
+        Debug.LogError("[INVENTORY] PlayerRegistry.LocalInventory non trouvé !");
         return false;
     }
     

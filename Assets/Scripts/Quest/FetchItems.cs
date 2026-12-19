@@ -16,7 +16,7 @@ public static class FetchItems
     /// <summary>Items the player can hand in for this quest object.</summary>
     public static int Count(string objectName, string questId)
     {
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = PlayerRegistry.LocalInventory;
         if (inv == null || string.IsNullOrEmpty(objectName)) return 0;
         int count = inv.GetItemQuantity(objectName, questId);
         foreach (InventoryItem it in Substitutes(objectName)) count += it.quantity;
@@ -28,7 +28,7 @@ public static class FetchItems
     /// <summary>Removes <paramref name="quantity"/> items (quest-tagged first, then own meat). False and nothing removed if short.</summary>
     public static bool TryRemove(string objectName, int quantity, string questId)
     {
-        PlayerInventory inv = PlayerInventory.Instance;
+        PlayerInventory inv = PlayerRegistry.LocalInventory;
         if (inv == null || !Has(objectName, quantity, questId)) return false;
         int left = quantity;
         int tagged = System.Math.Min(left, inv.GetItemQuantity(objectName, questId));
@@ -47,13 +47,13 @@ public static class FetchItems
     static List<InventoryItem> Substitutes(string objectName)
     {
         var list = new List<InventoryItem>();
-        if (PlayerInventory.Instance == null) return list;
+        if (PlayerRegistry.LocalInventory == null) return list;
         string fishSpecies = null;
         bool fish = !IsMeatObject(objectName) && FishSpeciesOf(objectName, out fishSpecies);
         if (!IsMeatObject(objectName) && !fish) return list;
         string species = fish ? fishSpecies : SpeciesWord(objectName);
         foreach (string prefix in fish ? FishPrefixes : MeatPrefixes)
-            foreach (InventoryItem it in PlayerInventory.Instance.GetAllItems())
+            foreach (InventoryItem it in PlayerRegistry.LocalInventory.GetAllItems())
             {
                 if (it == null || it.quantity <= 0 || !string.IsNullOrEmpty(it.questId) || it.itemName == objectName) continue;
                 if (!it.itemName.StartsWith(prefix, System.StringComparison.Ordinal)) continue;

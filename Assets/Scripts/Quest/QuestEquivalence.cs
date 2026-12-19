@@ -27,6 +27,9 @@ public static class QuestEquivalence
         // whatever the giver, compared loosely (model typos, accents, plural).
         if (a.questType == QuestType.TREASURE) return SameObjectLoose(a.objectName, b.objectName);
 
+        // HUNT: one beast (the species' territory near a hamlet) is one quest, whoever asks and from which hamlet.
+        if (a.questType == QuestType.HUNT) return SameValue(a.objectName, b.objectName) && SameValue(a.targetName, b.targetName);
+
         if (!SameValue(a.zoneName, b.zoneName)) return false;
 
         switch (a.questType)

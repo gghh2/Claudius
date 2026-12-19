@@ -101,6 +101,9 @@ public class QuestObject : MonoBehaviour
     {
         objectRenderer = GetComponent<Renderer>();
         mainCamera = Camera.main;
+        // EXPLORE: no placeholder capsule on the spot (BUG-20261218-105225); the HUD marker leads there and the label
+        // shows only once the player stands in the place (progress). TREASURE keeps its dig spot visible.
+        if (IsExploreMarker && objectRenderer != null) objectRenderer.enabled = false;
         
         if (debugMode)
             Debug.Log($"🔧 QuestObject Start() - {objectName} ({objectType})");
@@ -215,8 +218,8 @@ public class QuestObject : MonoBehaviour
     // NOUVEAU: Vérification debug
     void CheckPlayerTag()
     {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
-        if (player != null)
+        GameObject player = PlayerRegistry.LocalObject;
+        if (player != null && player.CompareTag("Player"))
         {
             if (debugMode)
                 Debug.Log($"✅ Joueur trouvé avec tag 'Player': {player.name}");
@@ -280,7 +283,7 @@ public class QuestObject : MonoBehaviour
     {
         // Si ce GO est un NPC destinataire de livraison, on laisse
         // NPCNameDisplay gerer l'affichage (NPC.ShowInteractionPrompt
-        // prefixera "[DELIVER TO]"). Evite le double prompt empile.
+        // affiche "[E] Livrer à Nom"). Evite le double prompt empile.
         if (isDeliveryTarget && GetComponent<NPC>() != null) return;
 
         // PAS de SetParent : les prefabs de quest object peuvent avoir un scale
@@ -310,6 +313,10 @@ public class QuestObject : MonoBehaviour
             Debug.Log($"📝 Nom affiché créé: {displayText}");
     }
     
+    /// <summary>An EXPLORE marker (a place to stand in), not a TREASURE dig spot.</summary>
+    bool IsExploreMarker => objectType == QuestObjectType.Marker && !isTreasure;
+
+    /// <summary>World label, in French (BACKLOG 14: no more [ITEM], [NPC], [INTERACT], [EXPLORE] token jargon).</summary>
     string GetDisplayText()
     {
         // NOUVEAU: Formate le nom pour enlever les underscores
@@ -318,17 +325,17 @@ public class QuestObject : MonoBehaviour
         switch (objectType)
         {
             case QuestObjectType.Item:
-                return $"[ITEM] {formattedName}";
+                return formattedName;                       // « [E] Ramasser » is added when looked at
             case QuestObjectType.NPC:
                 // Pour les NPCs de livraison, affiche "Livrer à [nom]"
                 if (isDeliveryTarget)
-                    return $"[DELIVER TO] {formattedName}";
+                    return $"Livrer à {formattedName}";
                 else
-                    return $"[NPC] {formattedName}";
+                    return $"Parler à {formattedName}";
             case QuestObjectType.InteractableObject:
-                return $"[INTERACT] {formattedName}";
+                return $"À examiner : {formattedName}";
             case QuestObjectType.Marker:
-                return $"[EXPLORE] {formattedName}";
+                return isTreasure ? formattedName : $"Explorer : {formattedName}";
             default:
                 return formattedName;
         }
@@ -365,14 +372,17 @@ public class QuestObject : MonoBehaviour
         {
             nameDisplay.transform.position = transform.position + nameOffset;
             if (mainCamera != null)
+            {
                 nameDisplay.transform.rotation = Quaternion.LookRotation(mainCamera.transform.forward);
+                ScaleLabelForDistance();
+            }
         }
         
         // (L'interaction E est désormais gérée plus bas, gated sur le type :
         // les Markers ont leur propre logique — EXPLORE auto / TREASURE dig.)
 
         // Effet de pulsation
-        if (objectRenderer != null && !isCollected)
+        if (objectRenderer != null && objectRenderer.enabled && !isCollected)
         {
             float pulse = Mathf.Sin(Time.time * 2f) * 0.5f + 0.5f;
             objectRenderer.material.SetColor("_EmissionColor", glowColor * pulse * 0.5f);
@@ -396,17 +406,32 @@ public class QuestObject : MonoBehaviour
         // NPC is offered by the NPC itself.
         bool firstPerson = InteractionAim.FirstPerson;
         bool usable = playerInRange && !isCollected && objectType != QuestObjectType.Marker;
-        if (usable && firstPerson && GetComponent<NPC>() == null)
-            InteractionAim.Offer(this, $"{GetActionText()} : {TextFormatter.FormatName(objectName)} (E)");
+        // Both views (BUG-20261217-222842): the reticle picks among every interactable.
+        if (usable && GetComponent<NPC>() == null)
+            InteractionAim.Offer(this, firstPerson ? $"{GetActionText()} : {TextFormatter.FormatName(objectName)} ({GameInput.Label(GameAction.Interact, "E")})" : null);
         if (nameDisplay != null)
         {
             // Markers keep their label: exploration progress, dig prompt and progress.
             bool showLabel = !(firstPerson && playerInRange && objectType != QuestObjectType.Marker);
+            // EXPLORE: no floating label from afar (the HUD marker says it already, BACKLOG 110), only on the spot.
+            if (IsExploreMarker && !playerInRange && !isCollected) showLabel = false;
+            // Right on it (F7 BUG-20261218-115441): the camera would be inside the letters.
+            if (labelCameraDistance < LabelHideDistance) showLabel = false;
             if (nameDisplay.activeSelf != showLabel) nameDisplay.SetActive(showLabel);
         }
 
+        // Third person: the « [E] » line and E only while the object is looked at, not just near
+        // (BUG-20261215-204959). An NPC delivery target keeps its own rule.
+        bool aimed = true;
+        if (usable && !firstPerson && GetComponent<NPC>() == null)
+        {
+            aimed = InteractionAim.IsAimedAt(this) && InteractionAim.IsTarget(this);
+            if (aimPromptShown != aimed) { ShowInteractionPrompt(aimed); aimPromptShown = aimed; }
+        }
+        else aimPromptShown = null;
+
         // Interaction normale pour les autres types d'objets
-        if (usable && Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField() && InteractionAim.IsTarget(this))
+        if (usable && aimed && GameInput.Down(GameAction.Interact, KeyCode.E) && !UIInputUtils.IsTypingInInputField() && InteractionAim.IsTarget(this))
         {
             if (debugMode)
                 Debug.Log($"🎯 Tentative d'interaction avec {objectName}");
@@ -416,6 +441,21 @@ public class QuestObject : MonoBehaviour
 
     }
     
+    /// <summary>Beyond this distance (m) the label has its normal size; closer, it shrinks with the distance so that it
+    /// keeps the same size on screen (F7 BUG-20261218-115441: « Exploration : X 81 % » across the whole screen).</summary>
+    const float LabelFullSizeDistance = 12f;
+    const float LabelMinScale = 0.1f;
+    /// <summary>Closer than this (m) to the camera, the label is hidden.</summary>
+    const float LabelHideDistance = 1.2f;
+    float labelCameraDistance = float.MaxValue;
+
+    void ScaleLabelForDistance()
+    {
+        labelCameraDistance = Vector3.Distance(mainCamera.transform.position, nameDisplay.transform.position);
+        float scale = Mathf.Clamp(labelCameraDistance / LabelFullSizeDistance, LabelMinScale, 1f);
+        nameDisplay.transform.localScale = Vector3.one * scale;
+    }
+
     bool IsWithinRequiredHour()
     {
         if (requiredHour < 0) return true;
@@ -455,7 +495,7 @@ public class QuestObject : MonoBehaviour
         {
             float progress = Mathf.Clamp01(explorationTimer / explorationTimeRequired);
             string formattedName = TextFormatter.FormatName(objectName);
-            nameText.text = $"[EXPLORE] {formattedName}\nProgress: {Mathf.RoundToInt(progress * 100)}%";
+            nameText.text = $"Exploration : {formattedName}\n{Mathf.RoundToInt(progress * 100)} %";
             nameText.color = Color.Lerp(Color.yellow, Color.green, progress);
             nameText.fontSize = fontSize * 1.3f;
         }
@@ -474,12 +514,13 @@ public class QuestObject : MonoBehaviour
         if (!isDigging)
         {
             // Digging needs the shovel (EquipmentCatalog.DiggingShovel, sold in the shops).
-            bool hasShovel = PlayerEquipment.Instance != null && PlayerEquipment.Instance.Has(EquipmentCatalog.DiggingShovel);
+            bool hasShovel = PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Has(EquipmentCatalog.DiggingShovel);
 
             // The site must be looked at (BUG-20261214-140845): under the reticle in first
             // person, roughly in front of the view in third person. Otherwise only its name.
             InteractionAim.Offer(this, null);
-            bool lookedAt = InteractionAim.IsTarget(this) && InteractionAim.IsFacing(transform.position);
+            bool lookedAt = InteractionAim.IsTarget(this) && InteractionAim.IsFacing(transform.position)
+                            && InteractionAim.IsAimedAt(this);   // looked at, not just underfoot (BUG-20261215-204959)
             if (!lookedAt)
             {
                 if (nameText != null)
@@ -495,13 +536,13 @@ public class QuestObject : MonoBehaviour
             if (nameText != null)
             {
                 nameText.text = hasShovel
-                    ? $"{formattedName}\nAppuyer sur E pour creuser"
+                    ? $"{formattedName}\nAppuyer sur {GameInput.Label(GameAction.Interact, "E")} pour creuser"
                     : $"{formattedName}\nIl faut une pelle de fouille pour creuser";
                 nameText.color = hasShovel ? Color.yellow : new Color(1f, 0.6f, 0.3f);
                 nameText.fontSize = fontSize * 1.2f;
             }
 
-            if (Input.GetKeyDown(KeyCode.E) && !UIInputUtils.IsTypingInInputField())
+            if (GameInput.Down(GameAction.Interact, KeyCode.E) && !UIInputUtils.IsTypingInInputField())
             {
                 if (!hasShovel)
                 {
@@ -599,24 +640,29 @@ public class QuestObject : MonoBehaviour
         }
     }
     
+    /// <summary>Host: a network client's pick-up / use / exploration of this object, run here (<see cref="NetQuestObjects"/>).</summary>
+    internal void NetInteractOnHost() => InteractWithObject();
+
     void CollectItem()
     {
+        if (NetQuestObjects.ClientTake(this)) return;   // network client: the host's object, taken through the host (lot mp_requetes_3)
         isCollected = true;
         Debug.Log($"✅ COLLECTE RÉUSSIE: {objectName} pour quête {questId}");
         
-        // Ajoute à l'inventaire
-        if (PlayerInventory.Instance != null)
+        // Ajoute à l'inventaire (a client's pick-up run by the host: the item goes to the client's bag, not here)
+        if (QuestNetSync.IsRemoteActor) { }
+        else if (PlayerRegistry.LocalInventory != null)
         {
-            PlayerInventory.Instance.AddItem(objectName, 1, questId);
+            PlayerRegistry.LocalInventory.AddItem(objectName, 1, questId);
             Debug.Log($"📦 Ajouté à l'inventaire: {objectName}");
         }
         else
         {
-            Debug.LogWarning("❌ PlayerInventory.Instance est NULL !");
+            Debug.LogWarning("❌ PlayerRegistry.LocalInventory est NULL !");
         }
 
         // Log la collecte de l'objet dans le Journal d'Aventure
-        AdventureJournalExtensions.LogItemCollected(objectName);
+        if (!QuestNetSync.IsRemoteActor) AdventureJournalExtensions.LogItemCollected(objectName);
         
         // Met à jour la quête
         if (QuestManager.Instance != null)
@@ -641,6 +687,7 @@ public class QuestObject : MonoBehaviour
             HandleDelivery();
             return;
         }
+        if (NetQuestObjects.ClientTake(this)) return;   // network client: the host's object, used through the host (lot mp_requetes_3)
         
         // NOUVEAU: Pour les NPCs de quête TALK, ne pas les détruire
         bool isTalkQuestNPC = (objectType == QuestObjectType.NPC && !isDeliveryTarget);
@@ -657,7 +704,7 @@ public class QuestObject : MonoBehaviour
         
         if (nameText != null)
         {
-            nameText.text = "[ACTIVE]";
+            nameText.text = "Fait";
             nameText.color = Color.green;
         }
         
@@ -681,10 +728,10 @@ public class QuestObject : MonoBehaviour
         
         string packageName = activeQuest.questData.objectName;
         
-        if (PlayerInventory.Instance != null && PlayerInventory.Instance.HasItemsForQuest(packageName, 1, questId))
+        if (PlayerRegistry.LocalInventory != null && PlayerRegistry.LocalInventory.HasItemsForQuest(packageName, 1, questId))
         {
             // Retire l'objet de l'inventaire
-            PlayerInventory.Instance.RemoveItem(packageName, 1, questId);
+            PlayerRegistry.LocalInventory.RemoveItem(packageName, 1, questId);
             
             Debug.Log($"🚚 LIVRAISON RÉUSSIE: {packageName} livré à {objectName}");
             
@@ -714,7 +761,7 @@ public class QuestObject : MonoBehaviour
             // Effet visuel de succès
             if (nameText != null)
             {
-                nameText.text = $"[DELIVERED] {packageName}";
+                nameText.text = $"Livré : {TextFormatter.FormatName(packageName)}";
                 nameText.color = Color.green;
                 nameText.fontSize = fontSize * 1.5f;
             }
@@ -728,7 +775,7 @@ public class QuestObject : MonoBehaviour
             
             if (nameText != null)
             {
-                nameText.text = $"[NEED] {packageName}";
+                nameText.text = $"Il vous manque : {TextFormatter.FormatName(packageName)}";
                 nameText.color = Color.red;
             }
         }
@@ -827,8 +874,9 @@ public class QuestObject : MonoBehaviour
         Debug.Log($"🗺️ ZONE EXPLORÉE AVEC SUCCÈS: {objectName}");
         Debug.Log($"🎆 Quête {questId} - Marqueur validé !");
         
-        // Notifie le QuestManager
-        if (QuestManager.Instance != null)
+        // Notifie le QuestManager (network client: the host's marker, explored through the host, lot mp_requetes_3)
+        if (NetQuestObjects.ClientTake(this)) { }
+        else if (QuestManager.Instance != null)
         {
             QuestManager.Instance.OnMarkerExplored(questId, objectName);
         }
@@ -840,13 +888,13 @@ public class QuestObject : MonoBehaviour
         // Effet visuel de validation
         if (nameText != null)
         {
-            nameText.text = "[EXPLORED]";
+            nameText.text = isTreasure ? "Déterré" : "Lieu exploré";
             nameText.color = Color.green;
             nameText.fontSize = fontSize * 1.5f;
         }
         
         // Effet de particules
-        var footstepSystem = FindFirstObjectByType<FootstepSystem>();
+        var footstepSystem = QuestNetSync.IsRemoteActor ? null : FindFirstObjectByType<FootstepSystem>();   // not the host's feet for a client
         if (footstepSystem != null)
         {
             for (int i = 0; i < 3; i++)
@@ -953,6 +1001,8 @@ public class QuestObject : MonoBehaviour
         }
     }
     
+    bool? aimPromptShown;   // third person: the « [E] » line last set by the aim (null: not decided yet)
+
     void ShowInteractionPrompt(bool show)
     {
         if (show && !isCollected)
@@ -963,7 +1013,7 @@ public class QuestObject : MonoBehaviour
             // Affichage dans le nameText de l'objet
             if (nameText != null)
             {
-                nameText.text = $"{GetDisplayText()}\n[E] {action}";
+                nameText.text = $"{GetDisplayText()}\n{GameInput.Bracket(GameAction.Interact)} {action}";
                 nameText.color = Color.white;
                 // Augmente légèrement la taille pour plus de visibilité
                 nameText.fontSize = fontSize * 1.2f;

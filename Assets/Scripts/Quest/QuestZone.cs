@@ -41,6 +41,8 @@ public class QuestZone : MonoBehaviour
     [Header("Discovery")]
     [Tooltip("Lieu majeur (village, grand site) : toast « Vous découvrez ... » à la première visite.")]
     public bool isMajorPlace = false;
+    [Tooltip("Lieu abandonné (ruine sauvage) : garde son type mais est traité comme un lieu sauvage (personne n'y vit, pas de sentier, végétation gardée).")]
+    public bool abandoned = false;
 
     [Header("Zone Description")]
     [TextArea(3, 5)]
@@ -79,10 +81,10 @@ public class QuestZone : MonoBehaviour
     public bool IsDiscovered => zoneDiscovered || PlaceDiscovery.IsDiscovered(zoneName);
 
     /// <summary>
-    /// Natural landmark (<see cref="QuestZoneType.Wilderness"/>): not a settlement.
-    /// WorldNPCPopulator, the ecosystem and the world-building tools skip it.
+    /// Natural landmark (<see cref="QuestZoneType.Wilderness"/>) or abandoned place (wild ruins, <see cref="abandoned"/>):
+    /// not a settlement. WorldNPCPopulator, the ecosystem and the world-building tools skip it.
     /// </summary>
-    public bool IsWild => zoneType == QuestZoneType.Wilderness;
+    public bool IsWild => zoneType == QuestZoneType.Wilderness || abandoned;
 
     /// <summary>Text shown to the player / the chat AI for this zone.</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? TextFormatter.FormatName(zoneName) : displayName;

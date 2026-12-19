@@ -59,6 +59,7 @@ public class JournalQuest
             case QuestStatus.Failed:
                 return "Échouée";
             case QuestStatus.InProgress:
+                if (AreObjectivesComplete) return "À rendre";   // only the hand-in to the giver is left
                 if (maxProgress > 1)
                     return $"{currentProgress}/{maxProgress}";
                 else
@@ -87,16 +88,10 @@ public class JournalQuest
     /// <summary>
     /// Quest state as told to the giver's AI (chat call). Unlike
     /// GetProgressText (« En cours » for any 1-item quest), it says when the
-    /// player is coming back with what was asked.
+    /// player is coming back, and whether he brings something (FETCH) or only
+    /// reports what he did (TALK, EXPLORE, GUIDED...): see QuestTurnInPrompt.
     /// </summary>
-    public string GetStatusForAI()
-    {
-        if (AreObjectivesComplete)
-            return "OBJECTIFS ACCOMPLIS — le voyageur revient avec ce que vous lui avez demandé et s'apprête à vous le remettre";
-        if (maxProgress > 1)
-            return $"en cours ({currentProgress}/{maxProgress})";
-        return "en cours, pas encore accomplie";
-    }
+    public string GetStatusForAI() => QuestTurnInPrompt.Status(this);
 
     public Color GetStatusColor()
     {
@@ -151,11 +146,13 @@ public class QuestJournal : MonoBehaviour
     
     public void AddQuest(QuestToken token, string npcName)
     {
+        if (QuestNetSync.InterceptAccept(token, npcName)) return;   // client of a session: the host's journal decides
         JournalQuest newQuest = new JournalQuest(token, npcName);
         allQuests.Add(newQuest);
         
         // NOUVEAU : Toujours suivre automatiquement la nouvelle quête
-        SetTrackedQuest(newQuest.questId);
+        if (!QuestNetSync.IsRemoteActor || GetTrackedQuest() == null) SetTrackedQuest(newQuest.questId);   // another player's quest: tracked only if none
+        QuestNetSync.Changed(newQuest, QuestNetChange.Accepted);
         
         // Force le rafraîchissement de l'UI si elle est ouverte
         if (QuestJournalUI.Instance != null && QuestJournalUI.Instance.IsJournalOpen())
@@ -173,6 +170,7 @@ public class QuestJournal : MonoBehaviour
 
     public void UpdateQuestProgress(string questId, int newProgress)
     {
+        if (QuestNetSync.InterceptProgress(questId, ref newProgress)) return;
         JournalQuest quest = allQuests.FirstOrDefault(q => q.questId == questId);
         if (quest != null)
         {
@@ -185,10 +183,14 @@ public class QuestJournal : MonoBehaviour
             if (newProgress >= quest.maxProgress && quest.status == QuestStatus.InProgress)
             {
                 if (NotificationManager.Instance != null)
-                    NotificationManager.Instance.ShowSuccess(
-                        $"Objectifs accomplis — retournez voir {TextFormatter.FormatName(quest.giverNPCName)}");
+                    NotificationManager.Instance.ShowSuccess(quest.questType == QuestType.EXPLORE
+                        ? $"Lieu exploré — retournez voir {TextFormatter.FormatName(quest.giverNPCName)} pour lui rendre compte"
+                        : quest.questType == QuestType.HUNT
+                        ? HuntQuestRules.KilledNotice(quest)
+                        : $"Objectifs accomplis — retournez voir {TextFormatter.FormatName(quest.giverNPCName)}");
                 if (debugMode) Debug.Log($"[Quest] Objectifs accomplis pour: {quest.questTitle}");
             }
+            QuestNetSync.Changed(quest, QuestNetChange.Progress);
         }
         else
         {
@@ -201,6 +203,7 @@ public class QuestJournal : MonoBehaviour
     
     public void CompleteQuest(string questId)
     {
+        if (QuestNetSync.InterceptComplete(questId)) return;
         JournalQuest quest = allQuests.FirstOrDefault(q => q.questId == questId);
         if (quest == null) return;
         bool firstCompletion = quest.status != QuestStatus.Completed;
@@ -211,19 +214,18 @@ public class QuestJournal : MonoBehaviour
         if (debugMode)
             Debug.Log($"✅ Quête terminée: {quest.questTitle}");
 
-        AdventureJournalExtensions.LogQuestCompleted(quest.description);
+        if (!QuestNetSync.IsRemoteActor) AdventureJournalExtensions.LogQuestCompleted(quest.description);   // the hand-in player's own journal
 
-        if (PlayerWallet.Instance != null)
+        if (PlayerRegistry.LocalWallet != null)
         {
             int reward = QuestRewardScale.GetReward(quest.questType, quest.maxProgress);
-            if (reward > 0) PlayerWallet.Instance.AddCredits(reward);
+            if (reward > 0 && !QuestNetSync.GrantToRemoteActor(reward)) PlayerRegistry.LocalWallet.AddCredits(reward);   // to the player who hands in
         }
 
         // Memoire de transaction pour le PNJ donneur : il doit se souvenir
         // a la prochaine conversation que cette mission est ACCOMPLIE (pas
         // au conditionnel). Different de la rumeur (qui circule entre PNJ
-        // tiers). Different du report EXPLORE (qui est un long narratif
-        // injecte plus tot via OnMarkerExplored).
+        // tiers). EXPLORE : le compte rendu du voyageur (ExplorationReport).
         InjectGiverCompletionMemory(quest);
 
         // Rumeur : les PNJ alentours apprennent que le voyageur a accompli
@@ -236,6 +238,7 @@ public class QuestJournal : MonoBehaviour
         }
 
         if (firstCompletion) QuestCompleted?.Invoke(quest);
+        QuestNetSync.Changed(quest, QuestNetChange.Completed);
     }
 
     /// <summary>
@@ -268,9 +271,10 @@ public class QuestJournal : MonoBehaviour
                 fact = $"Le voyageur a transmis votre message dans le cadre de : {desc}. Mission CLOSE.";
                 break;
             case QuestType.EXPLORE:
-                // EXPLORE recoit deja un report flavor via QuestManager.
-                // OnMarkerExplored ; ici on confirme juste le statut clos.
-                fact = $"L'exploration que vous aviez confiee au voyageur ({desc}) est TERMINEE.";
+                // Handed in to the giver (BUG-20261218-105415): what he reported stays in its memory.
+                fact = $"Le voyageur est revenu vous rendre compte de l'exploration que vous lui aviez confiee ({desc}). " +
+                       (ExplorationReport.Describe(quest) ?? "") + " Mission CLOSE : ce souci est traité, ne lui redemandez " +
+                       "pas d'aller y voir et n'en reparlez pas comme d'une chose à faire (F7 BUG-20261218-115637).";
                 break;
             case QuestType.INTERACT:
                 fact = $"Le voyageur a realise l'action que vous lui aviez demandee : {desc}. Mission CLOSE.";
@@ -280,6 +284,9 @@ public class QuestJournal : MonoBehaviour
                 break;
             case QuestType.OBSERVE:
                 fact = ObserveQuestRules.GiverMemoryFact(desc);
+                break;
+            case QuestType.HUNT:
+                fact = HuntQuestRules.GiverMemoryFact(desc);
                 break;
             default:
                 fact = $"Le voyageur a accompli la mission : {desc}. Elle est CLOSE.";
@@ -294,11 +301,13 @@ public class QuestJournal : MonoBehaviour
         return allQuests.Where(q => q.status == QuestStatus.InProgress).ToList();
     }
     
-    /// <summary>Ongoing quest given by this NPC (exact name), else null.</summary>
+    /// <summary>Ongoing quest given by this NPC (exact name), else null. One with every objective done
+    /// first: that is the one the player comes to hand in (and the one the AI must talk about).</summary>
     public JournalQuest GetActiveQuestFrom(string npcName)
     {
         if (string.IsNullOrEmpty(npcName)) return null;
-        return allQuests.FirstOrDefault(q => q.status == QuestStatus.InProgress && q.giverNPCName == npcName);
+        return allQuests.FirstOrDefault(q => q.status == QuestStatus.InProgress && q.giverNPCName == npcName && q.AreObjectivesComplete)
+            ?? allQuests.FirstOrDefault(q => q.status == QuestStatus.InProgress && q.giverNPCName == npcName);
     }
 
     public List<JournalQuest> GetCompletedQuests()
@@ -318,6 +327,7 @@ public class QuestJournal : MonoBehaviour
     
     public void CancelQuest(string questId)
     {
+        if (QuestNetSync.InterceptCancel(questId)) return;
         JournalQuest quest = allQuests.FirstOrDefault(q => q.questId == questId);
         if (quest != null && quest.status == QuestStatus.InProgress)
         {
@@ -343,6 +353,7 @@ public class QuestJournal : MonoBehaviour
             {
                 QuestJournalUI.Instance.RefreshCurrentTab();
             }
+            QuestNetSync.Changed(quest, QuestNetChange.Cancelled);
         }
     }
     

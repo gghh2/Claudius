@@ -30,6 +30,18 @@ public static class GuidedStartSteps
         "aime transmettre le pistage appris de son père. Pragmatique, un humour sec, jamais méprisante.";
     public static readonly Color MentorColor = new Color(0.72f, 0.45f, 0.22f);
 
+    // ----- Fixed arrival hamlet (user decision of 2026-12-16) -----
+    /// <summary>
+    /// Zone id of the hamlet every guided start arrives at (NPCHamlet.ZoneId, case and accents ignored; the display
+    /// name « Le Poste de garde » works too). Missing from the scene -> the didactic score picks one, as before.
+    /// Le Poste de garde (user decision of 2026-12-16, instead of l'Herboristerie): 245 m from the scene start
+    /// (35, -187), well over GuidedStartAdapters.MinArrivalFromStartMeters (150 m): a visible journey. The player comes
+    /// from l'Ancien labyrinthe (125 m, the nearest hamlet at 60 m or more), on the south-west side. Its hide rack is
+    /// 11 m from the fire, a woodpile, vegetable beds and a tin shelter around, the watchtower (lookout) and the NavMesh
+    /// pilot zone; the nearest shop is at le Marché (~150 m: the shop lesson names it), rabbits are ensured near the fire.
+    /// </summary>
+    public const string ArrivalHamletZoneId = "poste_de_garde";
+
     // ----- Gather step -----
     public const int GatherBranches = 3;
     public const int GatherFibres = 2;
@@ -99,6 +111,26 @@ public static class GuidedStartSteps
                 return string.Empty;
         }
     }
+
+    /// <summary>What the player did once the step is done, for the mentor's words at the hand-in (chat prompt).</summary>
+    public static string Accomplished(GuidedStep step)
+    {
+        switch (step)
+        {
+            case GuidedStep.Gather:  return "il a ramassé les branches, les fibres végétales et le silex demandés, et il les garde pour ses flèches";
+            case GuidedStep.Arrows:  return "il a fabriqué ses premières flèches";
+            case GuidedStep.Hide:    return "il a chassé, dépecé le gibier et vous rapporte une peau";
+            case GuidedStep.Meal:    return "il a grillé de la viande au feu et l'a mangée";
+            case GuidedStep.Fishing: return "il a pêché un poisson";
+            case GuidedStep.Shop:    return "il a acheté quelque chose à un marchand";
+            case GuidedStep.Defense: return "il a aidé à chasser les prédateurs qui rôdaient autour du hameau";
+            case GuidedStep.Sleep:   return "il a passé la nuit à l'abri au hameau";
+            default:                 return "il a fait ce que vous lui avez demandé";
+        }
+    }
+
+    /// <summary>The hand-in takes something from the player: only the hide (removed by the director). Every other step: nothing.</summary>
+    public static bool HandInTakesItem(GuidedStep step) => step == GuidedStep.Hide;
 
     /// <summary>Scripted line of the mentor when a step is handed in.</summary>
     public static string CompletionLine(GuidedStep step, string mentor)

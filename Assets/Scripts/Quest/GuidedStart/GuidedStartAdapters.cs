@@ -32,6 +32,7 @@ public static class GuidedStartAdapters
     /// </summary>
     public static bool ConsumeNewGameFlag()
     {
+        if (NetSession.IsClientOnly) return false; // network client: joins the host, no mentor (lot mp_session)
         bool fromMenu = PlayerPrefs.GetString(PreviousSceneKey, "") == SceneNames.MainMenu;
         if (fromMenu) { PlayerPrefs.DeleteKey(PreviousSceneKey); PlayerPrefs.Save(); }
         return fromMenu && !GameLoadingManager.IsLoadingSave;
@@ -87,12 +88,56 @@ public static class GuidedStartAdapters
 
     const float RackSearchMeters = 40f;
     const float GameSearchMeters = 80f;
+    /// <summary>The arrival is a journey: hamlets this close to where the scene starts the player are skipped.</summary>
+    public const float MinArrivalFromStartMeters = 150f;
+
+    /// <summary>Another hamlet closer than this is a neighbour, not the start of « days of walking ».</summary>
+    const float MinJourneyOriginMeters = 60f;
+
+    /// <summary>
+    /// Arrival hamlet of the guided start (user decision of 2026-12-16: fixed): the hamlet of
+    /// <see cref="GuidedStartSteps.ArrivalHamletZoneId"/>, else (renamed, removed) the most didactic one.
+    /// </summary>
+    public static NPCHamlet PickArrivalHamlet(Vector3 start)
+    {
+        NPCHamlet fixedHamlet = FindHamlet(GuidedStartSteps.ArrivalHamletZoneId);
+        if (fixedHamlet != null)
+        {
+            if (FlatDistance(fixedHamlet.GatheringPoint, start) < MinArrivalFromStartMeters)
+                Debug.LogWarning($"[GuidedStart] Hameau d'arrivée fixe à moins de {MinArrivalFromStartMeters:F0} m du départ de la scène : l'arrivée se verra peu.");
+            return fixedHamlet;
+        }
+        Debug.LogWarning($"[GuidedStart] Hameau d'arrivée fixe « {GuidedStartSteps.ArrivalHamletZoneId} » introuvable : choix au score.");
+        return PickTeachingHamlet(start);
+    }
+
+    /// <summary>Hamlet by zone id (or display name), case and accents ignored; null if none.</summary>
+    public static NPCHamlet FindHamlet(string zoneId)
+    {
+        if (string.IsNullOrEmpty(zoneId)) return null;
+        string wanted = QuestTokenDetector.NormalizeForMatch(zoneId);
+        foreach (NPCHamlet h in NPCHamlet.All)
+        {
+            string key = HamletStores.KeyOf(h);
+            if (key == null) continue;
+            if (QuestTokenDetector.NormalizeForMatch(key) == wanted
+                || QuestTokenDetector.NormalizeForMatch(HamletLabel.Of(key) ?? "") == wanted) return h;
+        }
+        return null;
+    }
 
     /// <summary>
     /// Most didactic hamlet (user decision 2): a campfire, a hide rack, rabbits close, some houses.
     /// The ecosystem model is used when initialised (rabbit territories), else ignored.
+    /// Fallback of <see cref="PickArrivalHamlet"/>.
     /// </summary>
-    public static NPCHamlet PickTeachingHamlet()
+    public static NPCHamlet PickTeachingHamlet(Vector3 start)
+    {
+        NPCHamlet far = PickTeachingHamlet(start, MinArrivalFromStartMeters);
+        return far != null ? far : PickTeachingHamlet(start, 0f);   // no hamlet far enough: the best one anyway
+    }
+
+    static NPCHamlet PickTeachingHamlet(Vector3 start, float minFromStart)
     {
         List<Vector3> racks = HideRacks();
         NPCHamlet best = null;
@@ -101,6 +146,7 @@ public static class GuidedStartAdapters
         {
             if (h == null || HamletStores.KeyOf(h) == null) continue;
             Vector3 c = h.GatheringPoint;
+            if (FlatDistance(c, start) < minFromStart) continue;
             float score = 0f;
             if (h.Campfire != null) score += 3f;
             foreach (Vector3 r in racks) if (FlatDistance(r, c) <= RackSearchMeters) { score += 2f; break; }
@@ -112,67 +158,175 @@ public static class GuidedStartAdapters
         return best;
     }
 
+    /// <summary>Where the newcomer walked from: the nearest other hamlet at least <see cref="MinJourneyOriginMeters"/> m away
+    /// (l'Herboristerie and la Maison du charpentier are 11 m apart), else the nearest one.</summary>
     public static NPCHamlet NearestOtherHamlet(NPCHamlet of)
     {
-        NPCHamlet best = null;
-        float bd = float.MaxValue;
+        NPCHamlet best = null, nearest = null;
+        float bd = float.MaxValue, nd = float.MaxValue;
         foreach (NPCHamlet h in NPCHamlet.All)
         {
             if (h == null || h == of || HamletStores.KeyOf(h) == null) continue;
             float d = FlatDistance(h.GatheringPoint, of.GatheringPoint);
-            if (d < bd) { bd = d; best = h; }
+            if (d < nd) { nd = d; nearest = h; }
+            if (d >= MinJourneyOriginMeters && d < bd) { bd = d; best = h; }
         }
-        return best;
+        return best != null ? best : nearest;
+    }
+
+    /// <summary>Where the player stands now (the scene's start before the arrival), else the origin.</summary>
+    public static Vector3 PlayerStart()
+    {
+        GameObject player = PlayerRegistry.LocalObject;
+        return player != null ? player.transform.position : Vector3.zero;
     }
 
     /// <summary>Puts the player on the edge of <paramref name="hamlet"/>, on the side of <paramref name="from"/>,
-    /// facing the fire; the respawn point follows.</summary>
-    public static void PlaceArrival(NPCHamlet hamlet, NPCHamlet from)
+    /// facing the fire; the respawn point follows. Returns the point, or null without a player.</summary>
+    public static Vector3? PlaceArrival(NPCHamlet hamlet, NPCHamlet from)
     {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
-        if (player == null || hamlet == null) return;
+        GameObject player = PlayerRegistry.LocalObject;
+        if (player == null || hamlet == null) return null;
         Vector3 c = hamlet.GatheringPoint;
         Vector3 dir = from != null ? from.GatheringPoint - c : Vector3.back;
         dir.y = 0f;
         if (dir.sqrMagnitude < 0.01f) dir = Vector3.back;
         dir.Normalize();
-        Vector3 p = Ground(c + dir * 35f) + Vector3.up * 0.2f;
-        Quaternion facing = Quaternion.LookRotation(-dir, Vector3.up);
+        Vector3 p = ClearArrivalPoint(c, dir, player.transform) + Vector3.up * 0.2f;
+        Vector3 toFire = c - p;
+        toFire.y = 0f;
+        Quaternion facing = Quaternion.LookRotation(toFire.sqrMagnitude > 0.01f ? toFire : -dir, Vector3.up);
         PlayerRespawn.TeleportTo(player, p, facing);
         PlayerSpawnPoint.Set(p, facing);
+        // The view looks where the player faces: the fire and the mentor, not a hut wall (BACKLOG 1298).
+        Camera main = Camera.main;
+        CameraFollow follow = main != null ? main.GetComponent<CameraFollow>() : null;
+        if (follow != null && follow.enabled) follow.LookAlong(facing * Vector3.forward);
+        return p;
     }
 
-    /// <summary>Starter kit (SPEC §3.1): the knife is granted by PlayerWeapon; flint and tinder, a flask.</summary>
+    // ───────────────────────── Clear arrival point (BACKLOG 1097 / 1298) ─────────────────────────
+
+    /// <summary>Nothing solid (hut, fence, rock, tree) closer than this to the arrival point, in metres.</summary>
+    const float ArrivalClearance = 2f;
+    /// <summary>Free room behind the player for the third-person camera, in metres.</summary>
+    const float ArrivalCameraRoom = 6f;
+    /// <summary>Terrain trees within this radius count as dense vegetation.</summary>
+    const float ArrivalTreeRadius = 4f;
+    const int ArrivalMaxTrees = 1;
+    static readonly float[] ArrivalDistances = { 35f, 30f, 40f, 25f, 45f };
+    static readonly float[] ArrivalAngles = { 0f, 20f, -20f, 40f, -40f, 60f, -60f, 90f, -90f };
+
+    /// <summary>
+    /// The ground point on the edge of the hamlet (35 m from the fire, on the side of the journey) when it is clear:
+    /// no collider within <see cref="ArrivalClearance"/> m, room behind for the camera, no thicket of trees, no water
+    /// between it and the fire. Otherwise the nearest clear variant (other distance, then a turn around the fire);
+    /// the plain 35 m point if none is clear.
+    /// </summary>
+    static Vector3 ClearArrivalPoint(Vector3 fire, Vector3 dir, Transform ignore)
+    {
+        foreach (float angle in ArrivalAngles)
+        {
+            Vector3 d = Quaternion.Euler(0f, angle, 0f) * dir;
+            foreach (float distance in ArrivalDistances)
+            {
+                Vector3 p = Ground(fire + d * distance);
+                if (IsClearArrival(p, fire, d, ignore))
+                {
+                    if (Debugging && (angle != 0f || distance != 35f))
+                        Debug.Log($"[GuidedStart] Point d'arrivée dégagé : {distance:F0} m, {angle:F0}° ({p}).");
+                    return p;
+                }
+            }
+        }
+        if (Debugging) Debug.LogWarning("[GuidedStart] Aucun point d'arrivée dégagé : point à 35 m gardé.");
+        return Ground(fire + dir * 35f);
+    }
+
+    static bool IsClearArrival(Vector3 p, Vector3 fire, Vector3 away, Transform ignore)
+    {
+        if (CreatureTrips.CrossesWater(p, fire)) return false;
+        Collider[] hits = Physics.OverlapCapsule(p + Vector3.up * 0.5f, p + Vector3.up * 1.8f,
+                                                 ArrivalClearance, ~0, QueryTriggerInteraction.Ignore);
+        foreach (Collider h in hits)
+            if (IsObstacle(h, ignore, p.y)) return false;
+        // The camera sits behind the player (on the side the player came from), a little above.
+        Vector3 head = p + Vector3.up * 1.6f;
+        Vector3 back = (away + Vector3.up * 0.4f).normalized;
+        foreach (RaycastHit h in Physics.SphereCastAll(head, 0.3f, back, ArrivalCameraRoom, ~0, QueryTriggerInteraction.Ignore))
+            if (IsObstacle(h.collider, ignore, p.y)) return false;
+        return CountTerrainTrees(p, ArrivalTreeRadius) <= ArrivalMaxTrees;
+    }
+
+    /// <summary>Solid and above the ankles: a flat path or a ground plate under the point does not count.</summary>
+    static bool IsObstacle(Collider c, Transform ignore, float groundY)
+    {
+        if (c == null || c is TerrainCollider) return false;
+        if (ignore != null && c.transform.IsChildOf(ignore)) return false;
+        return c.bounds.max.y > groundY + 0.4f;
+    }
+
+    static int CountTerrainTrees(Vector3 p, float radius)
+    {
+        int count = 0;
+        foreach (Terrain t in Terrain.activeTerrains)
+        {
+            TerrainData data = t.terrainData;
+            if (data == null) continue;
+            Vector3 o = t.transform.position, s = data.size;
+            if (p.x < o.x - radius || p.x > o.x + s.x + radius || p.z < o.z - radius || p.z > o.z + s.z + radius) continue;
+            float r2 = radius * radius;
+            foreach (TreeInstance tree in data.treeInstances)
+            {
+                float dx = o.x + tree.position.x * s.x - p.x, dz = o.z + tree.position.z * s.z - p.z;
+                if (dx * dx + dz * dz <= r2) count++;
+            }
+        }
+        return count;
+    }
+
+    /// <summary>The player is still where the arrival put them (within <paramref name="tolerance"/> m, flat).</summary>
+    public static bool PlayerNear(Vector3 point, float tolerance)
+    {
+        GameObject player = PlayerRegistry.LocalObject;
+        return player == null || FlatDistance(player.transform.position, point) <= tolerance;
+    }
+
+    /// <summary>
+    /// Starter kit (SPEC §3.1): the knife is granted by PlayerWeapon; flint and tinder, a flask, and the
+    /// « carnet du naturaliste » (fauna notebook K + identification N, merged 2026-12-18).
+    /// </summary>
     public static void GiveStarterKit()
     {
-        PlayerEquipment eq = PlayerEquipment.Instance;
+        PlayerEquipment eq = PlayerRegistry.LocalEquipment;
         if (eq == null) return;
+        eq.Grant(EquipmentCatalog.NaturalistGuide);
         eq.Grant(EquipmentCatalog.FlintAndTinder);
-        if (eq.Grant(EquipmentCatalog.Flask) && PlayerVitals.Instance != null)
-            PlayerVitals.Instance.SetFlaskCharges(0);   // an empty flask (SPEC §3.1): fill it at the water
+        if (eq.Grant(EquipmentCatalog.Flask) && PlayerRegistry.LocalVitals != null)
+            PlayerRegistry.LocalVitals.SetFlaskCharges(0);   // an empty flask (SPEC §3.1): fill it at the water
     }
 
     /// <summary>Lends a fishing line for the fishing step if the player has none (false if not needed).</summary>
     public static bool LendFishingLine()
     {
-        if (Fishing.HasRod() || PlayerEquipment.Instance == null) return false;
-        return PlayerEquipment.Instance.Grant(FishCatalog.Line);
+        if (Fishing.HasRod() || PlayerRegistry.LocalEquipment == null) return false;
+        return PlayerRegistry.LocalEquipment.Grant(FishCatalog.Line);
     }
 
     /// <summary>Lends the mentor's bow for the hunting step (false if the player already has one).</summary>
-    public static bool LendBow() => PlayerEquipment.Instance != null && PlayerEquipment.Instance.Grant(EquipmentCatalog.HuntingBow);
+    public static bool LendBow() => PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Grant(EquipmentCatalog.HuntingBow);
 
     /// <summary>Final gift (user decision 8): the spear, else arrows if a spear is already owned. True = spear.</summary>
     public static bool GiveFinalGift()
     {
-        if (PlayerEquipment.Instance != null && PlayerEquipment.Instance.Grant(EquipmentCatalog.Spear)) return true;
-        if (PlayerInventory.Instance != null) PlayerInventory.Instance.AddItem(WeaponCatalog.Arrow, 8);
+        if (PlayerRegistry.LocalEquipment != null && PlayerRegistry.LocalEquipment.Grant(EquipmentCatalog.Spear)) return true;
+        if (PlayerRegistry.LocalInventory != null) PlayerRegistry.LocalInventory.AddItem(WeaponCatalog.Arrow, 8);
         return false;
     }
 
     public static Vector3 PlayerPosition()
     {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        GameObject player = PlayerRegistry.LocalObject;
         return player != null ? player.transform.position : Vector3.zero;
     }
 
@@ -217,6 +371,8 @@ public static class GuidedStartAdapters
         Debug.Log($"[GuidedStart] Mentor périmée retirée ({npc.transform.position}).");
         npc.npcName = "";
         npc.gameObject.name += " (retirée)";
+        // Inactive at once: a population capture this frame (dev cache, save) must not see it.
+        npc.gameObject.SetActive(false);
         UnityEngine.Object.Destroy(npc.gameObject);
     }
 
@@ -249,7 +405,7 @@ public static class GuidedStartAdapters
         float bd = float.MaxValue;
         foreach (Shop s in UnityEngine.Object.FindObjectsByType<Shop>(FindObjectsSortMode.None))
         {
-            if (s == null || s.GetComponent<NPC>() == null) continue;
+            if (s == null || s.GetComponent<NPC>() == null || !s.IsTrading) continue;   // not the mentor herself, nor an empty stall
             float d = FlatDistance(s.transform.position, p);
             if (d < bd) { bd = d; best = s; }
         }
@@ -347,9 +503,9 @@ public static class GuidedStartAdapters
                 Fishing.FishCaughtItem += OnFishCaught;
                 PlayerVitals.Consumed += OnConsumed;
             }
-            if (wallet == null && PlayerWallet.Instance != null)
+            if (wallet == null && PlayerRegistry.LocalWallet != null)
             {
-                wallet = PlayerWallet.Instance;
+                wallet = PlayerRegistry.LocalWallet;
                 credits = wallet.Credits;
                 wallet.OnCreditsChanged += OnCreditsChanged;
             }
@@ -424,8 +580,16 @@ public static class GuidedStartAdapters
 
     static Vector3 Ground(Vector3 p)
     {
-        Terrain t = Terrain.activeTerrain;
-        if (t != null) p.y = t.SampleHeight(p) + t.transform.position.y;
+        // The world is tiled: sample the tile under the point (Terrain.activeTerrain is just one of them).
+        foreach (Terrain t in Terrain.activeTerrains)
+        {
+            Vector3 o = t.transform.position, s = t.terrainData.size;
+            if (p.x < o.x || p.x > o.x + s.x || p.z < o.z || p.z > o.z + s.z) continue;
+            p.y = t.SampleHeight(p) + o.y;
+            return p;
+        }
+        Terrain any = Terrain.activeTerrain;
+        if (any != null) p.y = any.SampleHeight(p) + any.transform.position.y;
         return p;
     }
 

@@ -70,6 +70,17 @@ public class QuestZoneManager : MonoBehaviour
         return null;
     }
     
+    /// <summary>
+    /// Zone for a TREASURE dig spot: an abandoned ruin (wild ruins, nobody lives there) two times out of three when
+    /// one supports markers, else any zone that does (as before).
+    /// </summary>
+    public QuestZone GetRandomTreasureZone()
+    {
+        List<QuestZone> ruins = allZones.Where(z => z != null && z.abandoned && z.supportedObjects.Contains(QuestObjectType.Marker)).ToList();
+        if (ruins.Count > 0 && Random.value < 2f / 3f) return ruins[Random.Range(0, ruins.Count)];
+        return GetRandomZoneForObject(QuestObjectType.Marker);
+    }
+
     // Get zones that support a specific object type
     public List<QuestZone> GetZonesSupportingObjectType(QuestObjectType objectType)
     {
